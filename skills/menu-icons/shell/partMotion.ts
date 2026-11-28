@@ -10,7 +10,8 @@
  * Units: x and y are in the icon's 36x36 box, so a rig reads the same at every screen size. Every tap
  * and select clip starts and ends exactly at rest; every idle loop ends where it starts. A clip that
  * is cut off or restarted hands its pose to a short ease back, so no part ever jumps between frames. A cut-off
- * select finishes a turn forward; a cut-off tap eases back to the nearest rest angle.
+ * select finishes a turn forward, or settles on the turn it just made when cut off in its overshoot; a cut-off tap
+ * eases back to the nearest rest angle.
  * The frame loop makes no new object: a clip may return one scratch pose it reuses (see partRoles.ts).
  */
 export interface PartPose {
@@ -196,13 +197,15 @@ export class PartPlayer {
   }
 }
 
-/** Where a cut-off rotation comes to rest. A tap's kick, or a small lean, goes back to the nearest whole turn; a
- * select's spin goes on to its next whole turn, never back. */
+/** Where a cut-off rotation comes to rest. A tap's kick goes back to the nearest whole turn. A select's spin goes
+ * on to its next whole turn, never back, unless it is a small lean past the whole turn it has already made (a part
+ * that leans at the start, or a spin's overshoot after its turn): that settles on the turn it made. */
 const SMALL_LEAN = 0.5;
 function turnTarget(rotation: number, forward: boolean): number {
-  const turns = rotation / (2 * Math.PI);
-  if (!forward || Math.abs(rotation) < SMALL_LEAN) return Math.round(turns) * 2 * Math.PI;
-  return Math.sign(turns) * Math.ceil(Math.abs(turns) - 1e-6) * 2 * Math.PI;
+  const turn = 2 * Math.PI;
+  if (!forward) return Math.round(rotation / turn) * turn;
+  const size = Math.abs(rotation), made = Math.floor(size / turn);
+  return Math.sign(rotation) * (size - made * turn < SMALL_LEAN ? made : made + 1) * turn;
 }
 /** How long a cut-off pose takes to rest: PART_SETTLE_SECONDS, or longer for a big swing (SETTLE_SPEED). */
 function settleSeconds(p: PartPose, forward: boolean): number {

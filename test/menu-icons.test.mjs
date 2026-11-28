@@ -200,6 +200,46 @@ test('a press cut off at its peak eases back to rest; only a cut-off pick finish
   assert.ok(frames <= 0.5 * 60, `it rests within 0.5 s (${frames} frames)`);
 });
 
+test('a stock spin cut off past its full turn settles on that turn; cut off mid-turn it still finishes forward', () => {
+  // The review's rig and sequence: Settings is picked, Home is picked a moment later, the gear is cut off.
+  const stock = R.rigFromRoles('coin', { body: 'wobble', parts: { gear: 'spin', sparkle: 'glow' } });
+  const rig = M.definePartRig({ ...stock, idleWhenInactive: 0 }); // no idle, so only the pick and its ease move the gear
+  const turn = 2 * Math.PI;
+  const cutAt = (frames) => {
+    const player = new M.PartPlayer(rig);
+    player.select();
+    for (let f = 0; f < frames; f++) player.update(FRAME);
+    const from = player.pose('gear').rotation;
+    player.cancelSelect();
+    let last = from, travel = 0, back = 0, n = 0, rests = 0;
+    while (player.settling && n < 120) {
+      player.update(FRAME); n++;
+      const r = player.pose('gear').rotation;
+      const d = r - last - turn * Math.round((r - last) / turn); // the same angle at 2 pi and at 0
+      travel += Math.abs(d); back = Math.max(back, -d); last = r;
+      if (!rests && M.poseStep(player.pose('gear'), M.PART_REST) < 1e-9) rests = n; // the sparkle may still be fading
+    }
+    return { from, travel, back, n: rests, end: player.pose('gear') };
+  };
+  let past = 0, mid = 0;
+  for (let frames = 1; frames < rig.selectSeconds / FRAME; frames++) {
+    const c = cutAt(frames);
+    assert.ok(M.poseStep(c.end, M.PART_REST) < 1e-9, `cut at frame ${frames}: the gear rests`);
+    if (c.from > turn) { // the overshoot after the full turn
+      past++;
+      assert.ok(c.travel < c.from - turn + 1e-9, `cut at frame ${frames} (${c.from.toFixed(3)} rad): turns ${c.travel.toFixed(3)} rad more`);
+      assert.ok(c.n <= Math.ceil(M.PART_SETTLE_SECONDS / FRAME) + 1, `cut at frame ${frames}: rests in ${c.n} frames`);
+    } else if (c.from > 1 && c.from < turn - 1) { // mid-turn
+      mid++;
+      assert.equal(c.back, 0, `cut at frame ${frames} (${c.from.toFixed(3)} rad): never turns back`);
+      assert.ok(Math.abs(c.from + c.travel - turn) < 1e-6, `cut at frame ${frames}: finishes the turn forward`);
+    }
+  }
+  assert.ok(past >= 3 && mid >= 10, `the sweep reached the overshoot (${past} frames) and mid-turn (${mid} frames)`);
+  const review = cutAt(Math.round(0.6 / FRAME)); // the review's case: 6.44 rad at the cut, then 6.12 rad more
+  assert.ok(review.from > turn && review.travel < 0.2, `cut at 0.60 s: ${review.from.toFixed(3)} rad, then ${review.travel.toFixed(3)} rad more`);
+});
+
 test('the whole icon spins about its centre, and hops or wobbles from its base', () => {
   const spin = R.rigFromRoles('coin', { body: 'spin', parts: { gear: 'spin', sparkle: 'glow' } });
   assert.ok(spin.parts[R.BODY_CENTRE_PART]?.select, 'a spin body plays on body-centre');
