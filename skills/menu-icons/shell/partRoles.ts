@@ -1,6 +1,6 @@
 // ongame:menu-icons - written by the onGame menu-icons skill (apply.mjs). Change the skill, not this copy.
 import {
-  MAX_PART_CLIP_SECONDS, PART_REST, bump, clamp01, definePartRig, plateau, smootherstep, toRest, wave,
+  MAX_PART_CLIP_SECONDS, PART_REST, bump, clamp01, definePartRig, hasClip, plateau, smootherstep, toRest, wave,
   type PartClip, type PartPose, type PartRig, type PartTrack,
 } from './partMotion.js';
 
@@ -153,7 +153,8 @@ export function rigFromRoles(name: string, spec: RoleRigSpec): PartRig {
   for (const whole of [BODY_PART, BODY_CENTRE_PART]) {
     if (names.includes(whole)) throw new RangeError(`${name}: '${whole}' is the whole icon; name the parts`);
   }
-  if (names.length < 2) throw new RangeError(`${name}: an icon needs at least two parts that move on their own`);
+  const moving = names.filter((part) => { const r = spec.parts[part]; return typeof r === 'string' || hasClip(r); });
+  if (moving.length < 2) throw new RangeError(`${name}: an icon needs at least two parts that move on their own`);
   const gap = Math.min(0.12, 0.5 / (names.length - 1));
   const parts: Record<string, PartTrack> = {};
   names.forEach((part, i) => {

@@ -68,6 +68,10 @@ function copyFull(p: Partial<PartPose>): PartPose {
   return { x: p.x ?? 0, y: p.y ?? 0, rotation: p.rotation ?? 0, scaleX: p.scaleX ?? 1, scaleY: p.scaleY ?? 1, alpha: p.alpha ?? 0 };
 }
 
+/** A part moves on its own only when its track has a clip: a track with no idle, tap or select stays at rest. */
+export const hasClip = (track: PartTrack | undefined): boolean =>
+  !!track && (typeof track.idle === 'function' || typeof track.tap === 'function' || typeof track.select === 'function');
+
 /** A clip is played at t in (0, 1); outside it, it is at rest. */
 function sample(clip: PartClip | undefined, t: number): Partial<PartPose> {
   if (!clip || t <= 0 || t >= 1) return PART_REST;

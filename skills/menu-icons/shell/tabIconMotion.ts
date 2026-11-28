@@ -1,6 +1,6 @@
 // ongame:menu-icons - written by the onGame menu-icons skill (apply.mjs). Change the skill, not this copy.
 import * as PIXI from 'pixi.js';
-import { PART_REST, PartPlayer, type PartPose, type PartRig } from './partMotion.js';
+import { PART_REST, PartPlayer, hasClip, type PartPose, type PartRig } from './partMotion.js';
 import { BODY_CENTRE_PART, BODY_PART } from './partRoles.js';
 
 /** Moves the parts of each bottom-menu icon on its own: an idle loop, a press reaction and a pick sequence.
@@ -104,7 +104,8 @@ export class TabIconMotion {
       const names = new Set(spec.icon.parts.map(p => p.name));
       const missing = Object.keys(spec.rig.parts).filter(p => !names.has(p));
       if (missing.length) throw new RangeError(`${id}: the icon has no part ${missing.join(', ')}`);
-      const moving = Object.keys(spec.rig.parts).filter(p => p !== BODY_PART && p !== BODY_CENTRE_PART).length;
+      const moving = Object.keys(spec.rig.parts)
+        .filter(p => p !== BODY_PART && p !== BODY_CENTRE_PART && hasClip(spec.rig.parts[p])).length;
       if (moving < 2) throw new RangeError(`${id}: an icon needs at least two parts that move on their own`);
       // neighbouring icons start their idle loops at different points, so they never move in step
       const player = new PartPlayer(spec.rig, (index * 0.37) % 1);

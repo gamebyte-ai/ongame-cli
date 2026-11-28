@@ -143,6 +143,8 @@ test('a role clip reuses one pose, so the frame loop makes no new object', () =>
 
 test('a rig needs two named parts, known roles and known body motions', () => {
   assert.throws(() => R.rigFromRoles('one', { parts: { roof: 'hop' } }), /at least two parts/);
+  assert.throws(() => R.rigFromRoles('empty', { parts: { roof: {}, door: {} } }), /at least two parts/, 'a track with no clip never moves');
+  assert.throws(() => R.rigFromRoles('half', { parts: { roof: {}, door: 'swing' } }), /at least two parts/);
   assert.throws(() => R.rigFromRoles('body', { parts: { body: 'hop', door: 'swing' } }), /whole icon/);
   assert.throws(() => R.rigFromRoles('odd', { parts: { a: 'bounce', b: 'pop' } }), /unknown role 'bounce'/);
   assert.throws(() => R.rigFromRoles('odd', { body: 'turn', parts: { a: 'pop', b: 'pop' } }), /unknown body motion/);
@@ -427,6 +429,8 @@ test('the driver refuses a tab left still, a part the icon lacks, a one-part ico
   const lone = M.definePartRig({ name: 'lone', idleSeconds: 3, tapSeconds: 0.3, selectSeconds: 0.6, idleWhenInactive: 0.35,
     parts: { body: { select: (t) => ({ y: -Math.sin(Math.PI * t) }) }, roof: { select: (t) => ({ y: -Math.sin(Math.PI * t) }) } } });
   assert.throws(() => new D.TabIconMotion(nav, { shop: { icon: shop, rig: shopRig }, home: { icon: home, rig: lone } }), /home: an icon needs at least two parts/);
+  const still = M.definePartRig({ ...lone, name: 'still', parts: { ...lone.parts, door: {}, light: {} } }); // two tracks with no clip
+  assert.throws(() => new D.TabIconMotion(nav, { shop: { icon: shop, rig: shopRig }, home: { icon: home, rig: still } }), /home: an icon needs at least two parts/);
   assert.throws(() => new D.TabIconMotion(nav, { shop: { icon: home, rig: homeRig }, home: { icon: home, rig: homeRig } }), /shop: give icon.view/);
 });
 
