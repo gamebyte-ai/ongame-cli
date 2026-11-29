@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, existsSync, renameSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { clockPicks, pickFits } from './pick-clock.mjs';
+import { clockIdle, IDLE_LOOP_SECONDS, idleFits } from './idle-clock.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [distArg, outArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -47,6 +48,7 @@ async function open(context) {
   await page.goto(url);
   await page.waitForFunction(() => !!window.__menu?.nav, null, { timeout: 30000 });
   await page.evaluate(`window.clockPicks = ${clockPicks}`);
+  await page.evaluate(`window.clockIdle = ${clockIdle}`);
   await page.waitForTimeout(600);
   const centres = await page.evaluate(() => Object.fromEntries(window.__menu.nav.model.snapshot().tabs
     .map((t) => [t.id, { x: t.hit.x + t.hit.width / 2, y: t.hit.y + t.hit.height * 0.55, hit: t.hit }])));
@@ -80,7 +82,17 @@ const stop = (page) => page.evaluate(() => {
   const rec = window.__rec; rec.on = false;
   return { most: rec.most, seen: rec.seen, picks: rec.stopClock() };
 });
-const sample = async (page, ms) => { await start(page); await page.waitForTimeout(ms); return stop(page); };
+/** Samples the idle in game time (idle-clock.mjs) until the game has passed one idle loop of seconds to icons.update.
+ * A slow page draws fewer frames, so the sample takes longer in wall time; past IDLE_WALL_MS it stops, and the check
+ * fails and says so. */
+const IDLE_WALL_MS = 60000;
+const sampleIdle = async (page) => {
+  const t0 = Date.now();
+  await page.evaluate(() => { const m = window.__menu; window.__idle = window.clockIdle(m.icons, m.nav.model.ids); });
+  const done = await page.waitForFunction((s) => window.__idle.clock.seconds >= s, IDLE_LOOP_SECONDS, { timeout: IDLE_WALL_MS })
+    .then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; });
+  return { ...(await page.evaluate(() => window.__idle.stop())), done, wallMs: Date.now() - t0 };
+};
 const shotOf = (page, c) => page.screenshot({ clip: { x: c.hit.x, y: c.hit.y, width: c.hit.width, height: c.hit.height } });
 
 try {
@@ -109,9 +121,11 @@ try {
     check('a one-piece icon at rest draws the same pixels 0.7 s apart (the control)', a.equals(b));
   } else {
     check('the selected Home icon draws different pixels 0.7 s apart: it idles', !a.equals(b));
-    const idle = await sample(page, 1500);
-    check('the selected icon idles part by part at full strength', idle.most.home > 0.02 && idle.seen.home.idle === 1, idle.most.home);
-    check('an unselected icon idles at 35 %', Math.abs(idle.seen.shop.idle - 0.35) < 1e-6, idle.seen.shop.idle);
+    const idle = await sampleIdle(page), sampled = idle.tabs.home;
+    check('the selected icon idles part by part at full strength', idleFits(idle, 'home'), {
+      most: sampled.most, idle: sampled.idle, gameSeconds: +idle.seconds.toFixed(3), updates: idle.updates, wallMs: idle.wallMs,
+      ...(idle.done ? {} : { stopped: `${IDLE_WALL_MS / 1000} s of wall time passed before the game passed ${IDLE_LOOP_SECONDS} s to window.__menu.icons.update` }) });
+    check('an unselected icon idles at 35 %', Math.abs(idle.tabs.shop.idle - 0.35) < 1e-6, idle.tabs.shop.idle);
     await page.screenshot({ path: join(out, 'idle.png') });
 
     // a finger lands on Shop and stays: the press reaction starts before any tap is decided
