@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.111 — 2026-11-29
+
+- A second press on an open menu tab no longer jolts its icon. onGame's `template:shell-bottom-nav` now limits each
+  part's step in one frame after the idle, the press, the pick and the eases are added up. The rest carries into
+  later frames.
+  This closes the press during a pick that 1.7.108 left open. The plugin ships no player code: a game with the older
+  copy fails `check.mjs` until `apply.mjs` writes the template's new one.
+- `test/menu-icons.test.mjs` gets the 4 cases of onGame board item i_ujl6j63j: a press at every frame of a pick on
+  the stock rigs; a game's own spin that turns fast from its start (select 0, cancel 26, select 27); a four-turn
+  backlog that drains in both directions, with repeated pose reads and a Calm reset; a second press through the
+  driver. On the old player they stepped 0.407, 0.447, 0.524 and 0.458 in one frame. Like the other player tests,
+  they run only with `MENU_ICONS_TEMPLATE`.
+
 ## 1.7.110 — 2026-11-29
 
 - Moving menu icons now come only from onGame's paid `template:shell-bottom-nav`. The plugin no longer ships the part
