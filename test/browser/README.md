@@ -29,7 +29,7 @@ Set `CHROME` to a Chrome binary when Playwright's own build is not installed.
 The `--before` run checks one thing: a one-piece icon at rest draws the same pixels 0.7 s apart. That is the
 control for the after run's first check. The after run checks:
 
-- the selected icon idles part by part, at full strength, and the others at 35 %;
+- the selected icon idles part by part, at full strength, over one 4 s idle loop of game time, and the others at 35 %;
 - a press moves the pressed icon's parts while the finger is still down, and picks nothing;
 - the tap picks the tab and finishes a part sequence whose measured interval overlaps 0.3-0.8 s of game time;
 - Calm keeps every part still, through a tap and a pick;
@@ -38,3 +38,7 @@ control for the after run's first check. The after run checks:
 It records each input's effect from before the input lands, so a slow host cannot hide a press. It times the pick in the
 seconds the game passes to `icons.update` (`pick-clock.mjs`), so a frame the host stalls counts as long as the game saw it. Both runs record
 `before.webm` or `after.webm`: every icon idling, then Shop, Settings and Home tapped in turn.
+
+It samples the idle in the same game seconds (`idle-clock.mjs`), until one 4 s idle loop has passed. A loaded host
+draws fewer frames, so the sample takes longer in wall time. After 60 s of wall time it stops, and the check fails and
+says so.
