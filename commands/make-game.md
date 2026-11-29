@@ -193,7 +193,8 @@ new game and in a change to a finished one:
   components that reflow, and the device-reality checks; then `skills/mobile-ready/SKILL.md` for the pixel-ratio cap,
   late safe-area values, pause, backgrounding and the Android back key;
 - a bottom menu (tab bar) — `skills/menu-icons/SKILL.md`: by default every icon is cut into parts that move on their
-  own, with an idle loop, a press reaction and a staggered pick; its `apply.mjs` writes the code.
+  own, with an idle loop, a press reaction and a staggered pick; its `apply.mjs` writes the code from the paid
+  `template:shell-bottom-nav`, the only place it comes from.
 
 Before the levels of a level-based game are generated or authored — a numbered sequence of puzzle, casual or
 hybrid-casual stages — consult `skills/level-design/SKILL.md` — or, where that file is not on disk, the same procedure as
@@ -328,7 +329,7 @@ Before calling a web game done, check it as a phone. The onGame launch card (the
 not only published ones: run `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
 `node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it. Run
 `node <pluginRoot>/skills/gradients/check.mjs {gameDir}` and replace every stacked-shape fade it names with one
-gradient fill (exit 1 lists them). Run `node <pluginRoot>/skills/menu-icons/check.mjs {gameDir}`: exit 1 names each
+gradient fill (exit 1 lists them). Run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`: exit 1 names each
 bottom menu whose icons do not move part by part; follow `skills/menu-icons/SKILL.md` for it. Open the built page at 360×640 and 414×896 with DPR 3, and walk
 `pattern:gamelabs-shell-contract` §14 — pause halts the sim, background suspends audio, back key, pixel ratio
 per canvas, safe-area fallback. Unity: the same list in `pattern:unity-shell-contract` §14. Run

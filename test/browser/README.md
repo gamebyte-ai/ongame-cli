@@ -13,8 +13,11 @@ The fixture is a fresh game from the onGame CLI with the template's bottom menu:
    `src/shell/BottomTabs.ts` and `src/shell/BottomNav.ts`.
 3. Before: copy `menu-icons-fixture/before/src/` over the game's `src/`. Run `npm run build` and keep `dist/`.
    Its three icons are one plain shape each.
-4. After: run `node skills/menu-icons/apply.mjs <gameDir>`. Copy `menu-icons-fixture/after/src/` over the game's
-   `src/`. `node skills/menu-icons/check.mjs <gameDir>` must exit 0. Run `npm run build` and keep `dist/`.
+4. After: save the same `template_get` answer as JSON (it holds the three motion files; a paid session):
+   `echo '{"key":"template:shell-bottom-nav"}' | ongame-cli tool-call template_get - > <answer>`. Run
+   `node skills/menu-icons/apply.mjs <gameDir> --template <answer>`. Copy `menu-icons-fixture/after/src/` over the
+   game's `src/`. `node skills/menu-icons/check.mjs <gameDir> --template <answer>` must exit 0. Run `npm run build`
+   and keep `dist/`.
    The after files were written by an agent that read only `skills/menu-icons/SKILL.md`.
 
 ## Run it

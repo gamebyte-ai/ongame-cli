@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.110 — 2026-11-29
+
+- Moving menu icons now come only from onGame's paid `template:shell-bottom-nav`. The plugin no longer ships the part
+  player, the role clips or the driver: `skills/menu-icons/shell/` is gone. `apply.mjs <gameDir> --template -` writes
+  the three files from a `template_get` answer piped in from `ongame-cli tool-call template_get -`, each its block in
+  the template, byte for byte. A free plan's answer is `gated`: it writes nothing and says why. Every refusal writes
+  nothing and names one of 9 fixed reasons. There is no copy to fall back to.
+- `check.mjs <gameDir> --template -` compares the game's copies with the template's blocks, so a change to the
+  server's player never fails a game that took it. Copies it could not compare are not a pass (exit 2). A game with
+  no copy needs no template.
+- The 19 tests of the player itself load it from a saved paid answer (`MENU_ICONS_TEMPLATE`) and are skipped
+  without one.
+
 ## 1.7.109 — 2026-11-29
 
 - play-gate-finish now also holds the finish calls of onGame's server wired directly as `ongame`:
