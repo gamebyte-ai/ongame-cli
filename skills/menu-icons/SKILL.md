@@ -1,6 +1,6 @@
 ---
 name: menu-icons
-description: Before building or changing a game's bottom menu (tab bar), and before calling a game with one done — cut every menu icon into parts that move on their own (an idle loop, a press reaction, a staggered pick), with the shipped part player, role clips and driver for template:shell-bottom-nav, and run the check. This is the default for every bottom menu.
+description: Before building or changing a game's bottom menu (tab bar), and before calling a game with one done — cut every menu icon into parts that move on their own (an idle loop, a press reaction, a staggered pick), with the part player, role clips and driver that the paid template:shell-bottom-nav serves, and run the check. This is the default for every bottom menu.
 ---
 
 **Every bottom-menu icon moves part by part. That is the default for every game with a bottom menu.** A
@@ -10,16 +10,33 @@ lights; the Settings coin's gear spins inside it and a sparkle flashes.
 
 ## 1. Add the motion code
 
-Take the bar itself from `template:shell-bottom-nav` (`skills/phone-layout/SKILL.md`). Then run, with the game
-folder's path as `<gameDir>`:
+The part player, the role clips and the driver come with the bar in `template:shell-bottom-nav`, which is part of a
+paid onGame plan. This skill holds no copy of them. Take the bar itself from that template
+(`skills/phone-layout/SKILL.md`). Then write the three files from the same template, with the game folder's path as
+`<gameDir>`:
 
 ```sh
-node <this skill's dir>/apply.mjs <gameDir>     # writes src/shell/partMotion.ts, partRoles.ts, tabIconMotion.ts
+echo '{"key":"template:shell-bottom-nav"}' | <this skill's dir>/../../bin/ongame-launcher tool-call template_get - | node <this skill's dir>/apply.mjs <gameDir> --template -
 ```
 
-Run it again after a skill update: it replaces the copies it wrote before, and leaves a current copy alone. It
+It writes `src/shell/partMotion.ts`, `partRoles.ts` and `tabIconMotion.ts`, each its block in the template, byte for
+byte. On Windows the launcher is `bin\ongame-launcher.exe`. A `template_get` answer saved as JSON works too:
+`--template <file>`.
+
+Run it again after the template changes: it replaces the copies it wrote before, and leaves a current copy alone. It
 never overwrites a file of the game's own: it stops, names the file and writes nothing (exit 2). Do not edit the three files; write the game's own clips in
 the game's own file (section 3).
+
+Exit 2 writes nothing. Its line `menu-icons: nothing written (<reason>)` says why:
+
+- `gated`: the plan does not include templates. The icons stay still. Tell the user that moving menu icons come with
+  a paid onGame plan; do not write a player of your own in these files' place.
+- `rate-limited`: try again later.
+- `no-template`: no answer came. An empty answer means ongame-cli is not signed in (`ongame-cli login`).
+- `no-blocks`: this server does not serve the motion files yet.
+- `game-file`: a file of the game's own is in the way, as above.
+- `bad-template`, `unknown-template`, `wrong-template`, `not-a-game`: the answer or the folder is not what the
+  command above gives.
 
 ## 2. Make each icon from parts
 
@@ -84,7 +101,7 @@ which reuses one pose, so the frame loop makes no new object:
 
 ## 4. Timings and rules
 
-The shipped files keep these:
+The template's files keep these:
 
 - A pick sequence lasts 0.76 s (at most 0.8 s); a press 0.3 s. An idle loop lasts 4 s (at least 2 s).
 - The selected tab idles at full strength, the others at 35 %. Neighbouring icons idle out of step.
@@ -98,13 +115,15 @@ The shipped files keep these:
 ## 5. Check it
 
 ```sh
-node <this skill's dir>/check.mjs <gameDir>
+echo '{"key":"template:shell-bottom-nav"}' | <this skill's dir>/../../bin/ongame-launcher tool-call template_get - | node <this skill's dir>/check.mjs <gameDir> --template -
 ```
 
 Exit 0: every bottom menu moves its icons part by part, or the game has no bottom menu. Exit 1: it names the file
 and line of a `BottomNav` (or a `BottomTabs` drawn another way) whose icons do not move part by part, or a copy of
-the three files that is missing, older or edited; run `apply.mjs` again. Exit 2: a file it could not read, or no
-game folder. A `TabIconMotion` drives the nav it takes: the `new BottomNav(...)` itself, `this.nav` in the same
+the three files that is missing, or differs from the template's block (older or edited); run `apply.mjs` again. Exit
+2: a file it could not read, no game folder, or copies it could not compare with the template (no answer, or one it
+cannot use, named as in section 1). It compares the copies only with the template's answer. A game with no copy
+needs no answer. A `TabIconMotion` drives the nav it takes: the `new BottomNav(...)` itself, `this.nav` in the same
 class, `nav` in the scope that declares it, or an exported `nav` its file imports. A nav the check cannot follow
 (one returned straight from a function) passes when a driver is left over. A `BottomTabs` drawn another way passes with a `PartPlayer` in
 the same file; a `BottomNav` whose every tab passes `rig:` (a nav with a part player built in) passes too. The check reads how the code is wired, as a
