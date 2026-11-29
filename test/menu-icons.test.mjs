@@ -242,95 +242,6 @@ test('a stock spin cut off past its full turn settles on that turn; cut off mid-
   assert.ok(review.from > turn && review.travel < 0.2, `cut at 0.60 s: ${review.from.toFixed(3)} rad, then ${review.travel.toFixed(3)} rad more`);
 });
 
-// A pick, another tab, then the same tab again while the gear still finishes the turn its cut-off pick left: with more
-// than 1 rad of it to go, that turn is the new pick's turn. A second whole turn on top stepped the spin 0.444 rad in one
-// frame (select at frame 0, cancel at 15, select at 22; ongame board item i_booxfciu). Swept: every cancel in the first
-// 46 frames of a pick and every switch back in the 70 frames after it, and a pick restarted mid-sequence, on every stock
-// rig with a spin. Each run ends with a fresh pick, which must turn the spin once round again. Presses during a pick are
-// not swept here (ongame board item i_ujl6j63j).
-test('switching back to a tab at any moment moves no part more than 0.4 in one frame; its spin still turns and rests', () => {
-  const turn = 2 * Math.PI;
-  const turns = (rig, p) => { let most = 0; for (let i = 1; i < 200; i++) most = Math.max(most, Math.abs(rig.parts[p].select?.(i / 200)?.rotation ?? 0)); return most > 6; };
-  const card = R.rigFromRoles('icon', { body: 'hop', parts: { a: 'flap', b: 'spin', c: 'pop', d: 'glow', e: 'swing' } });
-  const rigs = [card, ...RIGS.filter((r) => Object.keys(r.parts).some((p) => turns(r, p)))];
-  const play = (rig, events, frames, each) => {
-    const player = new M.PartPlayer(rig);
-    player.setSelected(true);
-    for (let f = 0; f < frames; f++) {
-      for (const e of events[f] ?? []) { if (e === 'select') player.select(); else player.cancelSelect(); }
-      player.update(FRAME);
-      each(player, f);
-    }
-    return player;
-  };
-  const worstStep = (rig, events, frames) => {
-    const names = Object.keys(rig.parts);
-    let last = names.map((p) => M.PART_REST), worst = 0;
-    play(rig, events, frames, (player) => {
-      const now = names.map((p) => player.pose(p));
-      now.forEach((p, i) => { worst = Math.max(worst, M.poseStep(last[i], p)); });
-      last = now;
-    });
-    return worst;
-  };
-  const found = worstStep(card, { 0: ['select'], 15: ['cancel'], 22: ['select'] }, 120);
-  assert.ok(found < 0.4, `the case found: largest step ${found}`);
-  const runs = [];
-  for (let cut = 1; cut < 46; cut++) for (let back = cut + 1; back < cut + 70; back++) runs.push({ 0: ['select'], [cut]: ['cancel'], [back]: ['select'] });
-  for (let again = 1; again < 46; again++) runs.push({ 0: ['select'], [again]: ['select'] });
-  let worst = 0, least = Infinity, backMost = 0;
-  for (const rig of rigs) {
-    const still = M.definePartRig({ ...rig, idleWhenInactive: 0, // no idle: only the picks and their eases turn the spins
-      parts: Object.fromEntries(Object.entries(rig.parts).map(([p, track]) => [p, { ...track, idle: undefined }])) });
-    for (const events of runs) {
-      const lastEvent = Math.max(...Object.keys(events).map(Number));
-      worst = Math.max(worst, worstStep(rig, events, lastEvent + 120));
-      for (const part of Object.keys(rig.parts).filter((p) => turns(rig, p))) {
-        let r = 0, drawn = 0, travel = 0, back = 0;
-        const player = play(still, events, lastEvent + 120, (player, f) => {
-          const now = player.pose(part).rotation;
-          const d = now - r - turn * Math.round((now - r) / turn); // the same angle at 2 pi and at 0
-          if (f === lastEvent) drawn = r;
-          if (f >= lastEvent) { travel += d; back += Math.max(0, -d); }
-          r = now;
-        });
-        const label = `${rig.name}.${part} ${JSON.stringify(events)}`;
-        assert.ok(Math.abs(r - turn * Math.round(r / turn)) < 1e-9, `${label}: rests on a whole turn (${r})`);
-        player.select(); // a fresh pick once everything rests: nothing from the switch back may leave its turn out
-        let fresh = 0;
-        for (let f = 0; f < 50; f++) {
-          player.update(FRAME);
-          const now = player.pose(part).rotation;
-          fresh += now - r - turn * Math.round((now - r) / turn);
-          r = now;
-        }
-        assert.ok(fresh > 6, `${label}: a later pick turns it once round (${fresh})`);
-        least = Math.min(least, travel);
-        // a part leaning less than 0.5 rad from a whole turn settles back on it, by design; past that it goes on
-        const lean = drawn - turn * Math.floor(drawn / turn);
-        if (lean > 0.5 && lean < turn - 0.5) backMost = Math.max(backMost, back);
-      }
-    }
-  }
-  assert.ok(worst < 0.4, `largest step between frames ${worst}`);
-  assert.ok(least > 1, `the switch back still turns the spin, by more than the 1 rad it may finish instead (${least})`);
-  assert.ok(backMost < 0.16 + 1e-6, `turns back no further than a pick's own 0.16 rad overshoot (${backMost})`);
-  // a press cut off by a second press at its 0.6 rad kick eases back to rest: only a cut-off pick's turn is finished
-  // forward, so a pick right after a double press still turns the spin once round
-  for (const rig of rigs) {
-    const part = Object.keys(rig.parts).find((p) => turns(rig, p));
-    const player = new M.PartPlayer(rig);
-    let most = 0;
-    for (let f = 0; f < 60; f++) {
-      if (f === 0 || f === 9) player.tap();
-      if (f === 12) player.select();
-      player.update(FRAME);
-      if (f >= 12) most = Math.max(most, player.pose(part).rotation);
-    }
-    assert.ok(most > 6, `${rig.name}.${part}: a pick after a double press turns it once round (${most})`);
-  }
-});
-
 test('the whole icon spins about its centre, and hops or wobbles from its base', () => {
   const spin = R.rigFromRoles('coin', { body: 'spin', parts: { gear: 'spin', sparkle: 'glow' } });
   assert.ok(spin.parts[R.BODY_CENTRE_PART]?.select, 'a spin body plays on body-centre');
@@ -453,39 +364,6 @@ test('the driver idles the parts, fuller on the selected tab, and plays a press 
   assert.equal(motion.probe('shop').settling, true, 'and eases it back from where it is drawn');
   for (let f = 0; f < 120; f++) motion.update(FRAME);
   assert.equal(motion.probe('shop').settling, false);
-});
-
-// The phone check (test/browser/menu-icons-phone.mjs) times a pick with pick-clock.mjs. A game passes its engine's frame
-// time to icons.update, and on a stalled host those frames were 0.25, 0.2667 and 0.2667 s (ongame board item i_booxfciu):
-// timed by the page's frames, each capped at 100 ms, the 0.76 s pick read as 0.2 s and failed. Timed by the seconds the
-// game passed, with the update that ended it, the pick is placed between 0.5167 and 0.7833 s.
-test('the phone check times a pick in the seconds the game passes to icons.update, even when frames stall', async () => {
-  const { clockPicks, pickFits } = await import(pathToFileURL(join(root, 'test/browser/pick-clock.mjs')).href);
-  for (const steps of [[0.25, 0.2667, 0.2667], Array.from({ length: 50 }, () => FRAME)]) {
-    const { nav, motion } = setup();
-    for (let f = 0; f < 10; f++) motion.update(FRAME);
-    const stopClock = clockPicks(motion, nav.model.ids);
-    nav.active = 'shop';
-    for (const s of steps) motion.update(s);
-    assert.equal(motion.probe('shop').selecting, false, 'the pick is over');
-    const { shop, home } = stopClock();
-    const label = `${steps.length} frames: ${JSON.stringify(shop)}`;
-    assert.ok(shop.from < shopRig.selectSeconds && shopRig.selectSeconds <= shop.to + 1e-9, `${label} holds the ${shopRig.selectSeconds} s pick`);
-    assert.ok(shop.to - shop.from <= steps.at(-1) + 1e-9, `${label}: the range is the one update that ended the pick`);
-    assert.equal(shop.ended, 1, `${label}: the update that ended the pick is seen`);
-    assert.equal(pickFits(shop), true, `${label}: the phone check passes`);
-    assert.deepEqual(home, { from: 0, to: 0, updates: 0, ended: 0 }, 'the tab it left played no pick');
-    assert.equal(Object.hasOwn(motion, 'update'), false, 'stopping puts icons.update back');
-  }
-  // a game clock capped at 0.1 s a frame, read for 4 frames: the pick still plays, so the check cannot pass
-  const { nav, motion } = setup();
-  const stopClock = clockPicks(motion, nav.model.ids);
-  nav.active = 'shop';
-  for (let f = 0; f < 4; f++) motion.update(0.1);
-  const { shop } = stopClock();
-  assert.equal(motion.probe('shop').selecting, true, 'the pick is still playing');
-  assert.equal(shop.ended, 0);
-  assert.equal(pickFits(shop), false, `${JSON.stringify(shop)}: an unfinished pick fails the phone check`);
 });
 
 test('the driver keeps every part at rest under Calm, and stops listening when destroyed', () => {

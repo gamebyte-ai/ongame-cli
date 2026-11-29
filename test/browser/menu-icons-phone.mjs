@@ -16,7 +16,6 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, existsSync, renameSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
-import { clockPicks, pickFits } from './pick-clock.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [distArg, outArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -46,7 +45,6 @@ async function open(context) {
   const page = await context.newPage();
   await page.goto(url);
   await page.waitForFunction(() => !!window.__menu?.nav, null, { timeout: 30000 });
-  await page.evaluate(`window.clockPicks = ${clockPicks}`);
   await page.waitForTimeout(600);
   const centres = await page.evaluate(() => Object.fromEntries(window.__menu.nav.model.snapshot().tabs
     .map((t) => [t.id, { x: t.hit.x + t.hit.width / 2, y: t.hit.y + t.hit.height * 0.55, hit: t.hit }])));
@@ -55,11 +53,15 @@ async function open(context) {
 /** Records each tab's probe every frame from now until `stop`: the largest offset from rest per tab, and what the
  * player said. It starts recording before the input it measures, so a press can never end before it is seen. */
 const start = (page) => page.evaluate(() => {
-  // a pick is timed in game time, the seconds the game passes to icons.update (pick-clock.mjs)
-  const m = window.__menu, ids = m.nav.model.ids, rec = { most: {}, seen: {}, on: true, stopClock: window.clockPicks(m.icons, ids) };
+  // selectMs is game time: the sum of frame times, each capped at 100 ms as Pixi's ticker caps the clock the game
+  // feeds to icons.update, so a frame the host stalls does not count longer than the game saw it
+  const m = window.__menu, ids = m.nav.model.ids, rec = { most: {}, seen: {}, selectMs: 0, on: true };
   for (const id of ids) { rec.most[id] = 0; rec.seen[id] = { tapping: false, selecting: false, idle: 0 }; }
+  let last = performance.now();
   const step = () => {
     if (!rec.on) return;
+    const now = performance.now(), frame = Math.min(100, now - last);
+    last = now;
     for (const id of ids) {
       const p = m.icons.probe(id);
       for (const q of Object.values(p.parts)) {
@@ -67,7 +69,7 @@ const start = (page) => page.evaluate(() => {
         rec.most[id] = Math.max(rec.most[id], Math.abs(q.x), Math.abs(q.y), Math.min(turn, 2 * Math.PI - turn), Math.abs(q.scaleX - 1), Math.abs(q.scaleY - 1));
       }
       rec.seen[id].tapping ||= p.tapping; rec.seen[id].idle = Math.max(rec.seen[id].idle, p.idle);
-      if (p.selecting) rec.seen[id].selecting = true;
+      if (p.selecting) { rec.seen[id].selecting = true; rec.selectMs += frame; }
     }
     requestAnimationFrame(step);
   };
@@ -78,7 +80,7 @@ const start = (page) => page.evaluate(() => {
 });
 const stop = (page) => page.evaluate(() => {
   const rec = window.__rec; rec.on = false;
-  return { most: rec.most, seen: rec.seen, picks: rec.stopClock() };
+  return { most: rec.most, seen: rec.seen, selectMs: rec.selectMs };
 });
 const sample = async (page, ms) => { await start(page); await page.waitForTimeout(ms); return stop(page); };
 const shotOf = (page, c) => page.screenshot({ clip: { x: c.hit.x, y: c.hit.y, width: c.hit.width, height: c.hit.height } });
@@ -127,15 +129,10 @@ try {
     await start(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(1100);
-    // a game whose clock runs slower than the wall on a stalled host may still be picking: wait for the end, up to 10 s
-    await page.waitForFunction(() => !window.__menu.icons.probe('shop').selecting, null, { timeout: 10000 }).catch(() => {});
     const pick = await stop(page);
     check('the tap picks Shop', await page.evaluate(() => window.__menu.nav.active) === 'shop');
     check('the pick plays a part sequence on Shop', pick.seen.shop.selecting && pick.most.shop > 0.2, pick.most.shop);
-    // the pick lasted more than `from` and at most `to` seconds of game time (pick-clock.mjs)
-    const span = pick.picks.shop, ms = (s) => Math.round(s * 1000);
-    check('the completed pick interval overlaps 0.3-0.8 s of game time', pickFits(span),
-      { fromMs: ms(span.from), toMs: ms(span.to), updates: span.updates, ended: span.ended });
+    check('the pick sequence lasts at most 0.8 s of game time', pick.selectMs > 300 && pick.selectMs <= 820, Math.round(pick.selectMs));
 
     await page.touchscreen.tap(centres.settings.x, centres.settings.y);
     await page.waitForTimeout(220);

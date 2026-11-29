@@ -31,10 +31,9 @@ control for the after run's first check. The after run checks:
 
 - the selected icon idles part by part, at full strength, and the others at 35 %;
 - a press moves the pressed icon's parts while the finger is still down, and picks nothing;
-- the tap picks the tab and finishes a part sequence whose measured interval overlaps 0.3-0.8 s of game time;
+- the tap picks the tab and plays a part sequence of at most 0.8 s of game time;
 - Calm keeps every part still, through a tap and a pick;
 - moving every part costs under 0.1 ms per frame.
 
-It records each input's effect from before the input lands, so a slow host cannot hide a press. It times the pick in the
-seconds the game passes to `icons.update` (`pick-clock.mjs`), so a frame the host stalls counts as long as the game saw it. Both runs record
+It records each input's effect from before the input lands, so a slow host cannot hide a press. Both runs record
 `before.webm` or `after.webm`: every icon idling, then Shop, Settings and Home tapped in turn.
