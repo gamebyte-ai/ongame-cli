@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
-import { blocksOf } from '../skills/menu-icons/apply.mjs';
+import { REASONS, blocksOf } from '../skills/menu-icons/apply.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -676,6 +676,7 @@ test('apply.mjs refuses every result it cannot use, says why in one fixed word, 
     ['no-template', '', /empty/],
   ];
   for (const [reason, input, why] of cases) {
+    assert.ok(REASONS.includes(reason), `${reason} is one of the fixed reasons`);
     // a game that has an older copy, so a refusal is seen to leave it as it was
     const dir = game({ 'main.ts': NAV_ONLY, 'shell/partRoles.ts': '// ongame:menu-icons - an older copy\n' });
     const r = piped('apply.mjs', input, dir);

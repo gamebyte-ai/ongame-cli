@@ -14,7 +14,8 @@
  *   - for a `BottomTabs` drawn another way, the same file constructs a `PartPlayer` (or a `TabIconMotion`).
  * The copies apply.mjs wrote (they start with its MARKER) must equal the blocks of the template:shell-bottom-nav
  * answer given with --template (apply.mjs says how to pipe it in); this skill holds no copy to compare with. A game
- * with copies and no usable answer is not a pass. A game that uses `TabIconMotion` must have all three files. Code is read as a syntax tree, with the Babel parser the gradients
+ * with copies and no usable answer is not a pass. A game that uses `TabIconMotion` must have all three files.
+ * Code is read as a syntax tree, with the Babel parser the gradients
  * check bundles, so spacing, comments and type casts do not change the result. Only a file that names BottomNav,
  * BottomTabs, TabIconMotion or PartPlayer is parsed; a constructor imported under another name is followed, one
  * re-exported under another name through a third file is not. One it cannot parse is named and the run exits 2 unless a menu
