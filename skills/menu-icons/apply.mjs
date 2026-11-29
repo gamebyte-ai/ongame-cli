@@ -32,7 +32,7 @@ export const REASONS = Object.freeze(['not-a-game', 'no-template', 'bad-template
   'unknown-template', 'wrong-template', 'no-blocks', 'game-file']);
 /** How to give `script` the answer, for the messages. */
 export const fetchHint = (script) => `Pipe template_get's answer in: echo '{"key":"${TEMPLATE_KEY}"}' `
-  + `| <pluginRoot>/bin/ongame-launcher tool-call template_get - | node ${script} <gameDir> --template -`;
+  + `| <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <this skill's dir>/${script} <gameDir> --template -`;
 
 /** `path` relative to `dir`, with `/` on every OS, as the messages and their tests read it. */
 export const shown = (dir, path) => relative(dir, path).split(sep).join('/');
