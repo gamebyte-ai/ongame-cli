@@ -347,6 +347,105 @@ motion('switching back to a tab at any moment moves no part more than 0.4 in one
   }
 });
 
+// The idle, a press, a pick and the eases each add to a part's pose, and the sum could step past 0.4 rad in one frame:
+// a press during the stall's pick stepped 0.458 (tap at frame 22), a game's own spin that turns fast from its start
+// 0.447 (select 0, cancel 26, select 27). The player now limits each channel's step once the pose is added up, and
+// carries what is left, signed, into later frames (ongame board item i_ujl6j63j; the same cases as onGame's
+// core/test/menu-icons-template.test.ts).
+/** Plays a rig at 60 fps through `events` (frame -> 'tap', 'select' or 'cancel') and returns the largest step of any part. */
+function largestStep(rig, events, frames) {
+  const player = new M.PartPlayer(rig);
+  player.setSelected(true);
+  const names = Object.keys(rig.parts);
+  let last = names.map((p) => full(player.pose(p))), worst = 0;
+  for (let f = 0; f < frames; f++) {
+    for (const e of events[f] ?? []) { if (e === 'tap') player.tap(); else if (e === 'select') player.select(); else player.cancelSelect(); }
+    player.update(FRAME);
+    const now = names.map((p) => full(player.pose(p)));
+    now.forEach((p, i) => { worst = Math.max(worst, M.poseStep(last[i], p)); });
+    last = now;
+  }
+  return worst;
+}
+
+motion('a press at every frame of a stock pick moves no part more than 0.4 in one frame', () => {
+  const rigs = [
+    R.rigFromRoles('stall', { body: 'wobble', parts: { awning: 'flap', wheel: 'spin', rose: 'pop' } }),
+    R.rigFromRoles('coin', { body: 'spin', parts: { gear: 'spin', sparkle: 'glow' } }),
+    ...['hop', 'wobble', 'spin'].map((body) => R.rigFromRoles(`all-${body}`, { body, parts: { a: 'flap', b: 'spin', c: 'pop', d: 'glow', e: 'swing' } })),
+    ...RIGS,
+  ];
+  for (const rig of rigs) {
+    const alone = largestStep(rig, { 0: ['select'] }, 180);
+    assert.ok(alone < 0.4, `${rig.name}: the pick alone steps ${alone}`);
+    for (let press = 0; press < Math.ceil(rig.selectSeconds / FRAME); press++) {
+      const events = press === 0 ? { 0: ['select', 'tap'] } : { 0: ['select'], [press]: ['tap'] };
+      const worst = largestStep(rig, events, 180);
+      assert.ok(worst < 0.4, `${rig.name}: a press at frame ${press} of the pick steps ${worst}`);
+    }
+  }
+});
+
+motion("a game's own spin that turns fast from its start, picked again near the end of its ease, moves no part more than 0.4 in one frame", () => {
+  const rig = R.rigFromRoles('fast', { body: 'none', parts: {
+    sparkle: 'glow',
+    gear: { select: R.poseClip((p, t) => { p.rotation = 2 * Math.PI * (1 - (1 - t) ** 2); }) },
+  } });
+  const alone = largestStep(rig, { 0: ['select'] }, 180);
+  assert.ok(alone < 0.4, `the pick alone steps ${alone}`);
+  const again = largestStep(rig, { 0: ['select'], 26: ['cancel'], 27: ['select'] }, 180);
+  assert.ok(again < 0.4, `select 0, cancel 26, select 27 steps ${again}`);
+});
+
+motion('motion held back drains after its clip, in both directions, with every turn kept; reading a pose moves nothing', () => {
+  const turn = 2 * Math.PI;
+  for (const direction of [1, -1]) {
+    // four turns in 0.8 s, with a move, a swell and a fade on top: far more than one frame may draw
+    const rig = M.definePartRig({ name: 'four turns', idleSeconds: 3, idleWhenInactive: 0, tapSeconds: 0.2, selectSeconds: 0.8,
+      parts: { gear: { select: R.poseClip((p, t) => {
+        p.rotation = direction * 4 * turn * t;
+        p.x = 12 * Math.sin(Math.PI * t); p.y = -12 * Math.sin(Math.PI * t);
+        p.scaleX = p.scaleY = 1 + 2 * Math.sin(Math.PI * t);
+        p.alpha = Math.sin(Math.PI * t);
+      }) } } });
+    const player = new M.PartPlayer(rig);
+    player.select();
+    let previous = full(player.pose('gear')), travel = 0, sawTail = false;
+    for (let f = 0; f < 180; f++) {
+      const label = `direction ${direction}, frame ${f}`;
+      player.setReducedMotion(false); // a repeated preference update must not drop the motion held back
+      player.update(FRAME);
+      const now = full(player.pose('gear'));
+      assert.deepEqual(player.pose('gear'), now, `${label}: a second read draws the same pose`);
+      assert.deepEqual(player.pose('gear', full({})), now, `${label}: a read into a given pose draws the same pose`);
+      player.update(0);
+      assert.deepEqual(player.pose('gear'), now, `${label}: an update of 0 s moves nothing`);
+      const stepped = M.poseStep(previous, now);
+      assert.ok(stepped < 0.4, `${label}: steps ${stepped}`);
+      const change = now.rotation - previous.rotation;
+      const delta = change - turn * Math.round(change / turn); // the same angle at 2 pi and at 0
+      assert.ok(direction * delta >= -1e-9, `${label}: never turns back (${delta})`);
+      travel += delta;
+      if (!player.selecting && player.settling) sawTail = true;
+      previous = now;
+    }
+    assert.ok(sawTail, `direction ${direction}: motion is still held back after the clip ends`);
+    assert.ok(Math.abs(travel - direction * 4 * turn) < 5e-10,
+      `direction ${direction}: a backlog over half a turn keeps its direction and all four turns (${travel})`);
+    assert.equal(player.settling, false, `direction ${direction}: it drains`);
+    assert.ok(M.poseStep(previous, M.PART_REST) < 1e-9, `direction ${direction}: it rests`);
+    // Calm mid-pick drops the motion held back too, so turning it off again starts from rest
+    player.select();
+    for (let f = 0; f < 20; f++) player.update(FRAME);
+    player.setReducedMotion(true);
+    assert.deepEqual(player.pose('gear'), M.PART_REST, `direction ${direction}: Calm rests at once`);
+    assert.equal(player.settling, false, `direction ${direction}: Calm leaves nothing held back`);
+    player.setReducedMotion(false);
+    player.update(FRAME);
+    assert.deepEqual(player.pose('gear'), M.PART_REST, `direction ${direction}: Calm off starts from rest`);
+  }
+});
+
 motion('the whole icon spins about its centre, and hops or wobbles from its base', () => {
   const spin = R.rigFromRoles('coin', { body: 'spin', parts: { gear: 'spin', sparkle: 'glow' } });
   assert.ok(spin.parts[R.BODY_CENTRE_PART]?.select, 'a spin body plays on body-centre');
@@ -469,6 +568,27 @@ motion('the driver idles the parts, fuller on the selected tab, and plays a pres
   assert.equal(motion.probe('shop').settling, true, 'and eases it back from where it is drawn');
   for (let f = 0; f < 120; f++) motion.update(FRAME);
   assert.equal(motion.probe('shop').settling, false);
+});
+
+// The driver presses a tab on every pointerdown, the selected tab too, so a second press lands on its own pick
+// (ongame board item i_ujl6j63j: the stall's pick with a press at frame 22 stepped 0.458).
+motion('a second press on the selected tab, through the driver, moves no part more than 0.4 in one frame', () => {
+  const { nav, motion } = setup();
+  nav.getChildByLabel('tab-shop').emit('pointerdown');
+  nav.active = 'shop'; // the game's routing accepted the tab and called setActive
+  let previous = motion.probe('shop').parts;
+  for (let f = 0; f < 120; f++) {
+    if (f === 22) nav.getChildByLabel('tab-shop').emit('pointerdown');
+    motion.update(FRAME);
+    const now = motion.probe('shop').parts;
+    for (const part of Object.keys(now)) {
+      const stepped = M.poseStep(previous[part], now[part]);
+      assert.ok(stepped < 0.4, `frame ${f}: ${part} steps ${stepped}`);
+    }
+    previous = now;
+  }
+  assert.equal(motion.probe('shop').settling, false, 'it rests');
+  motion.destroy();
 });
 
 // The phone check (test/browser/menu-icons-phone.mjs) times a pick with pick-clock.mjs. A game passes its engine's frame
