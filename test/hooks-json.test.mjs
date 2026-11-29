@@ -171,7 +171,7 @@ test("each review hook runs for both names of onGame's tools, and for no other s
   }
 });
 
-// The finish gate holds both names too. Until 1.7.107 it held only the plugin's names, and a test pinned that on
+// The finish gate holds both names too. Before 1.7.109 it held only the plugin's names, and a test pinned that on
 // purpose (main c_xpql10m3, right-hand c_y50bcg5y on board item i_o8yu5nq2; cairn HZ2AG2): the gate looks for the
 // build's play record under the agent's own home, and a fleet worker that played on another host through
 // fleet-remote-play had none there. 6 of 45 measured fleet finish calls on 2026-11-28 would have been refused, all
