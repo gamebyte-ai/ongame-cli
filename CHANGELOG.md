@@ -8,6 +8,7 @@
   1.7.106 left it out on purpose: a game played on another host left no play record on the agent's own host.
   The fleet now copies an accepted remote play's record to the worker's host. Measured on 2026-11-29: a Dripway build
   played on another host through `fleet-remote-play` passed this hook, under both names, on the worker's host.
+  Not measured yet, so a guess: that a fleet game card's own remote-play finish passes too. Its first one shows it.
 - `test/hooks-json.test.mjs` replaces the test that pinned the gate to the plugin's names. The new test checks that
   the gate holds both finish tools under both names, and no other tool or other server's `trace_emit`.
 
