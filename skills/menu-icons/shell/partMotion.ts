@@ -11,7 +11,8 @@
  * and select clip starts and ends exactly at rest; every idle loop ends where it starts. A clip that
  * is cut off or restarted hands its pose to a short ease back, so no part ever jumps between frames. A cut-off
  * select finishes a turn forward, or settles on the turn it just made when cut off in its overshoot; a cut-off tap
- * eases back to the nearest rest angle.
+ * eases back to the nearest rest angle. A part picked again with more than TURN_LEFT of a cut-off turn still to go
+ * makes that turn its pick's turn, instead of adding a second one on top.
  * The frame loop makes no new object: a clip may return one scratch pose it reuses (see partRoles.ts).
  */
 export interface PartPose {
@@ -112,6 +113,10 @@ export class PartPlayer {
   private readonly carries: Carry[] = [];
   /** The ease of a cut-off clip is written here, so it makes no pose per frame. */
   private readonly eased: PartPose = { ...PART_REST };
+  /** Parts that were still finishing a cut-off turn when this pick began: the pick leaves out their turn. */
+  private readonly finishing = new Set<string>();
+  /** A pick's pose without its turn is written here, so it makes no pose per frame. */
+  private readonly turnless: PartPose = { ...PART_REST };
 
   /** `phase` (0-1) starts this icon's idle loop part way, so neighbouring icons never move in step. */
   public constructor(rig: PartRig, phase = 0) {
@@ -135,11 +140,14 @@ export class PartPlayer {
     if (this.tapT >= 0) this.carry('tap');
     this.tapT = 0;
   }
-  /** The tab became selected. */
+  /** The tab became selected. A part with more than TURN_LEFT of a cut-off turn still to go finishes that turn as
+   * this pick's turn: the pick's own turn on top would spin it faster than a pick ever does. */
   public select(): void {
     if (this.reduced) return;
     if (this.selectT >= 0) this.carry('select');
     this.selectT = 0;
+    this.finishing.clear();
+    for (const part of Object.keys(this.rig.parts)) if (this.turnLeft(part) > TURN_LEFT) this.finishing.add(part);
   }
   /** Another tab was selected: a running select sequence eases back to rest instead of finishing. */
   public cancelSelect(): void {
@@ -184,7 +192,22 @@ export class PartPlayer {
     const t = clip === 'tap' ? this.tapT : this.selectT;
     if (t < 0) return PART_REST;
     const seconds = clip === 'tap' ? this.rig.tapSeconds : this.rig.selectSeconds;
-    return sample(this.rig.parts[part]?.[clip], t / seconds);
+    const pose = sample(this.rig.parts[part]?.[clip], t / seconds);
+    if (clip === 'tap' || !this.finishing.has(part)) return pose;
+    const out = toRest(this.turnless);
+    addInto(out, pose);
+    out.rotation = 0;
+    return out;
+  }
+  /** How far the cut-off clips still easing back will turn this part. Runs on a pick, not per frame. */
+  private turnLeft(part: string): number {
+    let left = 0;
+    for (const c of this.carries) {
+      const from = c.from.get(part);
+      if (!from || !c.forward) continue;
+      left += Math.abs(turnTarget(from.pose.rotation, true) - settle(from.pose, c.t / from.seconds, true, this.eased).rotation);
+    }
+    return left;
   }
   /** Keeps a cut-off clip's drawn pose per part, to ease back from. Runs on a press or a pick, not per frame. */
   private carry(clip: 'tap' | 'select'): void {
@@ -205,6 +228,9 @@ export class PartPlayer {
  * on to its next whole turn, never back, unless it is a small lean past the whole turn it has already made (a part
  * that leans at the start, or a spin's overshoot after its turn): that settles on the turn it made. */
 const SMALL_LEAN = 0.5;
+/** Radians of a cut-off turn still to go above which a new pick leaves out its own turn for that part. With less to
+ * go, both turns together stay under 0.4 rad a frame at 60 fps, measured over every stock rig and switch-back time. */
+const TURN_LEFT = 1;
 function turnTarget(rotation: number, forward: boolean): number {
   const turn = 2 * Math.PI;
   if (!forward) return Math.round(rotation / turn) * turn;
