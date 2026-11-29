@@ -13,8 +13,8 @@ const clockIdle = runInNewContext(`(${moduleClock})`);
 const REST = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, alpha: 1 };
 
 /** Home is selected; its roof idles as the hop role does (scaleY 1 + peak * sin over one 4 s loop) and its door has
- * no idle. Its idle strength rises from `amp` to 1 in 0.35 s, as the player's does. Shop idles at 35 %. `update` is a
- * class method, as TabIconMotion's is. */
+ * no idle. Its idle strength rises from `amp` toward 1 by 1 per 0.35 s, as the player's does. Shop idles at 35 %.
+ * `update` is a class method, as TabIconMotion's is. */
 class StandInIcons {
   constructor({ peak = 0.03, phase = 0, amp = 0.35 } = {}) { this.peak = peak; this.t = phase * 4; this.amp = amp; }
   update(seconds) { this.t = (this.t + seconds) % 4; this.amp = Math.min(1, this.amp + seconds / 0.35); }
