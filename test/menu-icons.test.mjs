@@ -263,7 +263,7 @@ motion('a stock spin cut off past its full turn settles on that turn; cut off mi
 // frame (select at frame 0, cancel at 15, select at 22; ongame board item i_booxfciu). Swept: every cancel in the first
 // 46 frames of a pick and every switch back in the 70 frames after it, and a pick restarted mid-sequence, on every stock
 // rig with a spin. Each run ends with a fresh pick, which must turn the spin once round again. Presses during a pick are
-// not swept here (ongame board item i_ujl6j63j).
+// swept in the tests below (ongame board item i_ujl6j63j).
 motion('switching back to a tab at any moment moves no part more than 0.4 in one frame; its spin still turns and rests', () => {
   const turn = 2 * Math.PI;
   const turns = (rig, p) => { let most = 0; for (let i = 1; i < 200; i++) most = Math.max(most, Math.abs(rig.parts[p].select?.(i / 200)?.rotation ?? 0)); return most > 6; };
