@@ -30,7 +30,9 @@ NODE_PATH=<folder holding playwright> node test/browser/menu-icons-phone.mjs <af
 Set `CHROME` to a Chrome binary when Playwright's own build is not installed.
 
 The `--before` run checks one thing: a one-piece icon at rest draws the same pixels 0.7 s apart. That is the
-control for the after run's first check. The after run checks:
+control for the after run's first check. Both runs take those two shots only once the onGame launch card
+(`#ogc-card`, `skills/credit`) has left the page: a game made by `/make-game` carries it, and its fade changes the
+icon's pixels. After 30 s of wall time the check stops, fails and says so. The after run checks:
 
 - the selected icon idles part by part, at full strength, over one 4 s idle loop of game time, and the others at 35 %;
 - a press moves the pressed icon's parts while the finger is still down, and picks nothing;
