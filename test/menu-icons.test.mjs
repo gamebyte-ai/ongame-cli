@@ -709,6 +709,11 @@ test('apply.mjs and check.mjs read the result from a pipe, as the CLI prints it'
   r = piped('apply.mjs', served(STAND_IN, { key: 'template:gamelabs-shell-bottom-nav' }), dir);
   assert.equal(r.code, 0, r.out);
   assert.equal((r.out.match(/already current/g) ?? []).length, 3, r.out);
+  // an answer saved by an editor that starts the file with a byte-order mark
+  const withMark = join(scratch, 'bottom-nav-bom.json');
+  writeFileSync(withMark, `﻿${served()}`);
+  r = spawn('check.mjs', [dir, '--template', withMark]);
+  assert.equal(r.code, 0, r.out);
 });
 
 test('check.mjs compares each copy with the template it is given, and never passes a copy it could not compare', () => {
