@@ -2,7 +2,8 @@
 /**
  * Checks that every bottom menu in a web game moves its icons part by part (SKILL.md next to this file).
  *
- *   node check.mjs <gameDir>     # exit 0 = pass, or no bottom menu; 1 = a menu fails (file:line); 2 = unreadable
+ *   node check.mjs <gameDir> --template <file|->   # exit 0 = pass, or no bottom menu; 1 = a menu fails (file:line);
+ *                                                  # 2 = a file unread, or a copy not compared with the template
  *
  * A menu is a `new BottomNav(...)` (template:shell-bottom-nav), or a `new BottomTabs(...)` drawn another way.
  * Test files (`*.test.*`, `*.spec.*`, `__tests__/`) are not read: they build a menu to test it, not to show it.
@@ -11,8 +12,9 @@
  *     in the same class, `nav` inside the scope that declares it, or an exported `nav` the driver's file imports; or
  *   - every tab in the nav's array literal passes `rig:` (a nav with a part player built in); or
  *   - for a `BottomTabs` drawn another way, the same file constructs a `PartPlayer` (or a `TabIconMotion`).
- * The copies apply.mjs wrote (they start with its MARKER) must equal this skill's copy, and a game that uses
- * `TabIconMotion` must have all three files. Code is read as a syntax tree, with the Babel parser the gradients
+ * The copies apply.mjs wrote (they start with its MARKER) must equal the blocks of the template:shell-bottom-nav
+ * answer given with --template (apply.mjs says how to pipe it in); this skill holds no copy to compare with. A game
+ * with copies and no usable answer is not a pass. A game that uses `TabIconMotion` must have all three files. Code is read as a syntax tree, with the Babel parser the gradients
  * check bundles, so spacing, comments and type casts do not change the result. Only a file that names BottomNav,
  * BottomTabs, TabIconMotion or PartPlayer is parsed; a constructor imported under another name is followed, one
  * re-exported under another name through a third file is not. One it cannot parse is named and the run exits 2 unless a menu
@@ -22,7 +24,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { FILES, MARKER, SHELL_DIR, shown, source } from './apply.mjs';
+import { FILES, MARKER, SHELL_DIR, blocksOf, parseArgs, readTemplateArg, shown } from './apply.mjs';
 
 // @babel/parser 7.29.14, MIT: see skills/gradients/vendor/README.md.
 const { parse } = createRequire(import.meta.url)('../gradients/vendor/babel-parser.cjs');
@@ -241,8 +243,9 @@ function files(path, acc = [], gameRoot = false) {
   return acc;
 }
 
-/** Reads the game. Returns the exit code and the lines to print. */
-export function check(gameDir) {
+/** Reads the game, with what readTemplateArg read: { text } (text null: none given) or { failed }. Returns the exit
+ * code and the lines to print. */
+export function check(gameDir, template = { text: null }) {
   const dir = resolve(gameDir);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return { code: 2, lines: [`menu-icons-check: ${gameDir} is not a folder`] };
   const root = existsSync(join(dir, 'src')) ? join(dir, 'src') : dir;
@@ -296,30 +299,39 @@ export function check(gameDir) {
     failures.push(`FAIL ${m.rel}:${m.line} new BottomTabs(...): its icons do not move part by part. Drive each icon's parts `
       + `with a PartPlayer from src/shell/partMotion.ts (skills/menu-icons/SKILL.md).`);
   }
+  // The copies are compared with the template's blocks only; a game with none needs no template.
+  const copied = [...copies.values()].reduce((n, paths) => n + paths.length, 0);
+  const served = copied ? template.failed ?? blocksOf(template.text, 'check.mjs') : null;
   for (const name of FILES) {
-    for (const path of copies.get(name) ?? []) {
-      if (lf(readFileSync(path)) !== lf(source(name))) {
-        failures.push(`FAIL ${shown(dir, path)}: an older or edited copy. Run apply.mjs again; put the game's own clips in its own file.`);
+    if (served?.blocks) for (const path of copies.get(name) ?? []) {
+      if (lf(readFileSync(path)) !== lf(served.blocks.get(name))) {
+        failures.push(`FAIL ${shown(dir, path)}: an older or edited copy. Run apply.mjs again with this template; `
+          + 'put the game\'s own clips in its own file.');
       }
     }
     if (drivers.length && !copies.has(name) && !own.has(name)) {
       failures.push(`FAIL ${SHELL_DIR.split(sep).join('/')}/${name} is missing: run apply.mjs.`);
     }
   }
+  const uncompared = served && !served.blocks ? served : null;
   lines.push(...failures);
   if (!navs.length && !models.length) lines.push('menu-icons-check: no bottom menu in this game; nothing to check.');
-  else if (!failures.length) lines.push(`menu-icons-check: ${navs.length + models.length} bottom menu(s), every icon moves part by part.`);
+  else if (!failures.length && !uncompared) lines.push(`menu-icons-check: ${navs.length + models.length} bottom menu(s), every icon moves part by part.`);
+  if (uncompared) {
+    lines.push(`menu-icons-check: ${copied} copied file(s) not compared with the template (${uncompared.reason}): `
+      + `${uncompared.detail} That is not a pass.`);
+  }
   if (unread) lines.push(`menu-icons-check: ${unread} file(s) not read; that is not a pass.`);
-  return { code: failures.length ? 1 : unread ? 2 : 0, lines };
+  return { code: failures.length ? 1 : unread || uncompared ? 2 : 0, lines };
 }
 
 function main(argv) {
-  const args = argv.filter((a) => !a.startsWith('-'));
-  if (args.length !== 1 || argv.includes('--help') || argv.includes('-h')) {
-    console.error('usage: node check.mjs <gameDir>');
+  const args = parseArgs(argv);
+  if (args.usage) {
+    console.error('usage: node check.mjs <gameDir> --template <file|->   (a template_get answer for template:shell-bottom-nav)');
     return 2;
   }
-  const { code, lines } = check(args[0]);
+  const { code, lines } = check(args.dir, readTemplateArg(args.template));
   for (const l of lines) (code ? console.error : console.log)(l);
   return code;
 }

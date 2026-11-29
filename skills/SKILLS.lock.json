@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.109",
+  "pluginVersion": "1.7.110",
   "generatedAt": "2026-11-29",
   "skills": {
     "analytics": {
@@ -78,9 +78,9 @@
       "lines": 122
     },
     "menu-icons": {
-      "sha256": "0ffe4746a43e2b69289220741e88d68370435246b7bb78710e9d0153fd5d7c4e",
-      "bytes": 7517,
-      "lines": 118
+      "sha256": "95b4465e7e9358cf79a825bca9e46ec56570af2c225e2e363ae94d4762f9bb25",
+      "bytes": 9089,
+      "lines": 137
     },
     "mobile-ready": {
       "sha256": "65beb36fbf2de1feec7eb50ee6ecd695b4a44c0a8c04efc5852172da7c057c42",
@@ -118,8 +118,8 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "725275a0710ba2055cc36b286371257a8da24137a666efa485f83e86be3235bc",
-      "bytes": 50934,
+      "sha256": "272d2cefa3e65a8d4701f655bfe07438e21bd11cf8f10b537a2e12bfec400b11",
+      "bytes": 51070,
       "lines": 508
     },
     "phases/research": {

@@ -1,15 +1,19 @@
-// Every bottom-menu icon moves part by part, by default. skills/menu-icons ships the part player, the role clips and
-// the driver for the template's BottomNav (copied into a game by apply.mjs), and check.mjs fails a game whose bottom
-// menu icons do not move part by part. /make-game, phone-layout and the polish phase point every bottom menu there.
-// The shipped TypeScript is loaded with Node's own type stripping; Pixi is a small stand-in here.
+// Every bottom-menu icon moves part by part, by default. onGame's paid template:shell-bottom-nav serves the part
+// player, the role clips and the driver for its BottomNav; skills/menu-icons/apply.mjs writes them into a game from a
+// template_get result, and check.mjs fails a game whose bottom menu icons do not move part by part. This repo holds no
+// copy of the three files. /make-game, phone-layout and the polish phase point every bottom menu at the skill.
+// The player's own tests load it from a saved paid template_get result named by MENU_ICONS_TEMPLATE, and are skipped
+// without one. The apply.mjs and check.mjs tests use a stand-in result with no player code in it.
+// The served TypeScript is loaded with Node's own type stripping; Pixi is a small stand-in here.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
+import { blocksOf } from '../skills/menu-icons/apply.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
@@ -17,7 +21,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'menu-icons-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 // ---------------------------------------------------------------------------------------------------------------
-// Load the shipped TypeScript: strip the types, point the imports at the stripped copies and at a Pixi stand-in.
+// Load the served TypeScript: strip the types, point the imports at the stripped copies and at a Pixi stand-in.
 
 const PIXI_FAKE = `
 export class ObservablePoint { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y = x) { this.x = x; this.y = y; } }
@@ -34,24 +38,36 @@ export class Container {
 `;
 const strip = nodeModule.stripTypeScriptTypes;
 assert.equal(typeof strip, 'function', `Node ${process.version} has no module.stripTypeScriptTypes (Node 22.13 or later)`);
-const lib = join(scratch, 'lib');
-mkdirSync(lib);
-writeFileSync(join(lib, 'pixi.mjs'), PIXI_FAKE);
-for (const name of ['partMotion', 'partRoles', 'tabIconMotion']) {
-  const js = strip(read(`skills/menu-icons/shell/${name}.ts`))
-    .replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'").replace(/from 'pixi\.js'/g, "from './pixi.mjs'");
-  writeFileSync(join(lib, `${name}.mjs`), js);
+// A saved template_get result for template:shell-bottom-nav, read with a paid session, e.g.
+//   echo '{"key":"template:shell-bottom-nav"}' | ongame-cli tool-call template_get - > bottom-nav.json
+const SAVED = process.env.MENU_ICONS_TEMPLATE;
+const servedFiles = SAVED ? blocksOf(readFileSync(SAVED, 'utf8')) : null;
+if (SAVED) assert.ok(servedFiles.blocks, `MENU_ICONS_TEMPLATE ${SAVED}: ${servedFiles.reason}: ${servedFiles.detail}`);
+const SKIP = SAVED ? false
+  : 'the player is served only by the paid template: set MENU_ICONS_TEMPLATE to a saved template_get result';
+/** A test of the served player, run only when MENU_ICONS_TEMPLATE names one. */
+const motion = (name, fn) => test(name, { skip: SKIP }, fn);
+let M, R, D, PIXI;
+if (SAVED) {
+  const lib = join(scratch, 'lib');
+  mkdirSync(lib);
+  writeFileSync(join(lib, 'pixi.mjs'), PIXI_FAKE);
+  for (const name of ['partMotion', 'partRoles', 'tabIconMotion']) {
+    const js = strip(servedFiles.blocks.get(`${name}.ts`).toString('utf8'))
+      .replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'").replace(/from 'pixi\.js'/g, "from './pixi.mjs'");
+    writeFileSync(join(lib, `${name}.mjs`), js);
+  }
+  const load = (name) => import(pathToFileURL(join(lib, `${name}.mjs`)).href);
+  M = await load('partMotion');
+  R = await load('partRoles');
+  D = await load('tabIconMotion');
+  PIXI = await load('pixi');
 }
-const load = (name) => import(pathToFileURL(join(lib, `${name}.mjs`)).href);
-const M = await load('partMotion');
-const R = await load('partRoles');
-const D = await load('tabIconMotion');
-const PIXI = await load('pixi');
 
 const FRAME = 1 / 60;
 const full = (p) => ({ ...M.PART_REST, ...p });
 const ROLE_RIG = (role, body = 'none') => R.rigFromRoles(`only-${role}-${body}`, { body, parts: { a: role, b: role, c: role } });
-const RIGS = [
+const RIGS = !SAVED ? [] : [
   ...R.PART_ROLES.map((role) => ROLE_RIG(role)),
   ...['hop', 'wobble', 'spin'].map((body) => ROLE_RIG('pop', body)),
   R.rigFromRoles('stall', { body: 'wobble', parts: { awning: 'flap', wheel: 'spin', red: 'pop', yellow: 'pop', blue: 'pop', pink: 'pop' } }),
@@ -62,7 +78,7 @@ const RIGS = [
 // ---------------------------------------------------------------------------------------------------------------
 // The role clips
 
-test('every role and body clip starts and ends at rest, every idle loop closes, and no clip is too long', () => {
+motion('every role and body clip starts and ends at rest, every idle loop closes, and no clip is too long', () => {
   for (const rig of RIGS) {
     assert.ok(rig.selectSeconds <= M.MAX_PART_CLIP_SECONDS && rig.tapSeconds <= M.MAX_PART_CLIP_SECONDS, rig.name);
     assert.ok(rig.idleSeconds >= 2, rig.name);
@@ -78,7 +94,7 @@ test('every role and body clip starts and ends at rest, every idle loop closes, 
   }
 });
 
-test('every role moves its part in a pick, and in idle when it has an idle loop; only a swing and the body have none', () => {
+motion('every role moves its part in a pick, and in idle when it has an idle loop; only a swing and the body have none', () => {
   for (const role of R.PART_ROLES) assert.equal(!!ROLE_RIG(role).parts.a.idle, role !== 'swing', `${role} idle loop`);
   for (const rig of RIGS) {
     for (const [part, track] of Object.entries(rig.parts)) {
@@ -94,7 +110,7 @@ test('every role moves its part in a pick, and in idle when it has an idle loop;
   }
 });
 
-test('a pick plays the listed parts one after another, inside the sequence', () => {
+motion('a pick plays the listed parts one after another, inside the sequence', () => {
   const rig = RIGS.find((r) => r.name === 'stall');
   const peaks = ['red', 'yellow', 'blue', 'pink'].map((part) => {
     let best = 0, at = 0;
@@ -108,7 +124,7 @@ test('a pick plays the listed parts one after another, inside the sequence', () 
   assert.ok(most > 6 && most < 2 * Math.PI + 0.2, `one full turn (${most})`);
 });
 
-test('every part moves softly from frame to frame at 60 fps through idle, presses, picks and cut-off picks', () => {
+motion('every part moves softly from frame to frame at 60 fps through idle, presses, picks and cut-off picks', () => {
   for (const rig of RIGS) {
     const player = new M.PartPlayer(rig);
     player.setSelected(true);
@@ -131,7 +147,7 @@ test('every part moves softly from frame to frame at 60 fps through idle, presse
   }
 });
 
-test('a role clip reuses one pose, so the frame loop makes no new object', () => {
+motion('a role clip reuses one pose, so the frame loop makes no new object', () => {
   const rig = RIGS.find((r) => r.name === 'house');
   for (const [part, track] of Object.entries(rig.parts)) {
     for (const clip of ['idle', 'tap', 'select']) {
@@ -141,7 +157,7 @@ test('a role clip reuses one pose, so the frame loop makes no new object', () =>
   }
 });
 
-test('a rig needs two named parts, known roles and known body motions', () => {
+motion('a rig needs two named parts, known roles and known body motions', () => {
   assert.throws(() => R.rigFromRoles('one', { parts: { roof: 'hop' } }), /at least two parts/);
   assert.throws(() => R.rigFromRoles('empty', { parts: { roof: {}, door: {} } }), /at least two parts/, 'a track with no clip never moves');
   assert.throws(() => R.rigFromRoles('half', { parts: { roof: {}, door: 'swing' } }), /at least two parts/);
@@ -155,7 +171,7 @@ test('a rig needs two named parts, known roles and known body motions', () => {
   assert.ok(!('body' in R.rigFromRoles('still', { body: 'none', parts: { a: 'pop', b: 'pop' } }).parts));
 });
 
-test('a cut-off spin finishes its turn forward and the player keeps every part still under reduced motion', () => {
+motion('a cut-off spin finishes its turn forward and the player keeps every part still under reduced motion', () => {
   const rig = M.definePartRig({ name: 'test', idleSeconds: 3, tapSeconds: 0.3, selectSeconds: 0.6, idleWhenInactive: 0,
     parts: { p: { select: (t) => ({ rotation: 2 * Math.PI * t, y: -2 * Math.sin(Math.PI * t) }) } } });
   const player = new M.PartPlayer(rig);
@@ -187,7 +203,7 @@ test('a cut-off spin finishes its turn forward and the player keeps every part s
   }
 });
 
-test('a press cut off at its peak eases back to rest; only a cut-off pick finishes a turn', () => {
+motion('a press cut off at its peak eases back to rest; only a cut-off pick finishes a turn', () => {
   const rig = R.rigFromRoles('wheel', { body: 'none', parts: { wheel: 'spin', rose: 'pop' } });
   const player = new M.PartPlayer(rig);
   player.tap();
@@ -202,7 +218,7 @@ test('a press cut off at its peak eases back to rest; only a cut-off pick finish
   assert.ok(frames <= 0.5 * 60, `it rests within 0.5 s (${frames} frames)`);
 });
 
-test('a stock spin cut off past its full turn settles on that turn; cut off mid-turn it still finishes forward', () => {
+motion('a stock spin cut off past its full turn settles on that turn; cut off mid-turn it still finishes forward', () => {
   // The review's rig and sequence: Settings is picked, Home is picked a moment later, the gear is cut off.
   const stock = R.rigFromRoles('coin', { body: 'wobble', parts: { gear: 'spin', sparkle: 'glow' } });
   const rig = M.definePartRig({ ...stock, idleWhenInactive: 0 }); // no idle, so only the pick and its ease move the gear
@@ -248,7 +264,7 @@ test('a stock spin cut off past its full turn settles on that turn; cut off mid-
 // 46 frames of a pick and every switch back in the 70 frames after it, and a pick restarted mid-sequence, on every stock
 // rig with a spin. Each run ends with a fresh pick, which must turn the spin once round again. Presses during a pick are
 // not swept here (ongame board item i_ujl6j63j).
-test('switching back to a tab at any moment moves no part more than 0.4 in one frame; its spin still turns and rests', () => {
+motion('switching back to a tab at any moment moves no part more than 0.4 in one frame; its spin still turns and rests', () => {
   const turn = 2 * Math.PI;
   const turns = (rig, p) => { let most = 0; for (let i = 1; i < 200; i++) most = Math.max(most, Math.abs(rig.parts[p].select?.(i / 200)?.rotation ?? 0)); return most > 6; };
   const card = R.rigFromRoles('icon', { body: 'hop', parts: { a: 'flap', b: 'spin', c: 'pop', d: 'glow', e: 'swing' } });
@@ -331,7 +347,7 @@ test('switching back to a tab at any moment moves no part more than 0.4 in one f
   }
 });
 
-test('the whole icon spins about its centre, and hops or wobbles from its base', () => {
+motion('the whole icon spins about its centre, and hops or wobbles from its base', () => {
   const spin = R.rigFromRoles('coin', { body: 'spin', parts: { gear: 'spin', sparkle: 'glow' } });
   assert.ok(spin.parts[R.BODY_CENTRE_PART]?.select, 'a spin body plays on body-centre');
   assert.ok(!spin.parts[R.BODY_PART].select && spin.parts[R.BODY_PART].tap, 'and only presses from the base');
@@ -344,7 +360,7 @@ test('the whole icon spins about its centre, and hops or wobbles from its base',
   }
 });
 
-test('an unselected icon idles at 35 % of the selected one, as drawn', () => {
+motion('an unselected icon idles at 35 % of the selected one, as drawn', () => {
   const rig = R.rigFromRoles('flowers', { body: 'none', parts: { a: 'pop', b: 'pop' } });
   const drawn = (selected) => {
     const player = new M.PartPlayer(rig);
@@ -358,7 +374,7 @@ test('an unselected icon idles at 35 % of the selected one, as drawn', () => {
   assert.ok(Math.abs(ratio - R.IDLE_WHEN_INACTIVE) < 0.02, `ratio ${ratio}`);
 });
 
-test('Calm turned on mid-pick drops the pick, so turning it off again starts from rest', () => {
+motion('Calm turned on mid-pick drops the pick, so turning it off again starts from rest', () => {
   const rig = R.rigFromRoles('stall', { body: 'wobble', parts: { awning: 'flap', wheel: 'spin' } });
   const player = new M.PartPlayer(rig);
   player.setSelected(true);
@@ -399,8 +415,8 @@ function makeIcon(names, restAlpha = {}) {
 }
 const SHOP = ['awning', 'wheel', 'rose'];
 const HOME = ['roof', 'door', 'light'];
-const shopRig = R.rigFromRoles('stall', { body: 'wobble', parts: { awning: 'flap', wheel: 'spin', rose: 'pop' } });
-const homeRig = R.rigFromRoles('house', { parts: { roof: 'hop', door: 'swing', light: 'glow' } });
+const shopRig = R?.rigFromRoles('stall', { body: 'wobble', parts: { awning: 'flap', wheel: 'spin', rose: 'pop' } });
+const homeRig = R?.rigFromRoles('house', { parts: { roof: 'hop', door: 'swing', light: 'glow' } });
 function setup() {
   const shop = makeIcon(SHOP), home = makeIcon(HOME, { light: 0 });
   const nav = fakeNav([{ id: 'shop', icon: () => shop.view }, { id: 'home', icon: () => home.view }], 'home');
@@ -409,7 +425,7 @@ function setup() {
 }
 const moved = (probe) => Math.max(...Object.values(probe.parts).map((p) => M.poseStep(full({ ...p, alpha: 0 }), M.PART_REST)));
 
-test('partedIcon keeps each part\'s rest pose and its scale to the 36 box, and adds the whole icon as body', () => {
+motion('partedIcon keeps each part\'s rest pose and its scale to the 36 box, and adds the whole icon as body', () => {
   const icon = makeIcon(SHOP);
   assert.deepEqual(icon.parts.map((p) => p.name), ['body', 'body-centre', ...SHOP]);
   const wheel = icon.parts.find((p) => p.name === 'wheel');
@@ -426,7 +442,7 @@ test('partedIcon keeps each part\'s rest pose and its scale to the 36 box, and a
   assert.throws(() => D.partedIcon(art2, { held }), /rotated container/);
 });
 
-test('the driver idles the parts, fuller on the selected tab, and plays a press and a pick', () => {
+motion('the driver idles the parts, fuller on the selected tab, and plays a press and a pick', () => {
   const { nav, motion } = setup();
   for (let f = 0; f < 60; f++) motion.update(FRAME);
   const home = motion.probe('home'), shop = motion.probe('shop');
@@ -459,7 +475,7 @@ test('the driver idles the parts, fuller on the selected tab, and plays a press 
 // time to icons.update, and on a stalled host those frames were 0.25, 0.2667 and 0.2667 s (ongame board item i_booxfciu):
 // timed by the page's frames, each capped at 100 ms, the 0.76 s pick read as 0.2 s and failed. Timed by the seconds the
 // game passed, with the update that ended it, the pick is placed between 0.5167 and 0.7833 s.
-test('the phone check times a pick in the seconds the game passes to icons.update, even when frames stall', async () => {
+motion('the phone check times a pick in the seconds the game passes to icons.update, even when frames stall', async () => {
   const { clockPicks, pickFits } = await import(pathToFileURL(join(root, 'test/browser/pick-clock.mjs')).href);
   for (const steps of [[0.25, 0.2667, 0.2667], Array.from({ length: 50 }, () => FRAME)]) {
     const { nav, motion } = setup();
@@ -488,7 +504,7 @@ test('the phone check times a pick in the seconds the game passes to icons.updat
   assert.equal(pickFits(shop), false, `${JSON.stringify(shop)}: an unfinished pick fails the phone check`);
 });
 
-test('the driver keeps every part at rest under Calm, and stops listening when destroyed', () => {
+motion('the driver keeps every part at rest under Calm, and stops listening when destroyed', () => {
   const { nav, motion } = setup();
   motion.setReducedMotion(true);
   nav.getChildByLabel('tab-home').emit('pointerdown');
@@ -506,7 +522,7 @@ test('the driver keeps every part at rest under Calm, and stops listening when d
   assert.equal(nav.getChildByLabel('tab-home').listeners.pointerdown.length, 0, 'its pointerdown listener is gone');
 });
 
-test('the driver moves each node by the pose over its unit, and lights a glow from alpha 0', () => {
+motion('the driver moves each node by the pose over its unit, and lights a glow from alpha 0', () => {
   const own = { idle: (t) => ({ x: 2 * Math.sin(2 * Math.PI * t), y: -3 * Math.sin(2 * Math.PI * t) }) };
   const rig = M.definePartRig({ name: 'own', idleSeconds: 3, tapSeconds: 0.3, selectSeconds: 0.6, idleWhenInactive: 0.35,
     parts: { a: own, b: own } });
@@ -542,7 +558,7 @@ test('the driver moves each node by the pose over its unit, and lights a glow fr
   assert.ok(Math.abs(motion2.probe('shop').idle - R.IDLE_WHEN_INACTIVE) < 1e-9, 'the tab left idles at 35 %');
 });
 
-test('the driver refuses a tab left still, a part the icon lacks, a one-part icon and a view the nav does not hold', () => {
+motion('the driver refuses a tab left still, a part the icon lacks, a one-part icon and a view the nav does not hold', () => {
   const shop = makeIcon(SHOP), home = makeIcon(HOME);
   const nav = fakeNav([{ id: 'shop', icon: () => shop.view }, { id: 'home', icon: () => home.view }], 'home');
   assert.throws(() => new D.TabIconMotion(nav, { shop: { icon: shop, rig: shopRig } }), /home: every bottom-menu tab needs a parted icon/);
@@ -559,10 +575,34 @@ test('the driver refuses a tab left still, a part the icon lacks, a one-part ico
 // ---------------------------------------------------------------------------------------------------------------
 // apply.mjs and check.mjs on fixture games
 
-const run = (script, ...args) => {
-  const r = spawnSync(process.execPath, [join(root, 'skills/menu-icons', script), ...args], { encoding: 'utf8' });
+// A stand-in for what template_get answers for template:shell-bottom-nav: the bar's blocks, then the three motion
+// blocks (small marked modules, no player code), then the server's trailing per-tenant marker.
+const STAND_IN = {
+  'partMotion.ts': 'export class PartPlayer {}\n',
+  'partRoles.ts': 'export const SELECT_SECONDS = 0.76;\nexport const rigFromRoles = () => ({});\n',
+  'tabIconMotion.ts': 'export class TabIconMotion {}\nexport const partedIcon = () => ({});\n',
+};
+const MARKED = (body) => `// ongame:menu-icons\n${body}`;
+/** The template_get answer (its JSON text) whose motion blocks hold `bodies`, each given its marker by `mark`. */
+function served(bodies = STAND_IN, { key = 'template:shell-bottom-nav', mark = MARKED } = {}) {
+  const blocks = Object.entries(bodies).map(([file, body]) => `## src/shell/${file}\n\n\`\`\`ts\n${mark(body)}\`\`\`\n`);
+  const content = '# Bottom screen navigation\n\n## src/shell/BottomNav.ts\n\n```ts\nexport class BottomNav {}\n```\n\n'
+    + `${blocks.join('\n')}\n# Integration\n\n<!-- ref:0123456789abcdef -->`;
+  return JSON.stringify({ template: { key, name: 'Bottom Nav', description: 'A bar.', language: 'typescript', content } });
+}
+const TEMPLATE = join(scratch, 'bottom-nav.json');
+writeFileSync(TEMPLATE, served());
+const spawn = (script, args, input) => {
+  const r = spawnSync(process.execPath, [join(root, 'skills/menu-icons', script), ...args], { encoding: 'utf8', input });
   return { code: r.status, out: r.stdout + r.stderr };
 };
+/** Runs apply.mjs or check.mjs with the stand-in template result. */
+const run = (script, ...args) => spawn(script, [...args, '--template', TEMPLATE]);
+/** Runs it with no template result. */
+const bare = (script, ...args) => spawn(script, args);
+/** Runs it with `input` piped in as the template result. */
+const piped = (script, input, ...args) => spawn(script, [...args, '--template', '-'], input);
+const shellFiles = (dir) => (existsSync(join(dir, 'src/shell')) ? readdirSync(join(dir, 'src/shell')).sort() : []);
 let games = 0;
 /** A game folder with the given files under src/. */
 function game(files) {
@@ -594,12 +634,12 @@ const TEMPLATE_NAV = `import { BottomTabs } from './BottomTabs.js';
 export class BottomNav { constructor(defs) { this.model = new BottomTabs(defs.map((d) => d.id)); } }
 `;
 
-test('apply.mjs writes the three files, changes nothing on a second run and updates an older copy', () => {
+test('apply.mjs writes the three files from the template result, changes nothing on a second run and updates an older copy', () => {
   const dir = game({ 'main.ts': NAV_ONLY });
   let r = run('apply.mjs', dir);
   assert.equal(r.code, 0, r.out);
   for (const f of ['partMotion.ts', 'partRoles.ts', 'tabIconMotion.ts']) {
-    assert.equal(readFileSync(join(dir, 'src/shell', f), 'utf8'), read(`skills/menu-icons/shell/${f}`));
+    assert.equal(readFileSync(join(dir, 'src/shell', f), 'utf8'), MARKED(STAND_IN[f]), `${f} is the text between its fence lines`);
     assert.match(r.out, new RegExp(`src/shell/${f} written`));
   }
   r = run('apply.mjs', dir);
@@ -608,7 +648,95 @@ test('apply.mjs writes the three files, changes nothing on a second run and upda
   writeFileSync(join(dir, 'src/shell/partRoles.ts'), '// ongame:menu-icons - an older copy\nexport {};\n');
   r = run('apply.mjs', dir);
   assert.match(r.out, /src\/shell\/partRoles\.ts updated/);
-  assert.equal(readFileSync(join(dir, 'src/shell/partRoles.ts'), 'utf8'), read('skills/menu-icons/shell/partRoles.ts'));
+  assert.equal(readFileSync(join(dir, 'src/shell/partRoles.ts'), 'utf8'), MARKED(STAND_IN['partRoles.ts']));
+});
+
+test('skills/menu-icons ships no motion code: no TypeScript file, and no marked copy anywhere in the plugin skills', () => {
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  const skill = walk(join(root, 'skills/menu-icons')).map((f) => f.slice(root.length).split('\\').join('/'));
+  assert.deepEqual(skill.filter((f) => /\.[cm]?tsx?$/.test(f)), [], 'no .ts file in the skill');
+  assert.equal(existsSync(join(root, 'skills/menu-icons/shell')), false, 'no shell/ folder');
+  const marked = walk(join(root, 'skills')).filter((f) => readFileSync(f).subarray(0, 20).toString('latin1') === '// ongame:menu-icons');
+  assert.deepEqual(marked, [], 'no file under skills/ is a copy apply.mjs would write');
+});
+
+test('apply.mjs refuses every result it cannot use, says why in one fixed word, and writes nothing', () => {
+  const blocks = (omit) => Object.fromEntries(Object.entries(STAND_IN).filter(([f]) => f !== omit));
+  const cases = [
+    ['gated', JSON.stringify({ template: null, gated: true, upgrade: { message: 'This is a Pro capability.' } }), /This is a Pro capability\./],
+    ['rate-limited', JSON.stringify({ template: null, gated: true, rateLimited: true }), /rate limited/],
+    ['unknown-template', JSON.stringify({ template: null }), /no template:shell-bottom-nav/],
+    ['wrong-template', served(STAND_IN, { key: 'template:shell-settings' }), /template:shell-settings/],
+    ['no-blocks', served(blocks('tabIconMotion.ts')), /src\/shell\/tabIconMotion\.ts/],
+    ['no-blocks', served(STAND_IN, { mark: (body) => body }), /does not start with "\/\/ ongame:menu-icons"/],
+    ['bad-template', 'not json {', /not JSON/],
+    ['bad-template', '[]', /not a template_get result/],
+    ['bad-template', JSON.stringify({ template: { key: 'template:shell-bottom-nav' } }), /not a template_get result/],
+    ['no-template', '', /empty/],
+  ];
+  for (const [reason, input, why] of cases) {
+    // a game that has an older copy, so a refusal is seen to leave it as it was
+    const dir = game({ 'main.ts': NAV_ONLY, 'shell/partRoles.ts': '// ongame:menu-icons - an older copy\n' });
+    const r = piped('apply.mjs', input, dir);
+    assert.equal(r.code, 2, `${reason}: ${r.out}`);
+    assert.match(r.out, new RegExp(`menu-icons: nothing written \\(${reason}\\)`), r.out);
+    assert.match(r.out, why, r.out);
+    assert.deepEqual(shellFiles(dir), ['partRoles.ts'], `${reason}: no file written`);
+    assert.equal(readFileSync(join(dir, 'src/shell/partRoles.ts'), 'utf8'), '// ongame:menu-icons - an older copy\n');
+  }
+  const dir = game({ 'main.ts': NAV_ONLY });
+  let r = bare('apply.mjs', dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /nothing written \(no-template\)/);
+  r = spawn('apply.mjs', [dir, '--template', join(scratch, 'no-such-result.json')]);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /nothing written \(no-template\): cannot read /);
+  r = spawn('apply.mjs', [dir, '--template']);
+  assert.equal(r.code, 2, 'a --template with nothing after it is a usage error');
+  assert.deepEqual(shellFiles(dir), [], 'nothing written');
+});
+
+test('apply.mjs and check.mjs read the result from a pipe, as the CLI prints it', () => {
+  const dir = game({ 'lobby.ts': NAV_DRIVEN, 'shell/BottomNav.ts': TEMPLATE_NAV });
+  let r = piped('apply.mjs', served(), dir);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(shellFiles(dir), ['BottomNav.ts', 'partMotion.ts', 'partRoles.ts', 'tabIconMotion.ts']);
+  r = piped('check.mjs', served(), dir);
+  assert.equal(r.code, 0, r.out);
+  // the record the server sends under the bare key's longer name is the same template
+  r = piped('apply.mjs', served(STAND_IN, { key: 'template:gamelabs-shell-bottom-nav' }), dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal((r.out.match(/already current/g) ?? []).length, 3, r.out);
+});
+
+test('check.mjs compares each copy with the template it is given, and never passes a copy it could not compare', () => {
+  const dir = game({ 'lobby.ts': NAV_DRIVEN, 'shell/BottomNav.ts': TEMPLATE_NAV });
+  assert.equal(run('apply.mjs', dir).code, 0);
+  // the server's player changed after this game took it: the copy is older, and only that file fails
+  const newer = served({ ...STAND_IN, 'partRoles.ts': 'export const SELECT_SECONDS = 0.7;\nexport const rigFromRoles = () => ({});\n' });
+  let r = piped('check.mjs', newer, dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL src\/shell\/partRoles\.ts: an older or edited copy/);
+  assert.equal((r.out.match(/FAIL/g) ?? []).length, 1, r.out);
+  assert.equal(piped('apply.mjs', newer, dir).code, 0);
+  assert.equal(piped('check.mjs', newer, dir).code, 0, 'current again after apply.mjs with the newer result');
+  // no result, or one it cannot use: the copies are not compared, and that is not a pass
+  r = bare('check.mjs', dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /3 copied file\(s\) not compared with the template/);
+  r = piped('check.mjs', JSON.stringify({ template: null, gated: true }), dir);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /not compared with the template \(gated\)/);
+  // a failing menu still exits 1 when the copies could not be compared
+  writeFileSync(join(dir, 'src/main.ts'), NAV_ONLY);
+  assert.equal(bare('check.mjs', dir).code, 1);
+  // a game with no copy needs no template: its menu is checked as before
+  r = bare('check.mjs', game({ 'main.ts': NAV_ONLY, 'shell/BottomNav.ts': TEMPLATE_NAV }));
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /FAIL src\/main\.ts:3 new BottomNav/);
+  r = bare('check.mjs', game({ 'main.ts': 'export const x = 1;\n' }));
+  assert.equal(r.code, 0, r.out);
 });
 
 test("apply.mjs never overwrites the game's own file, and then writes nothing", () => {
@@ -851,15 +979,21 @@ test('check.mjs never passes a file it cannot read that names a menu, and does n
 
 test('make-game, phone-layout and the polish phase make part-by-part icons the default for every bottom menu', () => {
   const make = read('commands/make-game.md');
+  const FETCH = `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get -`;
   assert.ok(make.includes('skills/menu-icons/SKILL.md'), 'make-game names the skill');
-  assert.ok(make.includes('node <pluginRoot>/skills/menu-icons/check.mjs {gameDir}'), 'make-game runs the check before done');
+  assert.ok(make.includes(`${FETCH} | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`),
+    'make-game runs the check before done, against the template');
+  assert.match(make, /skills\/menu-icons\/SKILL\.md`[^]{0,300}paid\s+`template:shell-bottom-nav`/,
+    'make-game says the motion code comes from the paid template');
   assert.ok(read('skills/phone-layout/SKILL.md').includes('skills/menu-icons/SKILL.md'), 'phone-layout points the tab bar there');
   const polish = read('skills/phases/polish/SKILL.md');
   assert.ok(polish.includes('skills/menu-icons/SKILL.md'), 'the polish phase points the bottom nav there');
-  assert.ok(polish.includes('menu-icons/check.mjs {gameDir}'), 'the polish phase runs the check before the play gate');
+  assert.ok(polish.includes('menu-icons/check.mjs {gameDir} --template -'), 'the polish phase runs the check before the play gate');
   const skill = read('skills/menu-icons/SKILL.md');
   assert.match(skill, /^---\nname: menu-icons\ndescription: \S.{40,}\n---\n/);
-  assert.doesNotMatch(skill + read('skills/menu-icons/apply.mjs') + read('skills/menu-icons/check.mjs')
-    + ['partMotion', 'partRoles', 'tabIconMotion'].map((f) => read(`skills/menu-icons/shell/${f}.ts`)).join(''),
-  /\bfleet\b|\bi_[a-z0-9]{8}\b|\/home\/|\/Users\/|gamebyte-ai\//i, 'ships nothing internal');
+  assert.ok(skill.includes('tool-call template_get - | node <this skill\'s dir>/apply.mjs <gameDir> --template -'),
+    'the skill writes the files from template_get');
+  assert.match(skill, /paid/, 'the skill says the files come with a paid plan');
+  assert.doesNotMatch(skill + read('skills/menu-icons/apply.mjs') + read('skills/menu-icons/check.mjs'),
+    /\bfleet\b|\bi_[a-z0-9]{8}\b|\/home\/|\/Users\/|gamebyte-ai\//i, 'ships nothing internal');
 });
