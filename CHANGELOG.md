@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.108 — 2026-11-29
+
+- A menu icon picked again soon after leaving it no longer spins its gear twice as fast. A part that still finishes
+  the turn its cut-off pick left makes that its new pick's turn when more than 1 rad of it is left; with less left,
+  the new pick adds its own turn. Every part stays under 0.4 per frame at 60 fps at every select and cancel time
+  swept (it was 0.444 at select, cancel, select on frames 0, 15 and 22); a press during a pick is still open (onGame
+  board item i_ujl6j63j). The same bytes are served by onGame's `template:gamelabs-shell-bottom-nav`.
+- `test/browser/menu-icons-phone.mjs` times a pick in the seconds the game passes to `icons.update`
+  (`test/browser/pick-clock.mjs`), counting the update that ends it. It used the page's frame times capped at 100 ms,
+  so a game on a stalled host (frames of 0.25-0.27 s) read a 0.76 s pick as 0.2 s and failed. It also needs the pick to
+  have ended, and waits up to 10 s for that.
+
 ## 1.7.107 — 2026-11-28
 
 - Every bottom menu's icons now move part by part, by default. A new skill, `skills/menu-icons`, says how: each icon

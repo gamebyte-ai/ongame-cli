@@ -90,7 +90,8 @@ The shipped files keep these:
 - The selected tab idles at full strength, the others at 35 %. Neighbouring icons idle out of step.
 - Every press and pick starts and ends at rest. A cut-off clip eases back from where it is drawn; a cut-off pick's
   spin finishes its turn forward, and a cut-off press goes back to rest. A spin cut off in its overshoot, just past
-  its turn, settles on that turn and never starts a second one.
+  its turn, settles on that turn and never starts a second one. A part picked again while it still finishes a
+  cut-off turn with more than 1 rad left makes that its pick's turn, instead of adding a second turn on top.
 - Calm and the system's reduced-motion setting keep every part still.
 - Parts change only position, rotation, scale and alpha. The bar never repaints for them.
 
