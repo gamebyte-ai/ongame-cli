@@ -93,6 +93,13 @@ const sampleIdle = async (page) => {
     .then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; });
   return { ...(await page.evaluate(() => window.__idle.stop())), done, wallMs: Date.now() - t0 };
 };
+/** Waits until the onGame launch card (skills/credit/apply.mjs) has left the page. A game made by /make-game carries
+ * it over the whole screen; on aws-w1 it faded from 1 to 0 between 1.0 and 1.4 s after the menu existed, so two pixel
+ * shots taken around then compared the card's fade, not the icon (ongame board item i_548wb7cz). A page without the
+ * card goes on at once. Past CARD_WALL_MS it returns false, and the pixel checks fail and say so. */
+const CARD_WALL_MS = 30000;
+const cardGone = (page) => page.waitForFunction(() => !document.getElementById('ogc-card'), null, { timeout: CARD_WALL_MS, polling: 100 })
+  .then(() => true, (e) => { if (e.name !== 'TimeoutError') throw e; return false; });
 const shotOf = (page, c) => page.screenshot({ clip: { x: c.hit.x, y: c.hit.y, width: c.hit.width, height: c.hit.height } });
 
 try {
@@ -114,13 +121,15 @@ try {
   const context = await browser.newContext(PHONE);
   const { page, centres } = await open(context);
   const home = centres.home;
+  const cardLeft = await cardGone(page);
   const a = await shotOf(page, home);
   await page.waitForTimeout(700);
   const b = await shotOf(page, home);
+  const cardStayed = cardLeft ? undefined : { stopped: `the onGame launch card (#ogc-card) was still on the page after ${CARD_WALL_MS / 1000} s of wall time` };
   if (BEFORE) {
-    check('a one-piece icon at rest draws the same pixels 0.7 s apart (the control)', a.equals(b));
+    check('a one-piece icon at rest draws the same pixels 0.7 s apart (the control)', cardLeft && a.equals(b), cardStayed);
   } else {
-    check('the selected Home icon draws different pixels 0.7 s apart: it idles', !a.equals(b));
+    check('the selected Home icon draws different pixels 0.7 s apart: it idles', cardLeft && !a.equals(b), cardStayed);
     const idle = await sampleIdle(page), sampled = idle.tabs.home;
     check('the selected icon idles part by part at full strength', idleFits(idle, 'home'), {
       most: sampled.most, idle: sampled.idle, gameSeconds: +idle.seconds.toFixed(3), updates: idle.updates, wallMs: idle.wallMs,
