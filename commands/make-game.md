@@ -59,6 +59,33 @@ result is different: follow the documented fallback and explain the actual limit
 Do not reconstruct a withheld paid recipe. `upgrade`, `billing_status`, `usage_status` and `set_spend_cap` remain
 available for account questions. Do not expose credentials or private service details.
 
+## Play the closest template first
+
+For a new playable web game, choose the closest of the six ready starts from the maker's idea and any
+reference picture: runner (automatic running and jumping), puzzle (slide through a maze and paint its cells),
+merge (slide a number grid and combine equal tiles), platformer (move and jump to a goal), tower-defense
+(place defenses against waves), or idle (earn, buy and grow). YOU make the choice from the core interaction;
+no keyword list decides it. Say which start fits and why, then let the maker play it before the concept review.
+A docs-only, concept-only or explicitly different-engine request keeps its requested mode. Never put a web
+template in another engine's project.
+
+Fetch the chosen start with `template_get({ key: "template:genre-<id>" })`. Its package contains base64
+`source` and prebuilt `files`. Materialize the source in a new, empty game folder and keep the prebuilt preview
+in `template-preview/`; use a fresh save id in `public/template-config.json` and copy that config beside the
+preview's `index.html`. Serve the prebuilt preview locally so the maker can play without waiting for an
+install, custom art or a build. Preserve the source and save identity when customizing it. Do not overwrite
+an existing game. If the desktop app already opened this template, reuse that folder and preview.
+
+Record the actual template setup as code work with `state_init`, `plan.phases: ["code"]`, its phase events
+and a real play check as described below. Keep this game's identity for the later concept review and
+customization. Do not fabricate a completed build for a desktop preview that ran before this agent turn.
+If access is gated, limited or unavailable, explain that result and use only the documented fallback;
+never reconstruct withheld template code or claim that a template played when it did not.
+
+The playable start is a baseline, not the maker's finished game. Continue with the concept review below for
+its own look, keeping the existing source. That review stop governs custom game code, not opening the ready
+start. Later requests to change an existing game keep their existing flow.
+
 ## A new game starts with a concept review
 
 A new game (`entry: "new"`) uses `path: "concept-to-game"` unless the maker clearly asked for another mode. YOU judge
@@ -79,7 +106,7 @@ from the request alone, without this section's default.
 
 Then close the build and stop for the maker's review before any code. Show the screens, the assets and the docs, and
 ask whether to build, change something or stop. This one stop is the mode's point. It is not a phase approval gate.
-This build has no game to play yet, so call `play_gate` with `skip: {reason}` before `build.done`. Write no game
+If this build produced only review artifacts, call `play_gate` with `skip: {reason}` before `build.done`; the earlier template play is a separate check. Write no custom game
 code before the maker answers. When they say to build, register the code work as a continuation of this game: same
 `gameId`, `entry: "continue"`, the `intent` you judge, `continues` set to this `buildId`, and `path: "concept-to-game"`.
 A maker who said not to stop for reviews asked for another mode; judge which.

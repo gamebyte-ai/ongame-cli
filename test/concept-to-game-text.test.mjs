@@ -53,7 +53,7 @@ test('concept-to-game registers research, concept, assets, docs in order and sto
   const steps = ['1. `research`', '2. `concept`', '3. `assets`', '4. `docs`', 'stop for the maker\'s review before any code'];
   let at = -1;
   for (const s of steps) { const k = block.indexOf(s); assert.ok(k > at, s); at = k; }
-  assert.ok(block.includes('Write no game\ncode before the maker answers.'));
+  assert.ok(block.includes('Write no custom game\ncode before the maker answers.'));
   assert.ok(block.includes('`skip: {reason}`'));
   assert.ok(block.includes('pattern:concept-cut') && block.indexOf("pattern:concept-cut") < block.indexOf('`assets_materialize`'), 'cut the screens before materializing');
 });
@@ -70,4 +70,10 @@ test('the intake reference lists concept-to-game as the fifth mode', () => {
   const text = read('skills/intake/SKILL.md');
   assert.ok(text.includes('## The five output MODES (judge which one)'));
   assert.ok(text.includes('(concept-to-game / concept-only / prototype / production / playable-ad)'));
+});
+
+test('the maker plays a chosen template before reviewing the custom look', () => {
+  const text = readFileSync(new URL('../commands/make-game.md', import.meta.url), 'utf8');
+  assert.ok(text.indexOf('## Play the closest template first') < text.indexOf('## A new game starts with a concept review'));
+  for (const required of ['no keyword list decides it', 'template:genre-<id>', 'Do not overwrite', 'never reconstruct withheld template code', 'explicitly different-engine']) assert.ok(text.includes(required), required);
 });
