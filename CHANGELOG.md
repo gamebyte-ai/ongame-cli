@@ -1,39 +1,35 @@
 # Changelog
 
+## 1.7.114 — 2026-11-30
+
+- The assets phase no longer names onGame's 3D models or the order it tries them in. §3 says what `subject` and
+  `look` do, what a character can arrive with, and when to use the model override. onGame still chooses the model.
+- The `charParams` bullet says the PBR default depends on the model that runs, so the agent sets `pbr` when the look
+  needs it. A budget under 30000, `shouldTexture: false` or a `poseMode` skips the first character models.
+- `test/three-d-routing-text.test.mjs` no longer holds a copy of onGame's route table. It checks the fields, the
+  override and that §3 gives no model id.
+- The 1.7.112 and 1.7.113 entries below no longer name the models.
+
 ## 1.7.113 — 2026-11-30
 
-- The assets phase now gives onGame's final 3D route table: all 7 models of its 3D bake-off, judged together.
-  `skills/phases/assets/SKILL.md` §3 lists each chain, first model first, and the ids of the 3 new models:
-  Meshy T2, Hyper3D Low Poly and Hunyuan 3D 3.6.
-- Both `character` rows now start with Idol Max and Idol Max Turbo: in the bake-off only their characters came with
-  `idle`, `walk`, `run` and `jump`. Hyper3D Low Poly's came with a 52-joint skeleton and no clips. Meshy T2.5's and
-  Meshy T2's came with one clip that holds a single pose. `charParams.speed: "fast"` puts Idol Max Turbo first on
-  both rows.
-- `lowpoly` with no budget gives Meshy T2.5, Meshy T2, Hyper3D Low Poly and Hunyuan 3D 3.6 3000 each, and Trellis-2
-  5000.
-- The `charParams` bullet: when the Idol models skip a character, Hyper3D Low Poly runs next, or Meshy T2.5 for a
-  `poseMode` or a budget over 10000. Meshy T2 and Hyper3D Low Poly join the models with PBR off by default.
-- `test/three-d-routing-text.test.mjs` holds ongame's `forge/src/model-routes.json` from PR 1537's merge commit and
-  checks every chain, the new ids, the budgets, the clips, `fast` and this entry.
-- Needs ongame core with the final 3D route table and the Hunyuan 3D 3.6, Hyper3D Low Poly and Meshy T2 models
-  (ongame PR 1537). Production core has it since 2026-11-30.
+- The assets phase now follows onGame's final 3D route table, from all 7 models of its 3D bake-off.
+- Characters can arrive with all their clips, with a skeleton and no clips, or with one clip that holds a single
+  pose. The agent compares the delivered clips with the game's and rigs what is missing.
+- `lowpoly` with no budget gives a low triangle budget where the model takes one.
+- Needs ongame core with the final 3D route table (ongame PR 1537). Production core has it since 2026-11-30.
 
 ## 1.7.112 — 2026-11-30
 
 - The assets phase now tells the agent to pass `subject` (`structure`, `prop`, `character` or `creature`) and `look`
   (`textured` or `lowpoly`) on every 3D request, at submit. onGame then makes each kind of 3D model with the AI model
   that drew it best in the first round of its 3D bake-off (4 models).
-- `skills/phases/assets/SKILL.md` §3 gives the route table: the model chain for each kind, subject and look, first
-  model first. A request without both words, or a pair the table lacks, keeps the old chain.
+- A request without both words, or a `creature`, keeps the kind's default model.
 - The same bullet names the model override, `threeDParams.model` or `charParams.model`. Use it only when the maker
-  asks for a model by name, or when a routed result fails its look check. An id outside the table gets a 400 that
+  asks for a model by name, or when a routed result fails its look check. An id that kind cannot use gets a 400 that
   lists the ids it takes.
-- The `charParams` bullet now gives the PBR default per model: on for Idol Max and Idol Max Turbo, off for
-  Meshy T2.5, Tripo and Meshy. A budget under 30000, `shouldTexture: false` or a `poseMode` skips the Idol models.
-  On the `character` route the job then goes to Meshy T2.5, which still asks for a skeleton. Only the default chain
-  falls to a static mesh. The agent decides on `forge_rig` from the delivered clips and warnings.
-- `test/three-d-routing-text.test.mjs` checks the fields, every chain of the table, the override, the `charParams`
-  defaults and this entry.
+- A budget under 30000, `shouldTexture: false` or a `poseMode` skips the first character models. On the `character`
+  route the job then goes to a model that still asks for a skeleton. Only the default chain falls to a static mesh.
+  The agent decides on `forge_rig` from the delivered clips and warnings.
 - Needs ongame core with `subject`, `look`, `threeDParams.model` and `charParams.model` on `forge_request` and
   `forge_generate_async` (ongame PR 1505). Production core has it since 2026-11-30.
 

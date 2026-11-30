@@ -311,30 +311,16 @@ return, the client writes them to disk):
 - **`subject?` + `look?`** (every 3D kind — **pass both, at submit**) — `subject: 'structure' | 'prop' | 'character' | 'creature'`
   says what the object is (`structure` = a building or tower). `look: 'textured' | 'lowpoly'` says how it should
   look. Both are top-level spec fields on `forge_request` and on the `forge_generate_async` submit, not on the poll: the
-  model is chosen before the job runs. With both, forge tries that pair's chain below, first model first. With a word
-  missing, or a `kind` + `subject` with no row below (`creature` has none), the kind's default chain runs
-  (3d-static: Trellis-2; 3d-char: Idol Max, Idol Max Turbo, Tripo, Meshy).
-
-  | `kind` + `subject` | `look: 'textured'` | `look: 'lowpoly'` |
-  |---|---|---|
-  | `3d-static` + `structure` | Idol Max Turbo → Hyper3D Low Poly → Trellis-2 → Idol Max → Meshy T2 → Meshy T2.5 → Hunyuan 3D 3.6 | Hyper3D Low Poly → Idol Max → Meshy T2.5 → Idol Max Turbo → Meshy T2 → Hunyuan 3D 3.6 → Trellis-2 |
-  | `3d-static` + `prop` | Meshy T2 → Idol Max → Idol Max Turbo → Meshy T2.5 → Hyper3D Low Poly → Trellis-2 → Hunyuan 3D 3.6 | Idol Max → Idol Max Turbo → Hyper3D Low Poly → Meshy T2 → Hunyuan 3D 3.6 → Meshy T2.5 → Trellis-2 |
-  | `3d-char` + `character` | Idol Max → Idol Max Turbo → Hyper3D Low Poly → Meshy T2.5 → Meshy T2 | Idol Max → Idol Max Turbo → Hyper3D Low Poly → Meshy T2.5 → Meshy T2 |
-
-  Model ids: Idol Max Turbo `speridlabs/idol/max/turbo`, Idol Max `speridlabs/idol/max`, Meshy T2.5
-  `meshy/t2.5/image-to-3d`, Meshy T2 `meshy/t2/image-to-3d`, Hyper3D Low Poly `hyper3d/lowpoly/image-to-3d`,
-  Hunyuan 3D 3.6 `hunyuan-3d/v3.6/image-to-3d`, Trellis-2 `fal-ai/trellis-2`. `lowpoly` with no `decimationTarget`
-  or `targetPolycount` gives the model its own low-poly budget: 3000 for Meshy T2.5, Meshy T2, Hyper3D Low Poly and
-  Hunyuan 3D 3.6, and 5000 for Trellis-2. An Idol mesh is a fixed 30000 triangles at either look, so a budget under
-  30000 skips the Idol models. Each `character` chain starts with Idol Max and Idol Max Turbo: in the bake-off only
-  their characters came with `idle`, `walk`, `run` and `jump`. Hyper3D Low Poly's came with a 52-joint skeleton and
-  no clips. Meshy T2.5's and Meshy T2's came with 24 joints and one clip that holds a single pose. So compare
-  `measurement.animations` with the game's clips and rig what is missing (§3.5 step 3). `charParams.speed: "fast"`
-  puts Idol Max Turbo ahead of Idol Max on both `character` rows.
+  model is chosen before the job runs. With both, forge makes the object with the model that draws that kind and look
+  best, and moves to the next model if that one fails. With a word missing, or for a `creature`, the kind's default
+  model runs. `lowpoly` with no `decimationTarget` or `targetPolycount` gives a low triangle budget where the model
+  takes one. A character can come with all the clips the game needs, with a skeleton and no clips, or with one clip
+  that holds a single pose. So compare `measurement.animations` with the game's clips and rig what is missing
+  (§3.5 step 3).
   **Model override** — `threeDParams.model` (3d-static) or `charParams.model` (3d-char) runs that one model alone,
   with no fallback. Leave it unset otherwise. Set it only when (a) the maker asks for a model by name, or (b) a routed
-  result fails its look check in §7: then remake that one asset with the next model of its chain. An id that is not
-  in that kind's chains is refused with a 400 that lists the ids it takes, before anything is spent.
+  result fails its look check in §7: then remake that one asset on another model. An id that kind cannot use is
+  refused with a 400 that lists the ids it takes, before anything is spent.
 - **`threeDParams?`** (3d-static) — `{ resolution, decimationTarget, textureSize, remesh, seed }`.
   Web/mobile defaults are safe (decimation ~30k); increase for a hero/close-up object. The prompt should
   describe a **single object + clean/simple background** (a 2D base is generated first, then converted to GLB).
@@ -352,14 +338,12 @@ return, the client writes them to disk):
   (normalization happens at delivery), not at submit. Fail-soft: a model that cannot be measured confidently ships
   **untouched with a `warnings` entry** rather than being scaled by a number nobody trusts — read the warnings.
 - **`charParams?`** (3d-char) — `{ targetPolycount, pbr, poseMode, enableSafetyChecker, speed }`. The PBR default
-  depends on the model that runs. On Idol Max and Idol Max Turbo PBR is on, and `pbr: false` turns it off. On
-  Meshy T2.5, Meshy T2, Hyper3D Low Poly, Tripo and Meshy PBR is off, and `pbr: true` turns it on.
-  On the Idol models, `speed: "fast"` trades colour quality and PBR for a character in about 45 s instead of
+  depends on the model that runs, so set `pbr` whenever the look needs it on or off.
+  `speed: "fast"` trades colour quality and PBR for a character in about 45 s instead of
   about 3 minutes; set it for a preview, a draft or a placeholder you will replace, never for the hero the player
   looks at. Add `pbr: true` only if the draft must show its metal and roughness. A `targetPolycount` under 30000,
-  `shouldTexture: false` or a `poseMode` skips the Idol models. On the `character` route the job then goes to
-  Hyper3D Low Poly, or to Meshy T2.5 for a `poseMode` or a `targetPolycount` over 10000 (Hyper3D Low Poly refuses
-  both). Both still ask for a skeleton. On the default chain it goes to Tripo or Meshy, which deliver a STATIC
+  `shouldTexture: false` or a `poseMode` skips the first character models. On the `character` route the job then
+  goes to a model that still asks for a skeleton. On the default chain it goes to a model that delivers a STATIC
   mesh. Either way, decide on `forge_rig` (§3.5 step 3) from the delivered `measurement.animations` and `warnings`,
   not from these settings. The rig step needs a T-pose humanoid mesh,
   and the mesh keeps the pose of its source image. Set `poseMode` only when the source cannot be put in that pose;
