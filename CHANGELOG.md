@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.7.115 — 2026-11-30
+
+- A new playable web game now starts with the closest of the six ready starts: runner, puzzle, merge, platformer,
+  tower-defense or idle. The agent picks one from the core interaction of the maker's idea and any reference
+  picture; no keyword list decides it. A docs-only, concept-only or explicitly different-engine request keeps its
+  requested mode, and a web template never lands in another engine's project.
+- The chosen start comes from `template_get({ key: "template:genre-<id>" })`: the base64 `source` is materialized in
+  a new, empty game folder, the prebuilt `files` are kept in `template-preview/`, and a fresh save id in
+  `public/template-config.json` is copied beside the preview's `index.html`. The maker plays the prebuilt preview
+  locally before the concept review, without waiting for an install, custom art or a build. An existing game folder
+  or an already-opened template is reused, never overwritten.
+- If template access is gated, limited or unavailable, the agent reports that result and uses only the documented
+  fallback. It never reconstructs withheld template code and never claims a template played when it did not.
+- The template setup is recorded as code work with `state_init`, `plan.phases: ["code"]`, its phase events and a
+  real play check, on the game's own identity. The concept review that follows keeps that identity and source and
+  governs custom game code: a build that produced only review artifacts still calls `play_gate` with
+  `skip: {reason}` before `build.done`, and the earlier template play is a separate check.
+- `test/concept-to-game-text.test.mjs` checks the template section's place before the concept review, the template
+  key, and the no-reconstruct, no-overwrite and engine rules.
+- Needs ongame core with the six `template:genre-<id>` ready starts and their prebuilt preview packages.
+
 ## 1.7.114 — 2026-11-30
 
 - The assets phase no longer names onGame's 3D models or the order it tries them in. §3 says what `subject` and
