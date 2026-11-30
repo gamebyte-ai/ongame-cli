@@ -242,7 +242,7 @@ return, the client writes them to disk):
    **returns `{ paths }`** (ref fetch failures land in `errors` — that file is skipped, you decide: regenerate
    or accept). Use those `paths` everywhere this skill says "path/outputPath" — they are the real on-disk locations.
 
-`spec` fields (plugin AssetSpec): `{ kind, prompt, batch?, editOf?, transparent?, purpose?, maxDim?, threeDParams?, spriteParams?, description?, gameId? }`
+`spec` fields (plugin AssetSpec): `{ kind, prompt, subject?, look?, batch?, editOf?, transparent?, purpose?, maxDim?, threeDParams?, spriteParams?, description?, gameId? }`
 (no `gameDir` — `forge_request` does not touch disk).
 
 > **`gameId` (optional) — tag this generation for later game-scoped recall.** Pass the current game's slug
@@ -270,7 +270,7 @@ return, the client writes them to disk):
     The `ART_PREFIX` background rule and `transparent` do not apply to this kind (it refuses `transparent`):
     keep the style words, and take the background and camera wording from the pattern.
   - **`3d-static`** — image→GLB 3D model (prop/object, ~1-3 min). Meaningful **ONLY in 3D games**
-    (Three.js world3d); do not use in a pure 2D game. `threeDParams` + single-object prompt (or
+    (Three.js world3d); do not use in a pure 2D game. `subject` + `look` (below), `threeDParams` + single-object prompt (or
     `editOf`=ready clean visual). Sync `forge_request` usually completes within the MCP client's own request
     timeout, but is NOT guaranteed on a slow run — the **async path (§3.5) is the recommended default**,
     especially for a production build where a silent timeout is expensive; sync stays available for a quick
@@ -281,8 +281,8 @@ return, the client writes them to disk):
     needed. An empty list with a "could not rig" warning, or a need for more clips, means `forge_rig` (§3.5). This kind is
     **async-only**: `forge_request`/`forge_batch` reject it with a 422 (character generation takes far too long
     for a sync call — a silent timeout would waste real spend).
-    Submit via `forge_generate_async` and poll via `asset_job_status` (§3.5); never call `forge_request` for
-    `3d-char`.
+    Submit via `forge_generate_async` with `subject: 'character'` + `look` (below) and poll via `asset_job_status`
+    (§3.5); never call `forge_request` for `3d-char`.
 - **`prompt`** — `ART_PREFIX + asset description` (Step 2). English, concrete, single subject.
 - **`aspectRatio?`** — `'1:1'|'16:9'|'9:16'|'4:3'|'3:4'`. Pass for non-square assets (banner 16:9,
   splash/vertical 9:16); otherwise it falls back to 1:1. (Now a parameter — no verbal description needed in the prompt.)
@@ -308,10 +308,34 @@ return, the client writes them to disk):
   Those grid controls are invalid with clip mode. A failed clip never silently becomes a grid.
   **`batch:1` is mandatory** for each sprite spec; request at most two clip motions together.
   If capacity is busy, retry only the refused entries after the active requests finish.
+- **`subject?` + `look?`** (every 3D kind — **pass both, at submit**) — `subject: 'structure' | 'prop' | 'character' | 'creature'`
+  says what the object is (`structure` = a building, tower or wall). `look: 'textured' | 'lowpoly'` says how it should
+  look. Both are top-level spec fields on `forge_request` and on the `forge_generate_async` submit, not on the poll: the
+  model is chosen before the job runs. With both, forge tries that pair's chain below, first model first. With a word
+  missing, or a pair the table lacks (`creature`, or `character` on `3d-static`), the kind's default chain runs
+  (3d-static: Trellis-2; 3d-char: Idol Max, Idol Max Turbo, Tripo, Meshy).
+
+  | `kind` + `subject` | `look: 'textured'` | `look: 'lowpoly'` |
+  |---|---|---|
+  | `3d-static` + `structure` | Idol Max Turbo → Idol Max → Trellis-2 → Meshy T2.5 | Idol Max → Meshy T2.5 → Idol Max Turbo → Trellis-2 |
+  | `3d-static` + `prop` | Idol Max → Idol Max Turbo → Meshy T2.5 → Trellis-2 | Idol Max → Idol Max Turbo → Meshy T2.5 → Trellis-2 |
+  | `3d-char` + `character` | Meshy T2.5 → Idol Max Turbo → Idol Max | Idol Max → Meshy T2.5 → Idol Max Turbo |
+
+  Model ids: Idol Max Turbo `speridlabs/idol/max/turbo`, Idol Max `speridlabs/idol/max`, Meshy T2.5
+  `meshy/t2.5/image-to-3d`, Trellis-2 `fal-ai/trellis-2`. `lowpoly` with no `decimationTarget` or `targetPolycount`
+  gives the model its own low-poly budget (Meshy T2.5 3000 triangles, Trellis-2 5000). An Idol mesh is a fixed 30000
+  triangles at either look, so a budget under 30000 skips the Idol models. A Meshy T2.5 character comes with a
+  skeleton but without `idle`, `walk`, `run` and `jump` (it delivered one clip in the bake-off): compare
+  `measurement.animations` with the game's clips and rig what is missing (§3.5 step 3).
+  **Model override** — `threeDParams.model` (3d-static) or `charParams.model` (3d-char) runs that one model alone,
+  with no fallback. Leave it unset otherwise. Set it only when (a) the maker asks for a model by name, or (b) a routed
+  result fails its look check in §7: then remake that one asset with the next model of its chain. An id that is not
+  in that kind's chains is refused with a 400 that lists the ids it takes, before anything is spent.
 - **`threeDParams?`** (3d-static) — `{ resolution, decimationTarget, textureSize, remesh, seed }`.
   Web/mobile defaults are safe (decimation ~30k); increase for a hero/close-up object. The prompt should
   describe a **single object + clean/simple background** (a 2D base is generated first, then converted to GLB).
   If you have a ready clean visual on hand, make it directly the 3D source with `editOf=<path>` (skips 2D base generation).
+  `threeDParams.model` is the model override above.
 - **`normalize?`** (every 3D kind — **use it**) — `{ class, targetHeightMeters? }`. Without it a generated GLB
   arrives in whatever space its source model happened to use (a cm-scaled, Z-up armature is common), and the game
   ends up carrying per-model `scale.set(0.01)` / `position.y` hacks — the exact debt this exists to remove. With it
@@ -333,14 +357,16 @@ return, the client writes them to disk):
   empty, continue with your own judgment.
   `enableSafetyChecker: false` may be set when you judge the content filter to be a false positive on
   legitimate game content (e.g. zombies/monsters/villains); use judgment, don't flip it as a blanket default.
+  `charParams.model` is the model override under `subject` + `look`; every model it takes rigs.
 
 ### 3.5 Async 3D + rigging — `forge_generate_async` → `asset_job_status` → (optional) `forge_rig` → `asset_job_status`
 
 Both 3D kinds are submit-only through this path — nothing blocks, nothing bills until a poll actually delivers
 the asset (a job you never poll again costs nothing, per the tool's own contract):
 
-1. **Submit generation:** `forge_generate_async({ kind: '3d-static'|'3d-char', prompt, gameId: <slug>, ... })` →
-   `{ jobRef, status:'queued', kind }` immediately. Pass `gameId` at SUBMIT too — it is sealed into the jobRef so
+1. **Submit generation:** `forge_generate_async({ kind: '3d-static'|'3d-char', prompt, subject, look, gameId: <slug>, ... })` →
+   `{ jobRef, status:'queued', kind }` immediately. Pass `subject` and `look` HERE (§3): the model is chosen at submit.
+   Pass `gameId` at SUBMIT too — it is sealed into the jobRef so
    the spend is attributed to this game when the completing poll meters it (build-record telemetry).
 2. **Poll:** `asset_job_status({ jobRef, gameId? })` → `{status:'queued'}` or `{status:'in_progress'}` (check back
    later, your judgment on cadence — there's no fixed interval enforced) or, once done, `{status:'completed',

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.112 — 2026-11-30
+
+- The assets phase now tells the agent to pass `subject` (`structure`, `prop`, `character` or `creature`) and `look`
+  (`textured` or `lowpoly`) on every 3D request, at submit. onGame then makes each kind of 3D model with the AI model
+  that drew it best in its 3D bake-off.
+- `skills/phases/assets/SKILL.md` §3 gives the route table: the model chain for each kind, subject and look, first
+  model first. A request without both words, or a pair the table lacks, keeps the old chain.
+- The same bullet names the model override, `threeDParams.model` or `charParams.model`. Use it only when the maker
+  asks for a model by name, or when a routed result fails its look check. An id outside the table gets a 400 that
+  lists the ids it takes.
+- `test/three-d-routing-text.test.mjs` checks the fields, every chain of the table, the override and this entry.
+- Needs ongame core with `subject`, `look`, `threeDParams.model` and `charParams.model` on `forge_request` and
+  `forge_generate_async` (ongame PR 1505). Production core has it since 2026-11-30.
+
 ## 1.7.111 — 2026-11-29
 
 - A second press on an open menu tab no longer jolts its icon. onGame's `template:shell-bottom-nav` now limits each

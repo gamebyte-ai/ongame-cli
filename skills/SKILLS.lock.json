@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.111",
-  "generatedAt": "2026-11-29",
+  "pluginVersion": "1.7.112",
+  "generatedAt": "2026-11-30",
   "skills": {
     "analytics": {
       "sha256": "2775b34c658a81dd870bf99827142140317b9839590dbedee6a4c71aea3f32ae",
@@ -88,9 +88,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "a901adb038e9e3f4234e3e0c9c1ada3cbb53ff6ce304548578be8a323c6000b0",
-      "bytes": 43404,
-      "lines": 559
+      "sha256": "a82ce38a87f01867afcc44d80810f271bdcf2bee3b15d2d62fd8196807077895",
+      "bytes": 46000,
+      "lines": 585
     },
     "phases/audio": {
       "sha256": "e60eaeb6ff53e7cf12f823e7c8c7af1bbec1a4522a89092a04775edcc4c3835e",
