@@ -324,8 +324,8 @@ return, the client writes them to disk):
   Model ids: Idol Max Turbo `speridlabs/idol/max/turbo`, Idol Max `speridlabs/idol/max`, Meshy T2.5
   `meshy/t2.5/image-to-3d`, Trellis-2 `fal-ai/trellis-2`. `lowpoly` with no `decimationTarget` or `targetPolycount`
   gives the model its own low-poly budget (Meshy T2.5 3000 triangles, Trellis-2 5000). An Idol mesh is a fixed 30000
-  triangles at either look, so a budget under 30000 skips the Idol models. A Meshy T2.5 character comes with a
-  skeleton but without `idle`, `walk`, `run` and `jump` (it delivered one clip in the bake-off): compare
+  triangles at either look, so a budget under 30000 skips the Idol models. forge asks Meshy T2.5 for a skeleton and
+  no clips; in the bake-off its character came with one clip, not `idle`, `walk`, `run` and `jump`. So compare
   `measurement.animations` with the game's clips and rig what is missing (§3.5 step 3). `charParams.speed: "fast"`
   keeps Meshy T2.5 first on `character` + `textured`; on `lowpoly` it puts Idol Max Turbo first.
   **Model override** — `threeDParams.model` (3d-static) or `charParams.model` (3d-char) runs that one model alone,
