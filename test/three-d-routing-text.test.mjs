@@ -75,7 +75,7 @@ test('the route table gives every chain forge ships, first model first', () => {
   }
   assert.equal(cells, 6);
   assert.equal(rows.length, 3, 'one row per kind and subject, no others');
-  assert.ok(flat(bullet).includes('a pair the table lacks (`creature`, or `character` on `3d-static`), the kind\'s default chain runs'));
+  assert.ok(flat(bullet).includes('a `kind` + `subject` with no row below (`creature` has none), the kind\'s default chain runs'));
 });
 
 test('the bullet names the model override, when to use it and the refusal', () => {

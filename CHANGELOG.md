@@ -4,7 +4,7 @@
 
 - The assets phase now tells the agent to pass `subject` (`structure`, `prop`, `character` or `creature`) and `look`
   (`textured` or `lowpoly`) on every 3D request, at submit. onGame then makes each kind of 3D model with the AI model
-  that drew it best in its 3D bake-off.
+  that drew it best in the first round of its 3D bake-off (4 models).
 - `skills/phases/assets/SKILL.md` §3 gives the route table: the model chain for each kind, subject and look, first
   model first. A request without both words, or a pair the table lacks, keeps the old chain.
 - The same bullet names the model override, `threeDParams.model` or `charParams.model`. Use it only when the maker

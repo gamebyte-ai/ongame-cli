@@ -309,10 +309,10 @@ return, the client writes them to disk):
   **`batch:1` is mandatory** for each sprite spec; request at most two clip motions together.
   If capacity is busy, retry only the refused entries after the active requests finish.
 - **`subject?` + `look?`** (every 3D kind — **pass both, at submit**) — `subject: 'structure' | 'prop' | 'character' | 'creature'`
-  says what the object is (`structure` = a building, tower or wall). `look: 'textured' | 'lowpoly'` says how it should
+  says what the object is (`structure` = a building or tower). `look: 'textured' | 'lowpoly'` says how it should
   look. Both are top-level spec fields on `forge_request` and on the `forge_generate_async` submit, not on the poll: the
   model is chosen before the job runs. With both, forge tries that pair's chain below, first model first. With a word
-  missing, or a pair the table lacks (`creature`, or `character` on `3d-static`), the kind's default chain runs
+  missing, or a `kind` + `subject` with no row below (`creature` has none), the kind's default chain runs
   (3d-static: Trellis-2; 3d-char: Idol Max, Idol Max Turbo, Tripo, Meshy).
 
   | `kind` + `subject` | `look: 'textured'` | `look: 'lowpoly'` |
@@ -326,7 +326,8 @@ return, the client writes them to disk):
   gives the model its own low-poly budget (Meshy T2.5 3000 triangles, Trellis-2 5000). An Idol mesh is a fixed 30000
   triangles at either look, so a budget under 30000 skips the Idol models. A Meshy T2.5 character comes with a
   skeleton but without `idle`, `walk`, `run` and `jump` (it delivered one clip in the bake-off): compare
-  `measurement.animations` with the game's clips and rig what is missing (§3.5 step 3).
+  `measurement.animations` with the game's clips and rig what is missing (§3.5 step 3). `charParams.speed: "fast"`
+  keeps Meshy T2.5 first on `character` + `textured`; on `lowpoly` it puts Idol Max Turbo first.
   **Model override** — `threeDParams.model` (3d-static) or `charParams.model` (3d-char) runs that one model alone,
   with no fallback. Leave it unset otherwise. Set it only when (a) the maker asks for a model by name, or (b) a routed
   result fails its look check in §7: then remake that one asset with the next model of its chain. An id that is not
