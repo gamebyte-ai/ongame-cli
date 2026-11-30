@@ -10,7 +10,12 @@
 - The same bullet names the model override, `threeDParams.model` or `charParams.model`. Use it only when the maker
   asks for a model by name, or when a routed result fails its look check. An id outside the table gets a 400 that
   lists the ids it takes.
-- `test/three-d-routing-text.test.mjs` checks the fields, every chain of the table, the override and this entry.
+- The `charParams` bullet now gives the PBR default per model: on for Idol Max and Idol Max Turbo, off for
+  Meshy T2.5, Tripo and Meshy. A budget under 30000, `shouldTexture: false` or a `poseMode` skips the Idol models.
+  On the `character` route the job then goes to Meshy T2.5, which still asks for a skeleton. Only the default chain
+  falls to a static mesh. The agent decides on `forge_rig` from the delivered clips and warnings.
+- `test/three-d-routing-text.test.mjs` checks the fields, every chain of the table, the override, the `charParams`
+  defaults and this entry.
 - Needs ongame core with `subject`, `look`, `threeDParams.model` and `charParams.model` on `forge_request` and
   `forge_generate_async` (ongame PR 1505). Production core has it since 2026-11-30.
 

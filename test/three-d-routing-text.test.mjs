@@ -90,6 +90,23 @@ test('the bullet names the model override, when to use it and the refusal', () =
   assert.ok(section3.slice(section3.indexOf('- **`charParams?`**')).includes('`charParams.model` is the model override under `subject` + `look`'));
 });
 
+// ongame a6ba88eb: idol.ts buildIdolArgs (PBR on unless speed 'fast'; refuses a budget under 30000, shouldTexture
+// false and poseMode), meshy-t.ts buildMeshyTCharArgs (PBR off, enable_rigging always true), tripo.ts and meshy.ts
+// (PBR off, a static mesh). The character route holds only Meshy T2.5 and the Idol models, so these settings never
+// reach a static-mesh model on it.
+test('the charParams bullet gives each model its PBR default and rig, not one blanket rule', () => {
+  const cp = flat(section3.slice(section3.indexOf('- **`charParams?`**')));
+  assert.ok(!cp.includes('PBR is on by default'), 'no blanket PBR-on claim');
+  assert.ok(cp.includes('On Idol Max and Idol Max Turbo PBR is on, and `pbr: false` turns it off.'));
+  assert.ok(cp.includes('On Meshy T2.5, Tripo and Meshy PBR is off, and `pbr: true` turns it on.'));
+  assert.ok(cp.includes('On the Idol models, `speed: "fast"` trades colour quality and PBR'));
+  assert.ok(!cp.includes('goes to a model that delivers a STATIC mesh'), 'no blanket static-mesh claim');
+  assert.ok(cp.includes('`shouldTexture: false` or a `poseMode` skips the Idol models.'));
+  assert.ok(cp.includes('On the `character` route the job then goes to Meshy T2.5, which still asks for a skeleton.'));
+  assert.ok(cp.includes('On the default chain it goes to Tripo or Meshy, which deliver a STATIC mesh.'));
+  assert.ok(cp.includes('decide on `forge_rig` (§3.5 step 3) from the delivered `measurement.animations` and `warnings`, not from these settings.'));
+});
+
 test('the async submit passes subject and look', () => {
   const s35 = skill.slice(skill.indexOf('### 3.5 Async 3D'), skill.indexOf('2. **Poll:**'));
   assert.ok(s35.includes("`forge_generate_async({ kind: '3d-static'|'3d-char', prompt, subject, look, gameId: <slug>, ... })`"));
