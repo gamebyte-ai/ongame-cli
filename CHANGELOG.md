@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.113 — 2026-11-30
+
+- The assets phase now gives onGame's final 3D route table: all 7 models of its 3D bake-off, judged together.
+  `skills/phases/assets/SKILL.md` §3 lists each chain, first model first, and the ids of the 3 new models:
+  Meshy T2, Hyper3D Low Poly and Hunyuan 3D 3.6.
+- Both `character` rows now start with Idol Max and Idol Max Turbo: in the bake-off only their characters came with
+  `idle`, `walk`, `run` and `jump`. Hyper3D Low Poly's came with a 52-joint skeleton and no clips. Meshy T2.5's and
+  Meshy T2's came with one clip that holds a single pose. `charParams.speed: "fast"` puts Idol Max Turbo first on
+  both rows.
+- `lowpoly` with no budget gives Meshy T2.5, Meshy T2, Hyper3D Low Poly and Hunyuan 3D 3.6 3000 each, and Trellis-2
+  5000.
+- The `charParams` bullet: when the Idol models skip a character, Hyper3D Low Poly runs next, or Meshy T2.5 for a
+  `poseMode` or a budget over 10000. Meshy T2 and Hyper3D Low Poly join the models with PBR off by default.
+- `test/three-d-routing-text.test.mjs` holds ongame's `forge/src/model-routes.json` from PR 1537's merge commit and
+  checks every chain, the new ids, the budgets, the clips, `fast` and this entry.
+- Needs ongame core with the final 3D route table and the Hunyuan 3D 3.6, Hyper3D Low Poly and Meshy T2 models
+  (ongame PR 1537). Production core has it since 2026-11-30.
+
 ## 1.7.112 — 2026-11-30
 
 - The assets phase now tells the agent to pass `subject` (`structure`, `prop`, `character` or `creature`) and `look`
