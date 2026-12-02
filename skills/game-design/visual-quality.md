@@ -38,9 +38,87 @@ Reward art belongs to the game. Freeze the peak celebration and inspect it, and 
 whole effect for timing, motion and scene fit. Routine actions stay below rewards; grow
 combos by adding layers, preserving the existing fixed-amplitude shake rule and input flow.
 
-The juice skill labels measured timings and their limits. Preserve those distinctions.
-Do not claim a physiological effect or invent research-backed numbers. Further research
-must be sourced before it changes the rules.
+### Research findings and their limits
+
+The findings below inform design choices; they do not establish numerical effect presets.
+Keep study findings, observations of a rival and proposed tuning values separate.
+
+| Source | Finding and scope | Limit on using it here |
+| --- | --- | --- |
+| [Juicy Game Design, Hicks et al. (2019)](https://api.figshare.com/v2/articles/25175837) | The repository abstract reports improved visual appeal across three games in two studies. | Abstract only; competence effects depend on context. It gives no verified timing, particle count or hormone result. |
+| [Juicy Haptic Design, Singhal & Schneider (2021)](https://uwspace.uwaterloo.ca/bitstreams/723405dd-f236-4aab-96f2-c1db3491e37e/download) | The full paper reports benefits on several experience ratings; high versus low haptic juice was not uniformly better, and high visual juice divided players. | One Breakout game, remote participants and iPhone actuators; subjective experience is not dopamine. No portable pulse duration or intensity optimum. |
+| [Sound in multiline slots, Dixon et al.](https://link.springer.com/article/10.1007/s10899-013-9391-8) | Sound increased arousal and overestimation of wins in a controlled simulator. | Gambling context; no sound main effect on every experience measure. Neither arousal nor remembered wins proves pleasure, retention or purchase conversion in our games. |
+| [Audio-haptic design, WWDC 2019](https://developer.apple.com/videos/play/wwdc2019/810/) | The transcript describes synchronized audio and haptics with intensity and sharpness controls. | Platform guidance, not a preference trial. Web vibration duration alone cannot reproduce those native controls. |
+| [Animation from interactions, WCAG 2.2 SC 2.3.3](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html) | Nonessential interaction-triggered motion can be disabled; motion can cause distraction or nausea. | Level AAA criterion, not a game-timing prescription or proof of complete accessibility. |
+| [Three flashes or below threshold, WCAG 2.2 SC 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) | No more than three flashes in any one-second period, or below both general-flash and red-flash thresholds. | Assess the combined rendered image and the criterion's area/brightness conditions. An emitter's frequency alone does not establish compliance. |
+| [Reward components, Berridge et al. (2009)](https://pmc.ncbi.nlm.nih.gov/articles/PMC2756052/) | The review distinguishes liking, wanting and learning. | Much causal evidence concerns animal taste responses and pharmacology; it does not prescribe game effects or equate persistence with pleasure. |
+
+### Apply the findings without inventing an optimum
+
+These are design and engineering rules informed by the sources above, not effects proven
+for this game. The existing layered-art bar and fixed-amplitude shake remain product rules.
+
+- **Acknowledge, then decorate.** Use the [juice observations](../juice/SKILL.md) for a
+  next-frame visual response and an ordered reward ladder. Deliberate silence for repetitive
+  events is allowed; record why. Audio and haptics reinforce the visible outcome. The haptic
+  study supports event-specific feedback, not a universal next-frame latency threshold.
+- **Preserve control and one effect owner.** Separate acknowledgement, emphasis and the tail;
+  decoration adds no gameplay input lock. Coalesce repeated bursts under one owner per
+  property/channel instead of stacking shakes, sounds or stops. This is an engineering
+  application of the juice observations and the haptic study's mixed response to excess,
+  not a measured concurrency limit. Ordinary puzzle matches have no hit-stop. For an action
+  impact, use hit-stop only when simulation obeys its game clock and buffered input survives;
+  overlapping stops take the maximum, not the sum. No cited study establishes a stop duration.
+- **Keep shake bounded.** The juice skill's fixed amplitude takes precedence over a recipe
+  that scales shake by magnitude, including impact recipes. Tune a game-specific fixed size
+  with its basis recorded; combo escalation adds layers, pitch or duration, not amplitude.
+  This is the existing product rule based on one recorded puzzle, not a finding that every
+  genre benefits from the same camera motion.
+- **Celebrate the actual outcome.** Following the sound study's warning about mistaken wins,
+  keep loss, denial, pending, cancellation and failure cues distinct from completed rewards.
+  Compose one normal-win celebration; a record adds an embellishment within that sequence,
+  rather than starting a duplicate emitter. The every-win layered art requirement is a
+  product choice, not a paper-derived particle count. A level-up shows the actual unlock;
+  coin flight represents the granted amount without writing the balance; purchase success
+  follows confirmed delivery in the game's existing real or simulated service. Preserve
+  existing fake ads/IAP. Replay and duplicate callbacks must not grant or celebrate twice;
+  restore identifies restored access. These state rules are an engineering application,
+  not a measured purchase or coin-animation benefit.
+- **Keep sensory settings independent.** Sound, haptics and reduced motion each work when
+  the others are off or unavailable. Following the haptic study, WWDC guidance and SC 2.3.3,
+  test supported haptics on the actual device; a longer web pulse does not prove richer
+  feedback. Replace nonessential shake, flight and sweeping motion with an immediately
+  readable result when motion is reduced. Do not prescribe an unsourced replacement time.
+- **Check flashing as a composition.** Do not use repeated full-screen flashes. Apply
+  SC 2.3.1 to the whole sequence, including overlapping effects; this product restriction
+  does not replace checking the criterion or establish full accessibility.
+- **Record provenance before tuning.** In recipe notes, record source/version, event zero
+  point, units, device/context, evidence basis and changed values. Use explicit labels:
+  observed reference, inspected default, or proposed tuning. Preserve the juice skill's
+  own `M` (measured) and `I` (inferred) legend; another report's `I` may mean inspected default.
+  A changed value is a proposal, not a new measurement of the reference. The cited studies
+  do not supply a universal confetti count, coin-flight time or celebration duration.
+- **Measure performance and judge experience separately.** Compare the same event before
+  and after on the same target device and scene, with frame times, peak concurrent effects
+  and a lower-cost tier that retains the material style and outcome. This is engineering
+  validation, not a study-derived particle budget. Following the visual/haptic studies and
+  the reward review, assess excitement, clarity and discomfort separately; name the method,
+  sample, device and limits. More particles, longer play or a passed technical check cannot
+  establish satisfaction. Do not claim hormonal or retention benefits for our presets.
+
+### Effect proof in the receiving game
+
+Use real event paths for the applicable tap, match, combo, impact, win, unlock, coin and
+purchase moments; explain omissions. Keep an exact-build event timeline and recording of
+first response, main beat, tail, next legal input and return to rest. Compare the known-good
+control first. Exercise rapid repetition, close/restart during an effect, mute, haptics off
+or unsupported, and reduced motion. Check correct final amounts and success/denial/cancel/
+failure/restore outcomes. Effects must stop when their screen is left.
+
+A peak still proves neither timing nor input flow, sound, physical haptics or frame cost.
+Use the existing probes for what they measure and add the missing game scenarios. These
+instructions add no runtime schema or automatic satisfaction gate; the visual checker below
+does not measure all these temporal, state or device properties.
 
 ## Check the rendered build
 

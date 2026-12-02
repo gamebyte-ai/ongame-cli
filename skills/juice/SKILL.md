@@ -11,6 +11,10 @@ new layers switch on.
 Use this for a new game and for a change to a finished one. The numbers come from a grid puzzle; "Other genres"
 below maps them onto any game.
 
+For research findings, their limits, sensory settings and truthful reward checks, also read
+[the effect guidance](../game-design/visual-quality.md#research-findings-and-their-limits).
+Keep the measured/inferred labels below; research does not turn these reference timings into universal optima.
+
 ## How to read the numbers
 
 - **Source:** play video at 59.92 fps, three play sessions, 343 s of play. One frame is 16.7 ms.
