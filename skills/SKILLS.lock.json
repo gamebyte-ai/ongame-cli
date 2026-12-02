@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.115",
+  "pluginVersion": "1.7.116",
   "generatedAt": "2026-12-02",
   "skills": {
     "analytics": {
@@ -13,9 +13,9 @@
       "lines": 27
     },
     "asset-anchor": {
-      "sha256": "c01dba98f55d13abf4f9042c6f674a2e914aab295a829a25c51dc0bef886dd8c",
-      "bytes": 3341,
-      "lines": 49
+      "sha256": "9cbec768cbfb39d596249b8e9549a3951fbd89ad35fb43d5c3ac5c977f8514c4",
+      "bytes": 3890,
+      "lines": 56
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -168,9 +168,9 @@
       "lines": 71
     },
     "storyboard": {
-      "sha256": "35472fdb1abd04b54ad371d96a7651ba3bdfaa591f6948e52df5fdab38bd6ccc",
-      "bytes": 2019,
-      "lines": 31
+      "sha256": "9be5607fc791b07fac5322ee9666d8bbd58639f1ba4cb51becddfddbbf2d2ee3",
+      "bytes": 3233,
+      "lines": 49
     },
     "strategy": {
       "sha256": "99cd03ba2517699b070131e07a0f33463cbb4026ad317fd5a65fcca3699c176d",

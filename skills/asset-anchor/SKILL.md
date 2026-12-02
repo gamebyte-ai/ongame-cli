@@ -17,7 +17,10 @@ different language, and the game visibly stops being one game.
 1. **What this game already has** — `asset_library_list({ gameId })`. The user already paid for these, and they
    define the look you must match. Take an anchor from here whenever anything related exists.
 2. **The concept visuals** — `docs/CONCEPT.md` and the files it recorded (§1a); the approved picture of the game.
-3. **`docs/ART_DIRECTION.md`** — the locked palette and atmosphere numbers (concept step 3b).
+3. **The "Locked references" table in `docs/ART_DIRECTION.md`** — one row per recurring character and location,
+   written by the storyboard's lock step (`skills/storyboard/SKILL.md`). Columns: subject, library id (`a_<hex>`),
+   file, why chosen, rejected ids. A subject with a row is anchored on that row's id. The same file holds the
+   locked palette and atmosphere numbers (concept step 3b).
 4. **Anything the user supplied** — `{gameDir}/assets/reference/`, a pasted screenshot, a link they sent.
 
 Then request the asset with **`editOf` set to the anchor**, and write the prompt to describe only the
@@ -27,6 +30,10 @@ belong to *this* game rather than merely to the same style words.
 Generating from a prompt alone is acceptable **only when nothing relevant exists** — a genuinely first asset. If
 you land there, say so in one line rather than letting it pass silently, because it is the case where the result
 is most likely to look foreign and the user is the one who can tell you what it should have matched.
+
+Apart from that first asset, every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`.
+A recurring character or location with no row gets its candidates and its row first (`skills/storyboard/SKILL.md`),
+then the asset.
 
 **Most of the time this costs you ONE extra argument, not a workflow.** `editOf` accepts, directly:
 
