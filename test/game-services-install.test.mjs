@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, symlinkSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { install, sha256 } from '../skills/game-services/install.mjs';
+import { renderPrivacy, run as privacyCheck } from '../skills/analytics/upgrade.mjs';
+
+const config = () => ({ gameId: 'fixture', storageNamespace: 'fixture-save', mode: 'fake',
+  products: [{ id: 'coins', title: 'Coins', kind: 'consumable' }], ads: { firstLevel: 1, cooldownMs: 0 } });
+function fixture(run, audience = 'general') {
+  const root = mkdtempSync(join(tmpdir(), 'game-services-install-'));
+  const put = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
+  try {
+    put('src/main.ts', "import { trackLevelStart } from './telemetry';\ntrackLevelStart(1);\n");
+    put('src/telemetry.ts', 'export function trackLevelStart(n: number) {}\n');
+    put('.ongame/analytics.json', JSON.stringify({ audience, title: 'Fixture', optOut: false }));
+    put('public/privacy.html', renderPrivacy('Fixture', audience, false));
+    put('capacitor.config.ts', "export default { appId: 'example.fixture' };\n");
+    put('index.html', '<title>Fixture</title>\n<script type="module" src="/src/main.ts"></script>\n' + (audience === 'general'
+      ? '<script>window.__ONGAME_TELEMETRY__={"gameId":"fixture","endpoint":"https://example.invalid/ingest","ingestKey":"fixture-only"};</script>\n<script type="module" src="https://example.invalid/sdk.js"></script>' : ''));
+    const settings = { ...config(), replace: { 'src/telemetry.ts': sha256(readFileSync(join(root, 'src/telemetry.ts'))) } };
+    return run({ root, put, settings });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+const read = (root, path) => readFileSync(join(root, path), 'utf8');
+
+test('one CLI command installs all three, preserves identity, passes privacy and is repeatable', () => fixture(({ root, put, settings }) => {
+  const before = ['index.html', 'capacitor.config.ts', '.ongame/analytics.json'].map(p => read(root, p));
+  put('config.json', JSON.stringify(settings));
+  const call = () => spawnSync(process.execPath, ['skills/game-services/install.mjs', root, join(root, 'config.json'), 'all'], { encoding: 'utf8' });
+  const first = call(); assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout).packages, ['ads', 'analytics', 'store']);
+  assert.deepEqual(['index.html', 'capacitor.config.ts', '.ongame/analytics.json'].map(p => read(root, p)), before);
+  assert.equal(privacyCheck(['--check', root], () => {}), 0);
+  const record = JSON.parse(read(root, '.ongame/services.json'));
+  assert.match(Buffer.from(record.originals['src/telemetry.ts'], 'base64').toString(), /trackLevelStart/);
+  const second = call(); assert.equal(second.status, 0, second.stdout); assert.equal(JSON.parse(second.stdout).changed, false);
+  assert.equal(existsSync(join(root, '.ongame/services.pending.json')), false);
+  put('public/privacy.html', read(root, 'public/privacy.html').replace('Fixture', 'Changed title'));
+  assert.throws(() => install(root, settings), /privacy check failed/);
+}));
+
+test('installing one package and later another preserves the first package', () => fixture(({ root, settings }) => {
+  install(root, settings, ['store']);
+  assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  const store = read(root, 'src/purchases.ts');
+  install(root, settings, ['ads']);
+  assert.equal(read(root, 'src/purchases.ts'), store);
+  assert.deepEqual(JSON.parse(read(root, '.ongame/services.json')).packages, ['ads', 'store']);
+}));
+
+test('unknown modes, changed identity, bad catalog and stale replacement hashes write no modules', () => fixture(({ root, settings }) => {
+  for (const bad of [{ ...settings, mode: 'live' }, { ...settings, gameId: 'other' },
+    { ...settings, products: [...settings.products, ...settings.products] }, { ...settings, replace: {} },
+    { ...settings, replace: { 'src/telemetry.ts': '0'.repeat(64) } }]) {
+    assert.throws(() => install(root, bad));
+    assert.equal(existsSync(join(root, 'src/purchases.ts')), false);
+    assert.equal(existsSync(join(root, '.ongame/services.json')), false);
+  }
+  assert.throws(() => install(root, settings, ['__proto__']), /select store/);
+}));
+
+test('managed edits and identity changes are refused without overwriting the game', () => fixture(({ root, put, settings }) => {
+  install(root, settings);
+  assert.throws(() => install(root, { ...settings, storageNamespace: 'other' }), /identity/);
+  const custom = read(root, 'src/ads.ts') + '\n// game customization\n';
+  put('src/ads.ts', custom);
+  assert.throws(() => install(root, settings), /managed file was edited/);
+  assert.equal(read(root, 'src/ads.ts'), custom);
+}));
+
+test('symlinked destinations are refused before any module is written', { skip: process.platform === 'win32' }, () => fixture(({ root, settings }) => {
+  symlinkSync(join(root, 'capacitor.config.ts'), join(root, 'src/purchases.ts'));
+  assert.throws(() => install(root, settings), /symlink refused/);
+  assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  assert.match(read(root, 'capacitor.config.ts'), /example.fixture/);
+}));
+
+test('a mid-write failure restores old source and removes new files; retry succeeds', () => fixture(({ root, settings }) => {
+  const before = read(root, 'src/telemetry.ts');
+  assert.throws(() => install(root, settings, undefined, { failAfterWrite(n) { if (n === 3) throw Error('injected disk failure'); } }), /injected disk failure/);
+  assert.equal(read(root, 'src/telemetry.ts'), before);
+  assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  assert.equal(existsSync(join(root, '.ongame/services.pending.json')), false);
+  assert.equal(existsSync(join(root, '.ongame/services.lock')), false);
+  assert.equal(install(root, settings).changed, true);
+}));
+
+test('privacy failure restores files, including missing saved-consent boot hook', () => fixture(({ root, put, settings }) => {
+  put('.ongame/analytics.json', JSON.stringify({ audience: 'general', title: 'Fixture', optOut: true }));
+  put('public/privacy.html', renderPrivacy('Fixture', 'general', true));
+  assert.throws(() => install(root, settings), /privacy check failed/);
+  assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  put('src/main.ts', "import { setConsent } from './telemetry';\nif (localStorage.getItem('fixture-settings') === 'off') setConsent(false);\n");
+  assert.equal(install(root, settings).changed, true);
+}));
+
+test('children install has no SDK; live monetization snippets are refused', () => {
+  fixture(({ root, settings }) => { install(root, settings); assert.equal(read(root, 'index.html').includes('sdk.js'), false); }, 'children');
+  fixture(({ root, put, settings }) => {
+    put('index.html', read(root, 'index.html').replace('"gameId":"fixture"', '"gameId":"fixture","ads":{"adClient":"test"}'));
+    assert.throws(() => install(root, settings), /enables monetization/);
+  });
+});
+
+test('interrupted writes require explicit rollback and never overwrite a later edit', () => fixture(({ root, put, settings }) => {
+  const before = read(root, 'src/telemetry.ts');
+  const after = 'partial replacement';
+  const journal = { version: 1, changes: [{ path: 'src/telemetry.ts', before: Buffer.from(before).toString('base64'), after: Buffer.from(after).toString('base64') }] };
+  put('.ongame/services.pending.json', JSON.stringify(journal)); put('src/telemetry.ts', after);
+  assert.throws(() => install(root, settings), /interrupted installation/);
+  put('src/telemetry.ts', 'later user edit');
+  assert.throws(() => install(root, null, [], { recover: true }), /later edit/);
+  assert.equal(read(root, 'src/telemetry.ts'), 'later user edit');
+  put('src/telemetry.ts', after);
+  assert.equal(install(root, null, [], { recover: true }).recovered, true);
+  assert.equal(read(root, 'src/telemetry.ts'), before);
+  assert.equal(readdirSync(join(root, '.ongame')).some(x => x.endsWith('.tmp') || x.endsWith('.lock')), false);
+}));
