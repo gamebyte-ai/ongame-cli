@@ -38,13 +38,14 @@ try {
   await assert.rejects(run('menu-first', {play:async () => { inputCalled = true; }}), /first game screen/);
   assert.equal(inputCalled, false);
   console.log('PASS menu rejected before player input');
-  for (const [name, operation] of [
-    ['missing instrumentation', () => run('missing', {timeoutMs:1000})],
-    ['play deadline', () => run('good', {timeoutMs:1000,play:() => new Promise(() => {})})],
-    ['navigation', () => run('good', {play:async page => { await play(page); await page.reload(); }})],
-    ['page error', () => run('good', {play:async page => { await play(page); await page.evaluate(() => { setTimeout(() => { throw Error('fixture error'); },0); }); await page.waitForEvent('pageerror'); }})],
+  for (const [name, operation, reason] of [
+    ['timing drift', () => run('timing-drift'), /timing drift/],
+    ['missing instrumentation', () => run('missing', {timeoutMs:1000}), /deadline|Timeout/],
+    ['play deadline', () => run('good', {timeoutMs:1000,play:() => new Promise(() => {})}), /deadline/],
+    ['navigation', () => run('good', {play:async page => { await play(page); await page.reload(); }}), /navigation/],
+    ['page error', () => run('good', {play:async page => { await play(page); const error = page.waitForEvent('pageerror'); await page.evaluate(() => { setTimeout(() => { throw Error('fixture error'); },0); }); await error; }}), /page errors: fixture error/],
   ]) {
-    await assert.rejects(operation());
+    await assert.rejects(operation(), reason);
     assert.equal(browser.contexts().length, 0);
     console.log(`PASS ${name} blocks and closes context`);
   }

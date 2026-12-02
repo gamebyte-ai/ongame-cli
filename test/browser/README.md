@@ -47,3 +47,18 @@ seconds the game passes to `icons.update` (`pick-clock.mjs`), so a frame the hos
 It samples the idle in the same game seconds (`idle-clock.mjs`), until one 4 s idle loop has passed. A loaded host
 draws fewer frames, so the sample takes longer in wall time. After 60 s of wall time it stops, and the check fails and
 says so.
+
+## Guided first-play check
+
+`onboarding.mjs` serves the small static game in `onboarding-fixture/` on an ephemeral loopback port and uses
+`skills/game-verify/onboarding.mjs` to play it with real taps. Run with the existing Playwright installation:
+
+```sh
+NODE_PATH=<folder holding playwright> node test/browser/onboarding.mjs
+```
+
+Set `CHROME` to an installed browser when needed. The control runs before the menu-first, between-level menu
+and transient-offer failures, then a corrected fresh context passes. Missing instrumentation, timing drift,
+page errors, reloads and deadlines must fail and close the context. The fixture's six levels each finish after
+0.2 seconds; its short targets test the model contract, not production pacing. No dependencies are installed and
+no server or browser survives the run. This browser suite is separate from the default Node unit suites.

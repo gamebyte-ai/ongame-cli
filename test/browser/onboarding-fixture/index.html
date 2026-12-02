@@ -33,6 +33,6 @@ document.querySelector('#piece').addEventListener('click', () => {
   if (level === 2 && mode === 'offer-between') show('offer');
   if (level === 6) { localStorage.setItem('played','yes'); show('menu'); return; }
   level++; start();
-  }, Math.max(0, 200 - (performance.now() - startedAt)));
+  }, Math.max(0, (mode === 'timing-drift' ? 1 : 200) - (performance.now() - startedAt)));
 });
 </script>
