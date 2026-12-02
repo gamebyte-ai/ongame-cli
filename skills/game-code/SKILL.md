@@ -3,6 +3,9 @@ name: game-code
 description: Before writing or changing a game's code — load the genre's knowledge, keep one state machine with input locked during animation and a clean restart, track level start, complete and fail, wire ads and real-money items the safe way, add lives or a shop only when the design chose them, and hold 60 fps on phones with no allocation in the frame loop.
 ---
 
+Follow `skills/game-design/onboarding.md` when wiring boot, level transitions and feature unlocks: a fresh save
+starts guided level 1, keeps the tutorial uninterrupted, and emits the runtime events its fresh-install check needs.
+
 These rules hold for every game's code, a new game and a change to a finished one alike. `/make-game` reads them
 directly; the code phase points here.
 
