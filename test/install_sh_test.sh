@@ -792,10 +792,9 @@ else
 fi
 
 echo ""
-echo "=== case 30: onGame's Node folder is APPENDED to PATH, and an older one-entry block is upgraded ==="
+echo "=== case 30: absent private Node appends to PATH, and an older block upgrades ==="
 # Setup can install private Node when Node is missing, too old, or lacks npm/npx.
-# The folder goes AFTER "$PATH", so a Node the user has, or installs later, always wins; and a file written by an
-# earlier install.sh (one entry, the binary's folder) must get the new line once, never a second block.
+# Until private Node exists the folder is appended. An earlier one-entry block upgrades without duplication.
 h=$(fresh_home)
 run_install "$h" plain ""; code=$?
 rt="${h}/.ongame/runtime/node/bin"
@@ -824,7 +823,7 @@ assert_eq "31: quoted custom install succeeds" "0" "$code"
 rt="$odd_dir/runtime/node/bin"
 mkdir -p "$rt" "$h/existing"
 for tool in node npm npx git; do
-  printf '#!/bin/sh\nprintf "existing\\n"\n' > "$h/existing/$tool"
+  printf '#!/bin/sh\nexit 0\n' > "$h/existing/$tool"
   printf '#!/bin/sh\nprintf "private\\n"\n' > "$rt/$tool"
   chmod +x "$h/existing/$tool" "$rt/$tool"
 done
@@ -855,12 +854,57 @@ printf '# user fish comment\n\n# ongame-cli (added by install.sh)\nif type -q fi
 run_install "$h" plain ""; code=$?
 assert_eq "32: upgrade succeeds" 0 "$code"
 assert_contains "32: user PATH line unchanged" "$(cat "$h/.zshrc")" "$(cat "$h/user-lines")"
-assert_contains "32: fish runtime appends to PATH itself" "$(cat "$h/.config/fish/conf.d/ongame.fish")" "fish_add_path --path --append '$h/.ongame/runtime/node/bin'"
+assert_contains "32: fish runtime order is selected at startup" "$(cat "$h/.config/fish/conf.d/ongame.fish")" "fish_add_path --path \$ongame_runtime_order --move '$h/.ongame/runtime/node/bin'"
 assert_contains "32: fish fallback appends runtime" "$(cat "$h/.config/fish/conf.d/ongame.fish")" "\$PATH '$h/.ongame/runtime/node/bin'"
 cp "$h/.config/fish/conf.d/ongame.fish" "$h/fish-once"
 run_install "$h" plain ""; code=$?
 assert_eq "32: repeat fish body stays byte-identical" yes "$(cmp -s "$h/fish-once" "$h/.config/fish/conf.d/ongame.fish" && echo yes || echo no)"
 assert_eq "32: one fish block" 1 "$(count_marker "$h/.config/fish/conf.d/ongame.fish")"
+
+echo ""
+echo "=== case 33: fresh shells prefer private Node only over incompatible toolchains ==="
+h=$(fresh_home)
+run_install "$h" plain ""; code=$?
+assert_eq "33: install succeeds" 0 "$code"
+rt="$h/.ongame/runtime/node/bin"
+existing="$h/existing"
+mkdir -p "$existing" "$rt"
+real_node=$(command -v node)
+# Execute the actual compatibility JavaScript with only the reported version changed.
+write_node_version() {
+  printf '#!/bin/sh\nexec '\''%s'\'' -e '\''Object.defineProperty(process.versions, "node", {value: "%s"});'\''"$2"\n' "$real_node" "$1" > "$existing/node"
+  chmod +x "$existing/node"
+}
+for tool in node npm npx; do
+  printf '#!/bin/sh\nexit 0\n' > "$rt/$tool"
+  chmod +x "$rt/$tool"
+done
+for version in 20.19.0 22.12.0 24.0.0 18.20.0 20.18.9 21.7.3 22.11.0 22.12.0-rc.1 24.0.0-nightly; do
+  write_node_version "$version"
+  for tool in npm npx; do
+    printf '#!/bin/sh\nexit 0\n' > "$existing/$tool"
+    chmod +x "$existing/$tool"
+  done
+  case "$version" in 20.19.0|22.12.0|24.0.0) want="$existing" ;; *) want="$rt" ;; esac
+  for tool in node npm npx; do
+    resolved=$(env -i HOME="$h" PATH="$existing" /bin/sh -c '. "$1"; command -v "$2"' _ "$h/.zshrc" "$tool")
+    assert_eq "33: Node $version selects $tool from the complete toolchain" "$want/$tool" "$resolved"
+  done
+done
+write_node_version 22.12.0
+for missing in npm npx; do
+  mv "$existing/$missing" "$h/$missing.saved"
+  resolved=$(env -i HOME="$h" PATH="$existing:$rt" /bin/sh -c '. "$1"; command -v node' _ "$h/.zshrc")
+  assert_eq "33: missing $missing selects private node" "$rt/node" "$resolved"
+  mv "$h/$missing.saved" "$existing/$missing"
+done
+write_node_version 18.20.0
+mv "$rt/node" "$rt/node.saved"
+resolved=$(env -i HOME="$h" PATH="$existing" /bin/sh -c '. "$1"; command -v node' _ "$h/.zshrc")
+assert_eq "33: before private install existing node remains reachable" "$existing/node" "$resolved"
+mv "$rt/node.saved" "$rt/node"
+resolved=$(env -i HOME="$h" PATH="$existing" /bin/sh -c '. "$1"; command -v node' _ "$h/.zshrc")
+assert_eq "33: later private install wins without rerunning installer" "$rt/node" "$resolved"
 
 echo ""
 echo "=================================================="

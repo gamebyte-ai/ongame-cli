@@ -404,33 +404,68 @@ Write-Step "Installed ongame-cli $tagName -> $BinPath"
 # ---------------------------------------------------------------------------
 function Get-NormalizedPathEntry([string]$Entry) { $Entry.Trim().TrimEnd('\') }
 
-function Add-UserPathEntry([string]$Directory) {
+# Return the original text plus our entry; only our own entry may move.
+function Get-PathWithEntry([string]$Raw, [string]$Directory, [bool]$First = $false, [bool]$Move = $false) {
+  $want = Get-NormalizedPathEntry $Directory
+  $entries = @($Raw -split ';')
+  $present = @($entries | Where-Object { (Get-NormalizedPathEntry $_) -ieq $want }).Count -gt 0
+  if (-not $First -and (-not $Move -or -not $present)) {
+    if ($present) { return $Raw }
+    $separator = if ($Raw.Length -eq 0 -or $Raw.EndsWith(';')) { '' } else { ';' }
+    return $Raw + $separator + $Directory
+  }
+  $remaining = @($entries | Where-Object { (Get-NormalizedPathEntry $_) -ine $want })
+  if ($Raw.Length -eq 0 -or $remaining.Count -eq 0) { return $Directory }
+  $rest = $remaining -join ';'
+  if ($First) { return $Directory + ';' + $rest }
+  return $rest + ';' + $Directory
+}
+
+function Find-NodeOnPath([string]$PathValue, [string]$ExcludeDirectory = '') {
+  foreach ($entry in ($PathValue -split ';')) {
+    if (-not $entry.Trim()) { continue }
+    $directory = [Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"'))
+    if ((Get-NormalizedPathEntry $directory) -ieq (Get-NormalizedPathEntry $ExcludeDirectory)) { continue }
+    try {
+      $candidate = Join-Path $directory 'node.exe' -ErrorAction Stop
+      if (Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction Stop) { return $candidate }
+    } catch { continue }
+  }
+  return ''
+}
+
+function Get-NodeVersion([string]$NodePath) {
+  try {
+    $version = & $NodePath --version 2>$null
+    if ($LASTEXITCODE -eq 0) { return [string]$version }
+  } catch { }
+  return ''
+}
+
+function Test-NodeToolchain([string]$NodePath) {
+  if (-not $NodePath) { return $false }
+  $version = Get-NodeVersion $NodePath
+  if ($version -notmatch '^v(\d+)\.(\d+)\.\d+$') { return $false }
+  $major = [int]$Matches[1]; $minor = [int]$Matches[2]
+  if (-not (($major -eq 20 -and $minor -ge 19) -or ($major -eq 22 -and $minor -ge 12) -or $major -gt 22)) { return $false }
+  $directory = Split-Path -Parent $NodePath
+  return (Test-Path -LiteralPath (Join-Path $directory 'npm.cmd') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $directory 'npx.cmd') -PathType Leaf)
+}
+
+function Add-UserPathEntry([string]$Directory, [bool]$First = $false, [bool]$Move = $false) {
   $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
   if (-not $key) { $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment') }
   try {
     $raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-    # Preserve the value's existing kind rather than forcing one. REG_EXPAND_SZ is the right default (and
-    # what Windows itself uses), but converting an existing REG_SZ would newly expand any literal `%` the
-    # user has in there. We only ever APPEND a literal absolute path, so either kind is correct for us.
+    # Preserve both the raw references and their existing expansion kind.
     $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
     try {
       if ($key.GetValueKind('Path') -eq [Microsoft.Win32.RegistryValueKind]::String) { $kind = [Microsoft.Win32.RegistryValueKind]::String }
     } catch { }
-
-    $entries = @($raw -split ';' | Where-Object { $_.Trim() -ne '' })
-    $want = Get-NormalizedPathEntry $Directory
-    foreach ($entry in $entries) {
-      # Case-insensitive and trailing-backslash-insensitive, so running this installer three times leaves
-      # exactly one entry — Windows paths compare that way and a duplicate would never be noticed by hand.
-      # Deliberately a TEXTUAL comparison: an entry a user hand-wrote as `%USERPROFILE%\.ongame\bin` will not
-      # match our absolute form and we would append a second, equivalent entry. That is the accepted cost of
-      # never expanding anything — expanding to compare is one short step from expanding to write, which is
-      # the corruption this whole function exists to avoid. Both entries point at the same directory.
-      if ((Get-NormalizedPathEntry $entry) -ieq $want) { return $false }
-    }
-    # Keep existing text verbatim, including empty entries and unexpanded references.
-    $separator = if ($raw.Length -eq 0 -or $raw.EndsWith(';')) { '' } else { ';' }
-    $key.SetValue('Path', ($raw + $separator + $Directory), $kind)
+    $updated = Get-PathWithEntry $raw $Directory $First $Move
+    if ($updated -ceq $raw) { return $false }
+    $key.SetValue('Path', $updated, $kind)
     return $true
   } finally {
     if ($key) { $key.Dispose() }
@@ -469,21 +504,26 @@ if ($NoPathUpdate) {
     } else {
       Write-Step "$BinDir is already on your user PATH."
     }
-    # Setup can install private Node when Node is missing, too old, or lacks npm/npx.
-    # Append its folder so existing tools keep their PATH precedence.
-    $RuntimeDir = Join-Path $InstallDir 'runtime\node'
-    if (Add-UserPathEntry $RuntimeDir) { Publish-EnvironmentChange }
     # Git for Windows' portable MinGit, which `ongame-cli setup` installs only when no git is on PATH: onGame's
-    # builds commit each step, and Claude Code adds onGame's plugin with git. Appended the same way, for the same reason.
+    # builds commit each step, and Claude Code adds onGame's plugin with git. Keep existing Git first.
     $GitDir = Join-Path $InstallDir 'runtime\git\cmd'
     if (Add-UserPathEntry $GitDir) { Publish-EnvironmentChange }
+    # Ignore our runtime when choosing precedence, so rerunning keeps the same user PATH order.
+    $RuntimeDir = Join-Path $InstallDir 'runtime\node'
+    $existingNode = Find-NodeOnPath $env:Path $RuntimeDir
+    $privateFirst = -not (Test-NodeToolchain $existingNode)
+    if (Add-UserPathEntry $RuntimeDir $privateFirst $true) { Publish-EnvironmentChange }
+    $machineNode = Find-NodeOnPath ([Environment]::GetEnvironmentVariable('Path', 'Machine'))
+    if ($machineNode -and -not (Test-NodeToolchain $machineNode)) {
+      Write-Step "Windows system PATH has an incompatible Node at $machineNode, ahead of user PATH. Update that Node to a supported version with npm/npx, or remove its directory from system PATH in Windows Environment Variables. This installer changes only user PATH."
+    }
+
   } catch {
     Write-Step "Could not update your user PATH ($($_.Exception.Message)) — add $BinDir by hand if you want to run ongame-cli directly."
   }
   # The persisted value does not reach THIS already-running process; set it here too so the `& $exe`
   # handoff below and anything the user types next in this same window can find the binary by name.
-  $sessionEntries = @($env:Path -split ';' | Where-Object { $_.Trim() -ne '' } | ForEach-Object { Get-NormalizedPathEntry $_ })
-  if ($sessionEntries -notcontains (Get-NormalizedPathEntry $BinDir)) { $env:Path = "$BinDir;$env:Path" }
+  $env:Path = Get-PathWithEntry $env:Path $BinDir $true
   Write-Step "Open a new terminal to use ongame-cli directly."
 }
 

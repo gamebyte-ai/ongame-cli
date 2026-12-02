@@ -72,9 +72,13 @@ and, after asking, installs what is missing:
 - Git on Windows: Git for Windows' portable MinGit into `~/.ongame/runtime/git`.
 - Git on a Mac: Apple's Command Line Tools, through Apple's own installer window.
 
-The installer appends the private runtime folders after existing `PATH` entries, preserving existing tool
-precedence. Re-run the installer if you installed onGame before these entries were added, then open a new
-terminal. `--no-path-update` (PowerShell: `-NoPathUpdate`) leaves your PATH configuration alone.
+The installer keeps a compatible Node with npm/npx first. POSIX shells choose the private runtime when
+the existing Node is incompatible or incomplete; Windows orders the user `PATH` at installation time.
+Windows system `PATH` takes precedence over user `PATH`: if it contains an incompatible Node, the installer
+names that installation and asks you to update it or remove its system `PATH` entry. It does not change
+system settings. Git's private folder stays after existing tools. Re-run the installer to update older
+PATH entries, then open a new terminal. `--no-path-update` (PowerShell: `-NoPathUpdate`) leaves your PATH
+configuration alone.
 
 ### Choosing agents without the prompt
 

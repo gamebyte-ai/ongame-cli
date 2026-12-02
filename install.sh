@@ -360,11 +360,17 @@ fish_quote() {
 }
 
 # Setup can install private Node when Node is missing, too old, or lacks npm/npx.
-# Append its folder so existing tools keep their PATH precedence.
+# Decide in each new shell, since setup may install the private runtime after this script finishes.
 RUNTIME_BIN="${INSTALL_DIR}/runtime/node/bin"
 BIN_DIR_SQ=$(shell_quote "$BIN_DIR")
 RUNTIME_BIN_SQ=$(shell_quote "$RUNTIME_BIN")
-PATH_LINE="export PATH=${BIN_DIR_SQ}:\"\$PATH\":${RUNTIME_BIN_SQ}"
+NODE_CHECK='const version = process.versions.node; if (!/^[0-9]+[.][0-9]+[.][0-9]+$/.test(version)) process.exit(1); const [major, minor] = version.split(".").map(Number); process.exit((major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22 ? 0 : 1)'
+NODE_CHECK_SQ=$(shell_quote "$NODE_CHECK")
+PATH_LINE="if [ -x $(shell_quote "$RUNTIME_BIN/node") ] && ! (command node -e ${NODE_CHECK_SQ} && ongame_node=\$(command -v node) && [ -x \"\${ongame_node%/*}/npm\" ] && [ -x \"\${ongame_node%/*}/npx\" ]) >/dev/null 2>&1; then
+    export PATH=${BIN_DIR_SQ}:${RUNTIME_BIN_SQ}:\"\$PATH\"
+else
+    export PATH=${BIN_DIR_SQ}:\"\$PATH\":${RUNTIME_BIN_SQ}
+fi"
 
 patched_any=0
 
@@ -376,18 +382,30 @@ patched_any=0
 strip_managed() {
   awk -v mark="$PATH_MARKER" -v endm="$PATH_MARKER_END" '
     function flush() { if (held) { print heldline; held = 0 } }
-    {
-      if (skip) {
-        if ($0 == endm) { skip = 0; next }
-        if ($0 ~ /^export PATH=/ || $0 ~ /^if type -q fish_add_path/ || $0 ~ /^[[:space:]]*fish_add_path / \
-            || $0 == "else" || $0 ~ /^[[:space:]]*set -gx PATH / || $0 == "end") { next }
-        skip = 0
+    { lines[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        line = lines[i]
+        if (line == mark) {
+          held = 0
+          # Closed blocks may contain conditionals. Older unclosed blocks still use the shape guard below.
+          closed = 0
+          for (j = i + 1; j <= NR && lines[j] != mark; j++) {
+            if (lines[j] == endm) { closed = j; break }
+          }
+          if (closed) { i = closed; skip = 0; continue }
+          skip = 1; continue
+        }
+        if (skip) {
+          if (line ~ /^export PATH=/ || line ~ /^if type -q fish_add_path/ || line ~ /^[[:space:]]*fish_add_path / \
+              || line == "else" || line ~ /^[[:space:]]*set -gx PATH / || line == "end") { continue }
+          skip = 0
+        }
+        if (line ~ /^[[:space:]]*$/) { flush(); heldline = line; held = 1; continue }
+        flush(); print line
       }
-      if ($0 == mark) { held = 0; skip = 1; next }
-      if ($0 ~ /^[[:space:]]*$/) { flush(); heldline = $0; held = 1; next }
-      flush(); print
+      flush()
     }
-    END { flush() }
   ' "$1"
 }
 
@@ -453,12 +471,27 @@ patch_rc() {
 patch_fish() {
   fish_conf_dir="${HOME_DIR}/.config/fish/conf.d"
   fish_file="${fish_conf_dir}/ongame.fish"
-  fish_body="if type -q fish_add_path
+  fish_body="set -l ongame_runtime_order --append
+if test -x $(fish_quote "$RUNTIME_BIN/node")
+    set -l ongame_node (command -s node)
+    set -l ongame_node_dir (string replace -r '/[^/]*$' '' -- \"\$ongame_node\")
+    if command node -e $(fish_quote "$NODE_CHECK") >/dev/null 2>&1; and test -x \"\$ongame_node_dir/npm\"; and test -x \"\$ongame_node_dir/npx\"
+        set ongame_runtime_order --append
+    else
+        set ongame_runtime_order --prepend
+    end
+end
+if type -q fish_add_path
     fish_add_path $(fish_quote "$BIN_DIR")
-    fish_add_path --path --append $(fish_quote "$RUNTIME_BIN")
+    fish_add_path --path \$ongame_runtime_order --move $(fish_quote "$RUNTIME_BIN")
 else
-    set -gx PATH $(fish_quote "$BIN_DIR") \$PATH $(fish_quote "$RUNTIME_BIN")
-end"
+    if test \"\$ongame_runtime_order\" = --prepend
+        set -gx PATH $(fish_quote "$BIN_DIR") $(fish_quote "$RUNTIME_BIN") \$PATH
+    else
+        set -gx PATH $(fish_quote "$BIN_DIR") \$PATH $(fish_quote "$RUNTIME_BIN")
+    end
+end
+set -e ongame_runtime_order"
   if ! mkdir -p "$fish_conf_dir" 2>/dev/null; then
     rc_warn "$fish_file" "$fish_body"; return 0
   fi
