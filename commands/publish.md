@@ -90,6 +90,10 @@ never publish past it on your own. If the game is already live, also run
 should be explained by this change, and a `foreign` line (the live page loads files this build does not have) means
 the live game came from other source; find it before publishing.
 
+**Fresh onboarding.** Follow `skills/game-design/onboarding.md` and run its `playOnboarding` assertion on this
+final built page, desktop and phone. A failed or unmeasured guided start or unlock schedule blocks this workflow.
+The remote `play_gate` does not yet enforce the helper result; report it separately.
+
 **Played on record.** `publish_upload` refuses (`play_gate_missing`, `_failed`, `_unreviewed` or `_stale`) a `dist/`
 that `play_gate` and `play_review` have not passed. If this build was not played yet, do it now, as `/make-game`
 says: `play_gate({gameDir, buildId, desktop, phone})`, fix every failed check, then `play_review`.
