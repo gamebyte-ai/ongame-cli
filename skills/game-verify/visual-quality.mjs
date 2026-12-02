@@ -183,7 +183,8 @@ function prepareVisualQuality({reference, observations, buildIdentity}, report) 
     requireValue(actual, `${expected.id}: missing region`); validateRegion(actual);
     requireValue(actual.buildIdentity === buildIdentity, `${actual.id}: stale build identity`);
     const fail = reason => failures.push(`${actual.id}: ${reason}`);
-    const distance = actual.palette.reduce((total,p) => total + p.weight * Math.min(...expected.palette.map(q => Math.hypot(...p.rgb.map((v,i) => v-q.rgb[i])))), 0);
+    const directedDistance = (from, to) => from.reduce((total,p) => total + p.weight * Math.min(...to.map(q => Math.hypot(...p.rgb.map((v,i) => v-q.rgb[i])))), 0);
+    const distance = Math.max(directedDistance(actual.palette, expected.palette), directedDistance(expected.palette, actual.palette));
     if (distance > expected.tolerance.paletteDistance) fail(`palette distance ${distance.toFixed(2)} exceeds ${expected.tolerance.paletteDistance}`);
     if (JSON.stringify([...new Set(actual.fonts)].sort()) !== JSON.stringify([...new Set(expected.fonts)].sort())) fail('actual font set mismatch');
     if (actual.images.some(i => !i.loaded) || actual.images.length < expected.images.length) fail('missing or failed art');
