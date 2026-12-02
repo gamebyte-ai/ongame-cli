@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.117 — 2026-12-02
+
+- Clarify that only the initial text storyboard costs no generation credits. The later reference-picture step still generates candidates.
+
 ## 1.7.116 — 2026-12-02
 
 - A game now locks one reference picture for each recurring character and location. After the concept picture

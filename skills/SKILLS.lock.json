@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.116",
+  "pluginVersion": "1.7.117",
   "generatedAt": "2026-12-02",
   "skills": {
     "analytics": {
@@ -168,8 +168,8 @@
       "lines": 71
     },
     "storyboard": {
-      "sha256": "9be5607fc791b07fac5322ee9666d8bbd58639f1ba4cb51becddfddbbf2d2ee3",
-      "bytes": 3233,
+      "sha256": "2c7dbe6812beea6bf7037fe7e40ae0e4688a9e7a0cbb8c66d0d993d79be80063",
+      "bytes": 3258,
       "lines": 49
     },
     "strategy": {
