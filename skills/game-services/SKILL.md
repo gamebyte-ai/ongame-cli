@@ -1,0 +1,65 @@
+---
+name: game-services
+description: Install shared fake store, rewarded ads and analytics modules into an existing TypeScript web game while preserving its identities.
+---
+
+# Game services
+
+Use this for an existing web TypeScript game with `src/`. Native-only engines need their own adapter.
+The packages are source modules, with no dependency install or network call. Store and ads are test-only;
+there is no live switch. Native Capacitor shells and `MODE=store` builds refuse fake purchases and rewards.
+
+## Adopt the packages
+
+1. Read the game's purchase, reward, boot and save code. Record its existing app/package IDs, telemetry
+   gameId and tenant, save keys, product IDs and entitlement names. Keep them unchanged. Choose a unique
+   storageNamespace for this game; never borrow another game's identifiers.
+2. Remove existing live purchase/ad initialization and duplicate provider hooks in the game. This installer
+   replaces seams, not boot code. Migrate purchase grants into the callback passed to `buy`; never also grant
+   after a `bought` return. Keep durable grant deduplication in the game's save layer. Grant ad rewards only
+   when `await showRewarded(placement)` is true. Set the current level with `setLevel`.
+3. For analytics, follow `skills/analytics/SKILL.md` first: record the audience and current privacy page.
+   General-audience games need their existing JSON `window.__ONGAME_TELEMETRY__` assignment in `index.html`.
+   Preserve the whole snippet, tenant/key and gameId. Children's games must have no telemetry injection.
+   Keep the saved opt-out applied before the first boot await. Never change audience to bypass a check.
+4. Copy `config.example.json` outside the managed source, substitute the game's identities and catalog, and
+   choose ad gates appropriate to its gameplay. For every existing seam being replaced, add its exact current
+   SHA-256 to `replace`, for example `"src/purchases.ts": "<64 hex digits>"`. Read and migrate custom behavior
+   before acknowledging that hash. The installer refuses unacknowledged files and later managed edits.
+5. Run one command:
+
+   `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
+
+   Use `store`, `ads`, `analytics`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. The config must still contain all required fields. Repeating the
+   same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
+6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
+   cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
+   read-back of a new event under the unchanged game identity. A successful HTTP send is not read-back proof.
+   Report unavailable proof explicitly. Do not publish or enable real monetization as part of this command.
+
+## Runtime contracts
+
+- `src/purchases.ts`: `products`, `purchasesReady`, `buy`, `owns`, `restorePurchases`, `onPurchaseCompleted`.
+  Products say TEST/no charge. Confirmation is explicit; cancel grants nothing. Consumables require a grant
+  callback. The callback is awaited while checkout stays busy. A rejected callback returns `failed`.
+  Test transaction keys include gameId and storageNamespace. Entitlements last for this runtime instance only;
+  restore returns readiness/success without recreating entitlements; query them with `owns`. It never replays consumables. `onPurchaseCompleted` is a compatibility
+  no-op: migrate callers to the `buy` grant callback. Real store restoration is not implemented.
+- `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`.
+  Rewarded ads require confirmation, respect level/cooldown and refuse concurrent requests. Interstitials
+  are disabled. Dispose readiness subscriptions when their UI is removed.
+- `src/telemetry.ts`: v2 analytics shim plus legacy level calls. It delegates to the existing SDK, creates
+  no identifier and sends nothing without that SDK. See the analytics skill for consent and event contracts.
+
+## Managed files and recovery
+
+`.ongame/services.json` records installed packages, identities, file hashes and base64 originals. Keep it in
+version control with the managed files. The installer never rewrites HTML, app configs, save data or dependencies.
+Originals are retained for manual restoration; `--rollback` is for an interrupted install, not uninstall.
+
+Writes are journaled in `.ongame/services.pending.json`. A synchronous failure rolls back automatically.
+After a process crash, first verify no installer is running, then remove its stale `.ongame/services.lock`
+directory and run `node <pluginRoot>/skills/game-services/install.mjs --rollback <gameDir>`.
+Recovery refuses files edited since the interruption. Preserve those edits and reconcile them before retrying;
+do not delete the journal to bypass the check. The lock prevents cooperating installer runs from overlapping.

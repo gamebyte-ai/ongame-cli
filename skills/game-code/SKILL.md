@@ -62,7 +62,10 @@ directly; the code phase points here.
   that calls `showPrivacyOptions()`.
 - **Real-money items, if the concept sells any, come from `src/purchases.ts`:** the shop shows them only while
   `purchasesReady()`, with the `title` and `price` that `products()` returns (never a price typed into the game).
-  `buy(id)` runs from the item's tap, with the game paused; grant a consumable only on `'bought'` (on `'pending'`
+  For a game whose `.ongame/services.json` includes `store`, follow `skills/game-services/SKILL.md` instead:
+  call `buy(id, async key => { /* grant and save once using key */ })`; the callback owns delivery, so never
+  grant again on return. Its test products need no RevenueCat key and its completion hook is a no-op.
+  For other games, `buy(id)` runs from the item's tap, with the game paused; grant a consumable only on `'bought'` (on `'pending'`
   tell the player the store finishes it later, and grant nothing). At start-up register `onPurchaseCompleted(id =>
   …)` and grant there too: it is called once for each pending purchase that went through later. An unlock such as
   "no ads" is `owns('<entitlement>')`, asked each time, never a saved flag. Settings gets "Restore purchases"
