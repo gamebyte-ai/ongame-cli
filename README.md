@@ -63,10 +63,18 @@ Re-run it any time with `ongame-cli install`. It re-detects, reports anything al
 "already wired", adds what is missing, and changes nothing else. That is also how you add an agent you
 installed later.
 
-**One outside requirement.** Browser verification — the step that proves a build really runs before
-anything is called playable — uses a bundled Playwright server that needs **Node.js 18+ on your `PATH`**
-(for `npx`). Without it a build still runs end to end, but it is reported as `unverified` rather than
-playable.
+**Two outside requirements: Node.js `^20.19.0 || >=22.12.0` and Git.** Use Node 20.19.x through 20.x,
+or Node 22.12.0 or newer (Node 21 is not supported). Node.js runs
+your game (`npm run dev`, `npm run build`), and browser verification starts its Playwright server with `npx`.
+Git saves each step of a build, and Claude Code adds onGame's plugin with it. `ongame-cli setup` checks both
+and, after asking, installs what is missing:
+- Node.js: onGame's own copy into `~/.ongame/runtime/node`.
+- Git on Windows: Git for Windows' portable MinGit into `~/.ongame/runtime/git`.
+- Git on a Mac: Apple's Command Line Tools, through Apple's own installer window.
+
+The installer appends the private runtime folders after existing `PATH` entries, preserving existing tool
+precedence. Re-run the installer if you installed onGame before these entries were added, then open a new
+terminal. `--no-path-update` (PowerShell: `-NoPathUpdate`) leaves your PATH configuration alone.
 
 ### Choosing agents without the prompt
 

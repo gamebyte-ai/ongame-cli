@@ -428,7 +428,9 @@ function Add-UserPathEntry([string]$Directory) {
       # the corruption this whole function exists to avoid. Both entries point at the same directory.
       if ((Get-NormalizedPathEntry $entry) -ieq $want) { return $false }
     }
-    $key.SetValue('Path', (($entries + $Directory) -join ';'), $kind)
+    # Keep existing text verbatim, including empty entries and unexpanded references.
+    $separator = if ($raw.Length -eq 0 -or $raw.EndsWith(';')) { '' } else { ';' }
+    $key.SetValue('Path', ($raw + $separator + $Directory), $kind)
     return $true
   } finally {
     if ($key) { $key.Dispose() }
@@ -467,6 +469,14 @@ if ($NoPathUpdate) {
     } else {
       Write-Step "$BinDir is already on your user PATH."
     }
+    # Setup can install private Node when Node is missing, too old, or lacks npm/npx.
+    # Append its folder so existing tools keep their PATH precedence.
+    $RuntimeDir = Join-Path $InstallDir 'runtime\node'
+    if (Add-UserPathEntry $RuntimeDir) { Publish-EnvironmentChange }
+    # Git for Windows' portable MinGit, which `ongame-cli setup` installs only when no git is on PATH: onGame's
+    # builds commit each step, and Claude Code adds onGame's plugin with git. Appended the same way, for the same reason.
+    $GitDir = Join-Path $InstallDir 'runtime\git\cmd'
+    if (Add-UserPathEntry $GitDir) { Publish-EnvironmentChange }
   } catch {
     Write-Step "Could not update your user PATH ($($_.Exception.Message)) — add $BinDir by hand if you want to run ongame-cli directly."
   }

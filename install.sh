@@ -330,9 +330,8 @@ info "Installed ongame-cli ${tag_name} -> ${BIN_DIR}/${BIN_NAME}"
 # ---------------------------------------------------------------------------
 # 3. PATH — patch every shell startup file that already exists.
 #
-# Idempotency is keyed on the DIRECTORY, not on the marker comment: a second install into a different
-# ONGAME_INSTALL_DIR must update the line, and the marker-only check silently left the user's `ongame-cli`
-# resolving to the old install forever while still printing "open a new shell".
+# Compare the full managed body on repeat runs, so changed install directories and newly added
+# runtime entries replace the previous block. The marker alone does not establish that it is current.
 #
 # The file list is every startup file a login shell of the shells we support actually reads. `~/.profile` is
 # NOT a safe blanket default: bash reads `~/.bash_profile` (then `~/.bash_login`) and STOPS — `~/.profile` is
@@ -360,8 +359,12 @@ fish_quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/'\\\\''/g")"
 }
 
+# Setup can install private Node when Node is missing, too old, or lacks npm/npx.
+# Append its folder so existing tools keep their PATH precedence.
+RUNTIME_BIN="${INSTALL_DIR}/runtime/node/bin"
 BIN_DIR_SQ=$(shell_quote "$BIN_DIR")
-PATH_LINE="export PATH=${BIN_DIR_SQ}:\"\$PATH\""
+RUNTIME_BIN_SQ=$(shell_quote "$RUNTIME_BIN")
+PATH_LINE="export PATH=${BIN_DIR_SQ}:\"\$PATH\":${RUNTIME_BIN_SQ}"
 
 patched_any=0
 
@@ -396,14 +399,9 @@ rc_warn() {
   info "Warning: could not update ${1} (not writable), so PATH was left alone there. Add this to it yourself:  ${2}"
 }
 
-# patch_rc <file> <body>
-#   Idempotency is keyed on an ACTIVE (uncommented) mention of the CURRENT bin directory — not on the marker,
-#   and not on the directory appearing anywhere in the file. Both weaker tests were wrong in a way that left
-#   the user with a working-looking install pointing at the wrong binary: the directory named only inside a
-#   COMMENT counted as "already on PATH", and finding our marker for a DIFFERENT directory stopped the update,
-#   so an A -> B -> A sequence left B's stale line last and B's binary winning. Anything else rewrites: our
-#   previous block is removed and the current one appended at the end, where a later PATH entry wins in every
-#   shell here.
+# patch_rc <file> <body> — replace only our block, preserving the user's own lines.
+# Compare the complete generated body: literal paths containing quotes are escaped in rc files,
+# and a fish block may share lines with an older version while still needing an upgrade.
 patch_rc() {
   rc_file="$1"
   rc_body="$2"
@@ -411,11 +409,12 @@ patch_rc() {
 
   rc_marker=no
   grep -qF "$PATH_MARKER" "$rc_file" 2>/dev/null && rc_marker=yes
-  # Comment lines are stripped before looking for the directory, so a mention inside a comment (ours or the
-  # user's) cannot pass for a live PATH entry.
-  if grep -v '^[[:space:]]*#' "$rc_file" 2>/dev/null | grep -qF "$BIN_DIR"; then
-    # Already live in this file — ours from an earlier run, or a line the user wrote. Either way, nothing to
-    # do and nothing to announce.
+  rc_current=$(awk -v mark="$PATH_MARKER" -v endm="$PATH_MARKER_END" '
+    $0 == mark { inside = 1; next }
+    $0 == endm { inside = 0; next }
+    inside { print }
+  ' "$rc_file")
+  if [ "$rc_marker" = yes ] && [ "$rc_current" = "$rc_body" ]; then
     patched_any=1
     return 0
   fi
@@ -456,8 +455,9 @@ patch_fish() {
   fish_file="${fish_conf_dir}/ongame.fish"
   fish_body="if type -q fish_add_path
     fish_add_path $(fish_quote "$BIN_DIR")
+    fish_add_path --path --append $(fish_quote "$RUNTIME_BIN")
 else
-    set -gx PATH $(fish_quote "$BIN_DIR") \$PATH
+    set -gx PATH $(fish_quote "$BIN_DIR") \$PATH $(fish_quote "$RUNTIME_BIN")
 end"
   if ! mkdir -p "$fish_conf_dir" 2>/dev/null; then
     rc_warn "$fish_file" "$fish_body"; return 0
@@ -502,7 +502,7 @@ else
       */bash)
         if [ "$OS" = "darwin" ]; then bash_rc="${HOME_DIR}/.bash_profile"; else bash_rc="${HOME_DIR}/.bashrc"; fi
         create_rc "$bash_rc" && patch_rc "$bash_rc" "$PATH_LINE" ;;
-      */csh|*/tcsh) info "Your shell (${SHELL}) keeps its PATH in a file this installer does not edit. Add this line to it yourself:  setenv PATH ${BIN_DIR}:\$PATH" ;;
+      */csh|*/tcsh) info "Your shell (${SHELL}) keeps its PATH in a file this installer does not edit. Add this line to it yourself:  setenv PATH ${BIN_DIR}:\$PATH:${RUNTIME_BIN}" ;;
       *)            create_rc "${HOME_DIR}/.profile" && patch_rc "${HOME_DIR}/.profile" "$PATH_LINE" ;;
     esac
   fi
