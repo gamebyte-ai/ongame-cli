@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+/** Install versioned source modules without changing a game's identity or dependencies. */
+import { createHash } from 'node:crypto';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, rmdirSync } from 'node:fs';
+import { dirname, join, resolve, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { run as checkAnalytics } from '../analytics/upgrade.mjs';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const VERSION = 1;
+const MANIFEST = '.ongame/services.json';
+const JOURNAL = '.ongame/services.pending.json';
+const LOCK = '.ongame/services.lock';
+const ENTRIES = { store: 'src/purchases.ts', ads: 'src/ads.ts', analytics: 'src/telemetry.ts' };
+const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts'];
+const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST]);
+export const sha256 = value => createHash('sha256').update(value).digest('hex');
+const read = file => existsSync(file) ? readFileSync(file) : null;
+const hash = value => value === null ? null : sha256(value);
+const json = file => JSON.parse(readFileSync(file, 'utf8'));
+const serialize = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+
+function safePath(root, path) {
+  if (!ALLOWED.has(path) && ![JOURNAL, LOCK, 'index.html', '.ongame/analytics.json'].includes(path)) throw Error(`unsupported managed path: ${path}`);
+  const file = join(root, path);
+  let current = root;
+  if (lstatSync(current).isSymbolicLink()) throw Error('game directory must not be a symlink');
+  for (const part of relative(root, file).split(sep)) {
+    current = join(current, part);
+    try { if (lstatSync(current).isSymbolicLink()) throw Error(`symlink refused: ${path}`); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  return file;
+}
+
+function validateConfig(config) {
+  if (!config || config.mode !== 'fake') throw Error('mode must be fake; this installer cannot enable real ads or purchases');
+  for (const key of ['gameId', 'storageNamespace']) {
+    if (typeof config[key] !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(config[key])) throw Error(`${key} must be a non-empty game-specific identifier`);
+  }
+  if (!Array.isArray(config.products) || config.products.length > 100) throw Error('products must be an array of at most 100 catalog entries');
+  const ids = new Set();
+  for (const p of config.products) {
+    if (!p || typeof p.id !== 'string' || !p.id || p.id.length > 128 || ids.has(p.id) ||
+        typeof p.title !== 'string' || !p.title || p.title.length > 128 ||
+        !['consumable', 'entitlement'].includes(p.kind) ||
+        (p.entitlement !== undefined && (typeof p.entitlement !== 'string' || !p.entitlement))) throw Error('invalid or duplicate catalog entry');
+    ids.add(p.id);
+  }
+  if (!config.ads || !Number.isInteger(config.ads.firstLevel) || config.ads.firstLevel < 1 ||
+      !Number.isFinite(config.ads.cooldownMs) || config.ads.cooldownMs < 0) throw Error('ads needs firstLevel >= 1 and cooldownMs >= 0');
+  const replacements = config.replace ?? {};
+  if (!replacements || typeof replacements !== 'object' || Array.isArray(replacements)) throw Error('replace must map existing module paths to their SHA-256');
+  for (const [path, value] of Object.entries(replacements)) {
+    if (!Object.values(ENTRIES).includes(path) || !/^[a-f0-9]{64}$/.test(value)) throw Error(`invalid replacement acknowledgement: ${path}`);
+  }
+  // Keep the emitted configuration small and explicit; unknown fields never enter game code.
+  return {
+    gameId: config.gameId, storageNamespace: config.storageNamespace, mode: 'fake',
+    products: config.products.map(({ id, title, kind, entitlement }) => ({ id, title, kind, ...(entitlement ? { entitlement } : {}) })),
+    ads: { firstLevel: config.ads.firstLevel, cooldownMs: config.ads.cooldownMs },
+  };
+}
+
+function checkIdentity(root, config, analytics) {
+  const html = read(safePath(root, 'index.html'))?.toString() ?? '';
+  if (!analytics) return;
+  const settings = json(safePath(root, '.ongame/analytics.json'));
+  if (!['general', 'children'].includes(settings.audience)) throw Error('record the analytics audience before installing');
+  const match = html.match(/(?:window|globalThis)\.__ONGAME_TELEMETRY__\s*=\s*(\{[^;]*\})\s*;/);
+  if (settings.audience === 'children') {
+    if (match || html.includes('sdk.js')) throw Error('children audience must have no telemetry script; run the analytics upgrade');
+  } else {
+    if (!match) throw Error('general audience needs its existing telemetry configuration; provision it for this game first');
+    let telemetry;
+    try { telemetry = JSON.parse(match[1]); } catch { throw Error('telemetry configuration must be JSON; identity could not be verified'); }
+    if (telemetry.gameId !== config.gameId) throw Error('telemetry gameId differs from service gameId; never borrow another game identity');
+    if (telemetry.ads || telemetry.purchases) throw Error('telemetry script enables monetization; remove that provider wiring in the game before fake service installation');
+  }
+}
+
+function writeAtomic(root, path, value) {
+  const file = safePath(root, path);
+  mkdirSync(dirname(file), { recursive: true });
+  if (value === null) { if (existsSync(file)) unlinkSync(file); return; }
+  const temp = file + `.services-${process.pid}.tmp`;
+  try {
+    writeFileSync(temp, value, { flag: 'wx' });
+    renameSync(temp, file);
+  } finally { if (existsSync(temp)) unlinkSync(temp); }
+}
+
+function validateJournal(root, journal) {
+  if (journal.version !== VERSION || !Array.isArray(journal.changes) || journal.changes.length > 6) throw Error('invalid services recovery journal');
+  const seen = new Set();
+  for (const change of journal.changes) {
+    if (!ALLOWED.has(change.path) || seen.has(change.path) || typeof change.after !== 'string' ||
+        (change.before !== null && typeof change.before !== 'string')) throw Error('invalid services recovery entry');
+    seen.add(change.path);
+    const current = hash(read(safePath(root, change.path)));
+    const before = change.before === null ? null : hash(Buffer.from(change.before, 'base64'));
+    const after = hash(Buffer.from(change.after, 'base64'));
+    if (current !== before && current !== after) throw Error(`recovery refuses a later edit: ${change.path}`);
+  }
+}
+
+function rollback(root, journal) {
+  validateJournal(root, journal);
+  for (const change of [...journal.changes].reverse()) writeAtomic(root, change.path, change.before === null ? null : Buffer.from(change.before, 'base64'));
+  unlinkSync(safePath(root, JOURNAL));
+}
+
+function verifyPrivacy(root) {
+  const messages = [];
+  if (checkAnalytics(['--check', root], message => messages.push(message)) !== 0) throw Error(`analytics privacy check failed:\n${messages.join('\n')}`);
+}
+
+/** failAfterWrite is an injected synchronous I/O failure for the transaction test, never a CLI option. */
+export function install(gameDir, config, packages = ['store', 'ads', 'analytics'], { failAfterWrite, recover = false } = {}) {
+  const root = resolve(gameDir);
+  if (!existsSync(join(root, 'src')) || existsSync(join(root, 'ProjectSettings'))) throw Error('expected a web TypeScript game root with src/; native-only projects need their engine adapter');
+  const lock = safePath(root, LOCK);
+  mkdirSync(dirname(lock), { recursive: true });
+  try { mkdirSync(lock); } catch { throw Error('services installer is locked; check the other installer before removing .ongame/services.lock'); }
+  try {
+    if (recover) {
+      if (!existsSync(safePath(root, JOURNAL))) throw Error('no interrupted installation to roll back');
+      rollback(root, json(safePath(root, JOURNAL)));
+      return { changed: true, recovered: true };
+    }
+    if (existsSync(safePath(root, JOURNAL))) throw Error('interrupted installation: inspect it and run install.mjs --rollback <gameDir>');
+    const settings = validateConfig(config);
+    if (!packages.length || new Set(packages).size !== packages.length || packages.some(p => !Object.hasOwn(ENTRIES, p))) throw Error('select store, ads, analytics, or all');
+    const previous = read(safePath(root, MANIFEST));
+    const manifest = previous ? JSON.parse(previous) : null;
+    if (manifest && (manifest.version !== VERSION || manifest.gameId !== settings.gameId || manifest.storageNamespace !== settings.storageNamespace)) throw Error('existing service identity or version differs; explicit migration required');
+    if (manifest && (!Array.isArray(manifest.packages) || manifest.packages.some(p => !Object.hasOwn(ENTRIES, p)) || !manifest.files)) throw Error('invalid services manifest');
+    for (const [path, expected] of Object.entries(manifest?.files ?? {})) {
+      if (!ALLOWED.has(path) || path === MANIFEST || hash(read(safePath(root, path))) !== expected) throw Error(`managed file was edited: ${path}; keep the edit and reconcile it before upgrading`);
+    }
+    const selected = [...new Set([...(manifest?.packages ?? []), ...packages])].sort();
+    checkIdentity(root, settings, selected.includes('analytics'));
+    const files = new Map();
+    for (const p of selected) files.set(ENTRIES[p], readFileSync(join(ROOT, 'packages', p, 'index.ts')));
+    if (selected.some(p => p === 'store' || p === 'ads')) {
+      files.set(SHARED[0], Buffer.from('// Generated by game-services. Edit the installer config, then run it again.\nconst config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number } } = ' + JSON.stringify(settings, null, 2) + ';\nexport default config;\n'));
+      files.set(SHARED[1], readFileSync(join(ROOT, 'confirm.ts')));
+    }
+    const hashes = {};
+    const originals = { ...manifest?.originals };
+    for (const [path, content] of files) {
+      const current = read(safePath(root, path));
+      if (current && !manifest?.files?.[path] && hash(current) !== config.replace?.[path]) throw Error(`existing file needs explicit replace hash: ${path} ${hash(current)}`);
+      if (!Object.hasOwn(originals, path)) originals[path] = current?.toString('base64') ?? null;
+      hashes[path] = hash(content);
+    }
+    files.set(MANIFEST, serialize({ version: VERSION, gameId: settings.gameId, storageNamespace: settings.storageNamespace,
+      packages: selected, modes: { store: 'test', ads: 'test', analytics: 'existing-sdk' }, files: hashes, originals }));
+    const changes = [...files].flatMap(([path, content]) => {
+      const before = read(safePath(root, path));
+      return hash(before) === hash(content) ? [] : [{ path, before: before?.toString('base64') ?? null, after: content.toString('base64') }];
+    });
+    if (!changes.length) {
+      if (selected.includes('analytics')) verifyPrivacy(root);
+      return { changed: false, packages: selected };
+    }
+    writeFileSync(safePath(root, JOURNAL), serialize({ version: VERSION, changes }), { flag: 'wx' });
+    try {
+      for (const [i, change] of changes.entries()) {
+        writeAtomic(root, change.path, Buffer.from(change.after, 'base64'));
+        failAfterWrite?.(i + 1);
+      }
+      if (selected.includes('analytics')) verifyPrivacy(root);
+      unlinkSync(safePath(root, JOURNAL));
+    } catch (error) {
+      try { rollback(root, { version: VERSION, changes }); }
+      catch (recovery) { throw Error(`${error.message}; rollback incomplete: ${recovery.message}; journal retained for --rollback`); }
+      throw error;
+    }
+    return { changed: true, packages: selected, files: changes.map(c => c.path) };
+  } finally { rmdirSync(lock); }
+}
+
+export function run(argv, log = console.log) {
+  try {
+    if (argv[0] === '--rollback' && argv.length === 2) { log(JSON.stringify(install(argv[1], null, [], { recover: true }))); return 0; }
+    if (argv.length < 2 || argv.length > 3) throw Error('usage: install.mjs <gameDir> <config.json> [all|store,ads,analytics] | --rollback <gameDir>');
+    const packages = !argv[2] || argv[2] === 'all' ? Object.keys(ENTRIES) : argv[2].split(',');
+    log(JSON.stringify(install(argv[0], json(argv[1]), packages)));
+    return 0;
+  } catch (error) { log(`refused: ${error.message}`); return 1; }
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = run(process.argv.slice(2));
