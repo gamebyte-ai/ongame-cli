@@ -1,0 +1,11 @@
+{
+  "gameId": "your-existing-game-id",
+  "storageNamespace": "your-game-save-namespace",
+  "mode": "fake",
+  "products": [
+    { "id": "your-existing-coins-sku", "title": "Coins", "kind": "consumable" },
+    { "id": "your-existing-levels-sku", "title": "Extra levels", "kind": "entitlement", "entitlement": "extra-levels" }
+  ],
+  "ads": { "firstLevel": 2, "cooldownMs": 60000 },
+  "replace": {}
+}
