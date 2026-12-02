@@ -3,6 +3,9 @@ name: game-design
 description: Before writing the rules, levels, layout or economy of a game, or changing them — set the capacity of every container, when a piece waits or is blocked, the caps on pieces in play, the odds model and difficulty curve, on-screen sizes for phones, and what rival games show about looks, sizes and economy.
 ---
 
+Read and apply [the mandatory game rules](game-rules.md) for every build and later change.
+
+
 **On by default.** `/make-game` applies this to every new game, and to every change that touches a game's
 rules, levels, layout or economy. It is a working artifact, not a phase or an approval gate. Skip it only for
 a change that touches none of those, such as a sound, a credit or a typo.

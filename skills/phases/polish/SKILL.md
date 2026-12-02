@@ -3,6 +3,9 @@ name: polish
 description: Polish/juice phase — splash, menu, settings, HUD, effects, transitions, game-over; production-grade.
 ---
 
+Read and apply [the mandatory game rules](../../game-design/game-rules.md) for every build and later change.
+
+
 # Polish Phase (vision phase 9 — production polish)
 
 **Everything the previous phases skipped**: splash, menus, settings, HUD layout, backgrounds,

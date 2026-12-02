@@ -3,6 +3,9 @@ name: art-direction
 description: When an existing game must look consistent, holistic or "like one world", match a reference game's quality, or the user asks you to work as an art director — audit it, lock one visual language in writing, and prove the change on every screen.
 ---
 
+Read and apply [the mandatory game rules](../game-design/game-rules.md) for every build and later change.
+
+
 **Use it** when the game already plays and the request is about its look as a whole: "make it consistent",
 "art direction", "it looks like assets glued together", "as polished as <reference>", "the character looks pasted
 in" or "looks frozen between animations". Run it again whenever a later change replaces art the user already saw.
