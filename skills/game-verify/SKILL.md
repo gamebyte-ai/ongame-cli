@@ -29,6 +29,11 @@ node <this skill's dir>/live-diff.mjs <gameDir>/dist <liveUrl>   # 0 = all byte-
 
 ## 2. Prove it on the build, with a scripted player
 
+First run `playOnboarding` from `onboarding.mjs` on a fresh context, before `play_gate`, as
+`skills/game-design/onboarding.md` specifies. Record seconds per level and verify the actual feature unlocks against
+the numeric model. Tutorial-first and no intervening menus/offers must pass; missing instrumentation is unverified.
+The remote gate does not yet consume this helper; do not claim remote enforcement.
+
 This section and `references/proof-run.md` are the home of the verification traps; other skills point here.
 - **Verify the built output, never the dev server**, built into its own folder: `vite build` empties its outDir.
 - **Click with real input** (`mouse.click` / `touchscreen.tap` at the hit area's centre). `dispatchEvent` skips
