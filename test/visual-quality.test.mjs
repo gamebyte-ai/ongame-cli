@@ -204,3 +204,7 @@ test('PNG-shaped bytes without actual chunks and corrupt compressed frames block
     assert.equal(report.status,'unverified'); assert.ok(report.failures.some(f => f.includes('invalid region frames')));
   }
 });
+
+test('null input returns an unverified report', async () => {
+  assert.equal((await checkVisualQuality(null)).status, 'unverified');
+});

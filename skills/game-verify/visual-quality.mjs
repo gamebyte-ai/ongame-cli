@@ -172,7 +172,8 @@ function validateRegion(r, reference = false) {
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
  * This function is not a signed receipt. Core must collect itself and bind/revalidate identities.
  */
-export async function checkVisualQuality({reference, observations, buildIdentity, judge} = {}) {
+export async function checkVisualQuality(input = {}) {
+  const {reference, observations, buildIdentity, judge} = input ?? {};
   const failures = [], questions = [];
   const report = {schema:'visual-quality/v1', status:'unverified', buildIdentity, failures};
   try {

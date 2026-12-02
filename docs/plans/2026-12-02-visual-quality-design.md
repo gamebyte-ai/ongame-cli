@@ -133,10 +133,10 @@ stale reports and show refusal, then show completion for the matching passed bui
 - [x] Resolve the repository boundary and approve the concrete design.
 - [x] Add the common rule index and visual rule with the requested references policy.
 - [x] Implement the DOM collector/checker; engine adapters remain with core.
-- [ ] Wire all relevant skill entry points and regenerate the skill integrity manifest.
-- [ ] Obtain control, red and fixed runtime evidence and targeted failure-path tests.
+- [x] Wire all relevant skill entry points and regenerate the skill integrity manifest.
+- [x] Obtain control, red and fixed runtime evidence and targeted failure-path tests.
 - [ ] Review, run focused Linux checks, and open the public plugin PR.
-- [ ] Verify the coordinated core enforcement before claiming universal coverage.
+- [ ] Core companion i_usdfbjbe: verify enforcement before claiming universal coverage.
 
 Sequential implementation: the integration contract precedes the collector and consumers.
 
