@@ -51,6 +51,25 @@ for (const [name, mutate, reason] of [
   failure(await checkVisualQuality(input), reason);
 });
 
+test('palette coverage rejects a missing reference color and accepts restoration', async () => {
+  const input = fixture();
+  const palette = [{rgb:[0,0,0], weight:.5}, {rgb:[255,255,255], weight:.5}];
+  input.reference.regions[0].palette = clone(palette);
+  input.observations[0].palette = clone(palette).reverse();
+  assert.equal((await checkVisualQuality(input)).status, 'pass', 'two-color control');
+  input.observations[0].palette = [{rgb:[0,0,0], weight:1}];
+  failure(await checkVisualQuality(input), 'palette distance');
+  input.observations[0].palette = clone(palette);
+  assert.equal((await checkVisualQuality(input)).status, 'pass', 'restored palette');
+});
+
+test('palette coverage also rejects a new color absent from the reference', async () => {
+  const input = fixture();
+  input.reference.regions[0].palette = [{rgb:[0,0,0], weight:1}];
+  input.observations[0].palette = [{rgb:[0,0,0], weight:.5}, {rgb:[255,255,255], weight:.5}];
+  failure(await checkVisualQuality(input), 'palette distance');
+});
+
 test('tolerance boundaries are inclusive and font ordering does not matter', async () => {
   const input = fixture();
   input.reference.regions[0].fonts.push('Fixture Emoji');

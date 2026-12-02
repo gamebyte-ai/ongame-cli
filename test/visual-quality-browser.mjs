@@ -44,6 +44,18 @@ try {
     assert.equal(result.status,'fail',JSON.stringify(result)); assert.ok(result.failures.some(f => f.includes(reason)));
     console.log('RED ('+label+'): '+result.failures.join('; '));
   }
+  const twoColor = '<div id="reward" style="width:100px;height:100px;background:linear-gradient(to right,#000 50%,#fff 50%)"></div>';
+  const paletteControl = await capture(twoColor);
+  const paletteReference = {schema:'visual-reference/v1',regions:[{...paletteControl.observations[0],tolerance:{paletteDistance:8,borderRadius:0,borderWidth:0}}]};
+  const checkPalette = input => checkVisualQuality({...input,reference:paletteReference,judge});
+  assert.equal((await checkPalette(paletteControl)).status,'pass');
+  console.log('CONTROL: rendered two-color palette passes (semantic judge stub)');
+  const collapsed = await checkPalette(await capture(twoColor.replace('linear-gradient(to right,#000 50%,#fff 50%)','#000')));
+  assert.equal(collapsed.status,'fail',JSON.stringify(collapsed));
+  assert.ok(collapsed.failures.some(f => f.includes('palette distance')));
+  console.log('RED (rendered missing reference color): '+collapsed.failures.join('; '));
+  assert.equal((await checkPalette(await capture(twoColor))).status,'pass');
+  console.log('GREEN: restored rendered two-color palette passes (semantic judge stub)');
   await page.setContent('<canvas id="reward" width="64" height="64"></canvas>');
   await assert.rejects(collectVisualRegion(page,{id:'canvas',selector:'#reward',buildIdentity:control.buildIdentity}), /canvas needs engine adapter/);
   console.log('BLOCKED unsupported canvas adapter');
@@ -87,7 +99,7 @@ try {
   await page.setContent('<button id="reward" style="width:200px;height:200px;border-radius:50%">Collect</button>');
   await assert.rejects(collectVisualRegion(page,{id:'percent',selector:'#reward',buildIdentity:control.buildIdentity}), /isolated visual measurement failed/);
   console.log('BLOCKED unsupported percent radius instead of treating percent as pixels');
-  console.log('12 browser checks passed');
+  console.log('15 browser checks passed');
 } finally {
   if (browser) await browser.close();
   if (server) await new Promise(resolve => server.close(resolve));
