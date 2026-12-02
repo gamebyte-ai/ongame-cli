@@ -174,6 +174,9 @@ Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juic
 **Timings and sizes start from `skills/juice/SKILL.md`.** Read it before the first effect. It gives each response in
 milliseconds, measured frame by frame, and says how it grows from a small event to a big one: by adding a layer per
 combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's.
+Apply the [sourced effect rules](../../game-design/visual-quality.md#research-findings-and-their-limits):
+keep evidence labels and device limits, use one effect owner, and check settings, truthful outcomes and the full
+event timeline. The fixed-amplitude rule also overrides magnitude-scaled impact recipes; no hit-stop on matches.
 
 > All these effects are triggered in the **Controller** (when Board state changes), the **View** only renders.
 > The effect does NOT BLOCK input — the input lock already exists in the code phase during cascade resolving.
@@ -213,9 +216,11 @@ improvise a half-version), and continue.
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
-  high-score comparison (`StorageService`), confetti on open whose intensity follows win/loss.
+  high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.
 - **The win screen always has a full layered celebration** (Sub-phase 5), the tilted praise banner, and rewards in
   the game's own coin art. Freeze it at its peak, take a screenshot and look at it before calling it done.
+  Compose the normal win once; a record-only recipe adds an embellishment inside that sequence, not a second
+  emitter. This composition follows the sourced effect rules above; the art requirement is a product rule.
 - **Light rays behind the card fade from bright at the centre to transparent at the edge.** Draw every ray in one
   `Graphics` around (0, 0) and fill it once with a radial gradient centred there. Rotate that `Graphics`; the
   gradient turns with it. Never fill rays with one flat colour such as `fill({ color, alpha: 0.18 })`:
