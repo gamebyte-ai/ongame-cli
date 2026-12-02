@@ -168,45 +168,51 @@ function validateRegion(r, reference = false) {
   }
 }
 
+function prepareVisualQuality({reference, observations, buildIdentity}, report) {
+  const failures = report.failures, questions = [];
+  requireValue(digest(buildIdentity), 'missing build identity');
+  requireValue(reference?.schema === 'visual-reference/v1' && list(reference.regions), 'missing style reference');
+  requireValue(list(observations), 'missing observations');
+  requireValue(new Set(reference.regions.map(r => r.id)).size === reference.regions.length, 'duplicate reference regions');
+  requireValue(new Set(observations.map(r => r.id)).size === observations.length, 'duplicate observed regions');
+  requireValue(observations.length === reference.regions.length, 'incomplete region coverage');
+  report.referenceHash = hash(reference); report.observationHash = hash(observations);
+  for (const expected of reference.regions) {
+    validateRegion(expected, true);
+    const actual = observations.find(r => r.id === expected.id);
+    requireValue(actual, `${expected.id}: missing region`); validateRegion(actual);
+    requireValue(actual.buildIdentity === buildIdentity, `${actual.id}: stale build identity`);
+    const fail = reason => failures.push(`${actual.id}: ${reason}`);
+    const directedDistance = (from, to) => from.reduce((total,p) => total + p.weight * Math.min(...to.map(q => Math.hypot(...p.rgb.map((v,i) => v-q.rgb[i])))), 0);
+    const distance = Math.max(directedDistance(actual.palette, expected.palette), directedDistance(expected.palette, actual.palette));
+    if (distance > expected.tolerance.paletteDistance) fail(`palette distance ${distance.toFixed(2)} exceeds ${expected.tolerance.paletteDistance}`);
+    if (JSON.stringify([...new Set(actual.fonts)].sort()) !== JSON.stringify([...new Set(expected.fonts)].sort())) fail('actual font set mismatch');
+    if (actual.images.some(i => !i.loaded) || actual.images.length < expected.images.length) fail('missing or failed art');
+    // Root treatment is numeric, not a guess about whether the component is a button.
+    for (const field of ['borderRadius','borderWidth']) if (Math.abs(actual.styles[0][field]-expected.styles[0][field]) > expected.tolerance[field]) fail(`${field} treatment mismatch`);
+    if (actual.mascot !== expected.mascot) fail('mascot type mismatch');
+    if (expected.mascot === '2d-rig') throw new Error(`${actual.id}: rig provenance needs engine adapter`);
+    if (expected.mascot === '3d-video') {
+      requireValue(list(actual.motion) && actual.motion.length >= 2 && actual.motion.every(m => finite(m.time) && Array.isArray(m.pixels) && m.pixels.length === 64*64*4 && m.pixels.every(n => Number.isInteger(n) && n >= 0 && n <= 255)), `${actual.id}: missing decoded video evidence`);
+      if (new Set(actual.motion.map(m => hash(m.pixels))).size < 2 || new Set(actual.motion.map(m => m.time)).size < 2) fail('static mascot');
+    }
+    questions.push({id:actual.id, choices:['match','mismatch','unclassified'], referenceFrames:expected.frames, frames:actual.frames,
+      question:'Does the current region meet the locked reference quality and style (palette, fonts, art, button treatment), without placeholders or primitive stand-ins? If a mascot is present, is its own natural animation appropriate to its scene and state? If an effect is present, does its complete motion and peak frame meet the layered celebration bar? Unclear or incomplete evidence is unclassified.'});
+  }
+  report.judgmentKey = hash({referenceHash:report.referenceHash, observationHash:report.observationHash, questions});
+  return questions;
+}
+
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
  * This function is not a signed receipt. Core must collect itself and bind/revalidate identities.
  */
 export async function checkVisualQuality(input = {}) {
   const {reference, observations, buildIdentity, judge} = input ?? {};
-  const failures = [], questions = [];
+  const failures = [];
   const report = {schema:'visual-quality/v1', status:'unverified', buildIdentity, failures};
   try {
-    requireValue(digest(buildIdentity), 'missing build identity');
-    requireValue(reference?.schema === 'visual-reference/v1' && list(reference.regions), 'missing style reference');
-    requireValue(list(observations), 'missing observations');
-    requireValue(new Set(reference.regions.map(r => r.id)).size === reference.regions.length, 'duplicate reference regions');
-    requireValue(new Set(observations.map(r => r.id)).size === observations.length, 'duplicate observed regions');
-    requireValue(observations.length === reference.regions.length, 'incomplete region coverage');
-    report.referenceHash = hash(reference); report.observationHash = hash(observations);
-    for (const expected of reference.regions) {
-      validateRegion(expected, true);
-      const actual = observations.find(r => r.id === expected.id);
-      requireValue(actual, `${expected.id}: missing region`); validateRegion(actual);
-      requireValue(actual.buildIdentity === buildIdentity, `${actual.id}: stale build identity`);
-      const fail = reason => failures.push(`${actual.id}: ${reason}`);
-      const directedDistance = (from, to) => from.reduce((total,p) => total + p.weight * Math.min(...to.map(q => Math.hypot(...p.rgb.map((v,i) => v-q.rgb[i])))), 0);
-      const distance = Math.max(directedDistance(actual.palette, expected.palette), directedDistance(expected.palette, actual.palette));
-      if (distance > expected.tolerance.paletteDistance) fail(`palette distance ${distance.toFixed(2)} exceeds ${expected.tolerance.paletteDistance}`);
-      if (JSON.stringify([...new Set(actual.fonts)].sort()) !== JSON.stringify([...new Set(expected.fonts)].sort())) fail('actual font set mismatch');
-      if (actual.images.some(i => !i.loaded) || actual.images.length < expected.images.length) fail('missing or failed art');
-      // Root treatment is numeric, not a guess about whether the component is a button.
-      for (const field of ['borderRadius','borderWidth']) if (Math.abs(actual.styles[0][field]-expected.styles[0][field]) > expected.tolerance[field]) fail(`${field} treatment mismatch`);
-      if (actual.mascot !== expected.mascot) fail('mascot type mismatch');
-      if (expected.mascot === '2d-rig') throw new Error(`${actual.id}: rig provenance needs engine adapter`);
-      if (expected.mascot === '3d-video') {
-        requireValue(list(actual.motion) && actual.motion.length >= 2 && actual.motion.every(m => finite(m.time) && Array.isArray(m.pixels) && m.pixels.length === 64*64*4 && m.pixels.every(n => Number.isInteger(n) && n >= 0 && n <= 255)), `${actual.id}: missing decoded video evidence`);
-        if (new Set(actual.motion.map(m => hash(m.pixels))).size < 2 || new Set(actual.motion.map(m => m.time)).size < 2) fail('static mascot');
-      }
-      questions.push({id:actual.id, choices:['match','mismatch','unclassified'], referenceFrames:expected.frames, frames:actual.frames,
-        question:'Does the current region meet the locked reference quality and style (palette, fonts, art, button treatment), without placeholders or primitive stand-ins? If a mascot is present, is its own natural animation appropriate to its scene and state? If an effect is present, does its complete motion and peak frame meet the layered celebration bar? Unclear or incomplete evidence is unclassified.'});
-    }
-    report.judgmentKey = hash({referenceHash:report.referenceHash, observationHash:report.observationHash, questions});
+    const questions = prepareVisualQuality({reference, observations, buildIdentity}, report);
     if (failures.length) { report.status = 'fail'; return report; }
     requireValue(typeof judge === 'function', 'semantic judgment unavailable');
     const choices = await judge({key:report.judgmentKey, questions});
@@ -220,4 +226,8 @@ export async function checkVisualQuality(input = {}) {
 export function assertVisualReport(report, {buildIdentity, reference, observations}) {
   requireValue(report?.schema === 'visual-quality/v1' && report.status === 'pass' && Array.isArray(report.failures) && report.failures.length === 0, 'visual check did not pass');
   requireValue(digest(buildIdentity) && report.buildIdentity === buildIdentity && report.referenceHash === hash(reference) && report.observationHash === hash(observations), 'stale visual report');
+  const prepared = {failures:[]};
+  prepareVisualQuality({reference, observations, buildIdentity}, prepared);
+  requireValue(prepared.failures.length === 0, prepared.failures.join('; '));
+  requireValue(report.judgmentKey === prepared.judgmentKey, 'stale visual judgment key');
 }
