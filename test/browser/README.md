@@ -62,3 +62,14 @@ and transient-offer failures, then a corrected fresh context passes. Missing ins
 page errors, reloads and deadlines must fail and close the context. The fixture's six levels each finish after
 0.2 seconds; its short targets test the model contract, not production pacing. No dependencies are installed and
 no server or browser survives the run. This browser suite is separate from the default Node unit suites.
+
+To cover consumers that transform the helper through Vite SSR (including Vitest), add `--vite` and make an
+existing Vite installation available alongside Playwright:
+
+```sh
+NODE_PATH=<folder holding playwright and vite> node test/browser/onboarding.mjs --vite
+```
+
+The raw-ESM control runs first. The helper is then loaded through Vite's `ssrLoadModule`; the guided control
+and all failure cases run through that transformed module. This catches imported host bindings leaking into
+Playwright's serialized browser callback. The Vite server closes on success and failure.

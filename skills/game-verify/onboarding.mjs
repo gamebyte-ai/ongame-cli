@@ -123,7 +123,7 @@ export async function playOnboarding({ browser, url, model, play, timeoutMs = 12
       });
       await page.addInitScript(() => {
         window.addEventListener('ongame:onboarding', event => {
-          window.__ongameRecordOnboarding({ ...event.detail, at: performance.now() });
+          window.__ongameRecordOnboarding({ ...event.detail, at: window.performance.now() });
         });
       });
       const start = performance.now();
