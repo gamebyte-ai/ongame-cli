@@ -119,3 +119,17 @@ test('interrupted writes require explicit rollback and never overwrite a later e
   assert.equal(read(root, 'src/telemetry.ts'), before);
   assert.equal(readdirSync(join(root, '.ongame')).some(x => x.endsWith('.tmp') || x.endsWith('.lock')), false);
 }));
+
+test('a held installer lock refuses a second writer without changing its journal', () => fixture(({ root, settings }) => {
+  let checked = false;
+  install(root, settings, undefined, { failAfterWrite(n) {
+    if (n !== 1) return;
+    const journal = read(root, '.ongame/services.pending.json');
+    assert.throws(() => install(root, settings), /locked/);
+    assert.equal(read(root, '.ongame/services.pending.json'), journal);
+    assert.equal(existsSync(join(root, '.ongame/services.lock')), true);
+    checked = true;
+  } });
+  assert.equal(checked, true);
+  assert.equal(install(root, settings).changed, false);
+}));

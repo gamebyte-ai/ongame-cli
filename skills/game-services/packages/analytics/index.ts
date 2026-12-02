@@ -97,7 +97,7 @@ export function screen(screenId: string): void {
   safely(undefined, (h) => h.screen?.(screenId));
 }
 
-/** A control was activated that the Pixi hook cannot see: a DOM button, a key, a swipe. Pixi buttons are counted by themselves. */
+/** Report a control activation through the SDK tap method when available. */
 export function tap(controlId: string, meta?: Meta): void {
   safely(undefined, (h) => h.tap?.(controlId, meta));
 }
@@ -142,7 +142,7 @@ export function track(name: string, meta?: Meta): void {
   safely(undefined, (h) => h.track(name.startsWith('design:') ? name : `design:${name}`, meta));
 }
 
-// ---- 1.x calls: still valid. The SDK turns them into attempts, so existing level code keeps working. ----
+// Legacy calls forward the original level event names to the existing SDK.
 
 function emit(name: string, level: number, extra?: Record<string, unknown>): void {
   if (!Number.isFinite(level)) return;

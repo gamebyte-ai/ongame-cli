@@ -194,3 +194,23 @@ test('analytics keeps early consent, forwards legacy/v2 calls and isolates emitt
     }
   }
 });
+
+test('reward readiness subscription emits transitions and disposes its interval', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  try {
+    await withRuntime(async ({ createFakeAds }) => {
+      const ads = createFakeAds(config);
+      const seen = [];
+      const stop = ads.watchRewardedReady(value => seen.push(value));
+      assert.deepEqual(seen, [false]);
+      ads.setLevel(2);
+      t.mock.timers.tick(250);
+      assert.deepEqual(seen, [false, true]);
+      t.mock.timers.tick(250);
+      assert.deepEqual(seen, [false, true]);
+      stop(); ads.setLevel(1);
+      t.mock.timers.tick(250);
+      assert.deepEqual(seen, [false, true]);
+    });
+  } finally { t.mock.timers.reset(); }
+});
