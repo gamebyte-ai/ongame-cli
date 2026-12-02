@@ -4,7 +4,7 @@ description: Settle the world's structure, camera, cast, kit and tempo as a coun
 ---
 
 Use this between understanding the request and generating the first image, whenever the game has
-**more than one scene** or **at least one recurring character**. It costs one text file and no
+**more than one scene** or **at least one recurring character**. The initial text storyboard costs one text file and no
 generation credits.
 
 **Skip it** when there is nothing for it to hold: a single-screen mechanic prototype, a text or
