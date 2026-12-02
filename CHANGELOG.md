@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.116 — 2026-12-02
+
+- A game now locks one reference picture for each recurring character and location. After the concept picture
+  exists, the storyboard skill makes 2-3 candidates per subject in one `forge_batch`, each with `editOf` set to the
+  concept picture, and picks one. The pick and the rejected ids go to the "Locked references" table in
+  `docs/ART_DIRECTION.md`. A subject the user supplied a picture of keeps that picture.
+- The asset-anchor skill takes that table as its anchor source. Columns: subject, library id (`a_<hex>`), file, why
+  chosen, rejected ids. Every `forge_request` and `forge_batch` spec names its anchor id in `editOf`. A recurring
+  character or location with no row gets its candidates and its row first.
+- Cost: 1-2 extra images per recurring character or location.
+- `test/locked-references-text.test.mjs` checks the storyboard step, the table and its columns, and this entry.
+
 ## 1.7.115 — 2026-11-30
 
 - A new playable web game now starts with the closest of the six ready starts: runner, puzzle, merge, platformer,

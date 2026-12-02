@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+// Skill text wraps at about 120 columns, so the skill checks read it as one line.
+const flat = (rel) => read(rel).replace(/\s+/g, ' ');
 const RELEASE = '1.7.116';
 const TABLE = 'the "Locked references" table in `docs/ART_DIRECTION.md`';
 
 const lockSection = () => {
-  const text = read('skills/storyboard/SKILL.md');
+  const text = flat('skills/storyboard/SKILL.md');
   const i = text.indexOf('## Lock one reference for each recurring character and location');
   assert.ok(i > -1, 'the storyboard skill has a lock section');
   return text.slice(i);
@@ -31,7 +33,7 @@ test('the storyboard records the pick and the rejected ids in the Locked referen
 });
 
 test('asset-anchor takes its anchor source from the Locked references table and its 5 columns', () => {
-  const text = read('skills/asset-anchor/SKILL.md');
+  const text = flat('skills/asset-anchor/SKILL.md');
   const i = text.indexOf('3. **The "Locked references" table in `docs/ART_DIRECTION.md`**');
   const j = text.indexOf('4. **Anything the user supplied**');
   assert.ok(i > -1 && i < j, 'source 3 is the table, before the user-supplied source');
@@ -41,7 +43,7 @@ test('asset-anchor takes its anchor source from the Locked references table and 
 });
 
 test('every forge request names its anchor id, and a subject with no row gets candidates and a row first', () => {
-  const text = read('skills/asset-anchor/SKILL.md');
+  const text = flat('skills/asset-anchor/SKILL.md');
   assert.ok(text.includes('Every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`.'));
   assert.ok(text.includes('A recurring character or location with no row gets its candidates and its row first'));
   assert.ok(text.includes('`skills/storyboard/SKILL.md`'), 'the missing row is made by the storyboard step');
