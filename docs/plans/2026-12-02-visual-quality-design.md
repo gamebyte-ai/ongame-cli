@@ -1,6 +1,6 @@
 # Visual quality rules and checks
 
-Status: proposed; implementation has not started.
+Status: option B approved in c_c1w92qz5; public checker implemented. Core enforcement is assigned to i_usdfbjbe.
 Board: i_4qbny0qa.
 
 ## Requested behavior
@@ -130,9 +130,9 @@ stale reports and show refusal, then show completion for the matching passed bui
 
 ## Implementation tasks
 
-- [ ] Resolve the repository boundary and approve the concrete design.
-- [ ] Add the common rule index and visual rule with the requested references policy.
-- [ ] Implement collector/checker against the agreed core contract.
+- [x] Resolve the repository boundary and approve the concrete design.
+- [x] Add the common rule index and visual rule with the requested references policy.
+- [x] Implement the DOM collector/checker; engine adapters remain with core.
 - [ ] Wire all relevant skill entry points and regenerate the skill integrity manifest.
 - [ ] Obtain control, red and fixed runtime evidence and targeted failure-path tests.
 - [ ] Review, run focused Linux checks, and open the public plugin PR.
@@ -148,6 +148,24 @@ component regions; receipts must bind to build/reference; mascot motion must be 
 to the mascot; semantic judgments must fail closed. These concerns are recorded above
 as proposed requirements, not implemented behavior.
 
-**UNRESOLVED DECISIONS:**
-- Approve option B and assign the core integration, or explicitly narrow delivery to A.
-- Confirm the core collector/judge/report contract before implementation.
+## REVIEW REPORT
+
+Option B approved by the right-hand in c_c1w92qz5; core owner i_usdfbjbe confirmed
+in c_wxa54kvt and c_3m3j57d9. Contract posted there in c_4pplpncw.
+Architecture: public DOM collector and checker; core owns trusted judge, reference approval,
+engine adapters and completion enforcement. No extra service or dependency is added.
+Quality: separate collection, numeric comparison and trusted semantic judgment. Malformed
+and unsupported evidence blocks. Tests cover each numeric failure and unavailable judgment.
+Performance: bounded 2–12 frame samples; palette uses 16-unit RGB bins; semantic questions
+are batched with a content-hash key. Core owns the service deadline and cache.
+Scope: retained the approved eight entrypoint pointers and one shared rule home. No release.
+The earlier devil's advocate findings remain in the design above.
+
+Test flow: built fixture → DOM capture → reference comparison → numeric verdict;
+matching numeric result → trusted judge or unverified; changed identity → stale rejection.
+Browser proof covers the plain button and a decoded still-video mascot. Unit tests cover
+malformed/missing coverage, palette/fonts/assets, judgment and identity failure paths.
+Engine adapters and real Jev integration are cross-repository acceptance on i_usdfbjbe.
+The public module does not claim that either is already enforced in the binary.
+
+NO UNRESOLVED DECISIONS

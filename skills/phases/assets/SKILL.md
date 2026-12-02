@@ -2,6 +2,9 @@
 name: assets
 description: Asset generation phase — full asset manifest from GAME_DESIGN.md (or, in concept-to-game, from the concept screens), consistent art direction, real asset generation (not gray-box), and integration into game code (none in concept-to-game).
 ---
+
+Read and apply [the mandatory game rules](../../game-design/game-rules.md) for every build and later change.
+
 # Assets Phase (production)
 
 This phase generates the game's **visual identity**: in a single consistent art direction, it

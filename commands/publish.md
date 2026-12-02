@@ -3,6 +3,9 @@ name: publish
 description: Publish a game you built here to a live, shareable URL. Builds it, uploads it, and verifies the live page really serves this build before handing over the link.
 ---
 
+Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change.
+
+
 # /publish [game]
 
 `$ARGUMENTS` **may name a game, may be empty, or may be something else.** Do not assume. **Look first, then ask** —

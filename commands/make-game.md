@@ -3,6 +3,9 @@ name: make-game
 description: Make or change a game with ongame; clarify complex requests when needed and work directly towards the confirmed goal.
 ---
 
+Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change.
+
+
 The command input is `$ARGUMENTS`; it may be empty.
 
 # /make-game [concept or request]

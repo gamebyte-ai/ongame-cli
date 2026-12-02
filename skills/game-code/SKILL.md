@@ -3,6 +3,9 @@ name: game-code
 description: Before writing or changing a game's code — load the genre's knowledge, keep one state machine with input locked during animation and a clean restart, track level start, complete and fail, wire ads and real-money items the safe way, add lives or a shop only when the design chose them, and hold 60 fps on phones with no allocation in the frame loop.
 ---
 
+Read and apply [the mandatory game rules](../game-design/game-rules.md) for every build and later change.
+
+
 These rules hold for every game's code, a new game and a change to a finished one alike. `/make-game` reads them
 directly; the code phase points here.
 

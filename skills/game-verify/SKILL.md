@@ -3,6 +3,9 @@ name: game-verify
 description: Before saying a game change is done, before a web publish and before a store build — prove the change works on the built game (test count before = after, a scripted proof run, screenshot sets you look at, rare outcomes forced deterministically), build from the game's latest line, and prove the live page serves every file of this build.
 ---
 
+Read and apply [the mandatory game rules](../game-design/game-rules.md) for every build and later change.
+
+
 `/make-game` (Work and verify, `play_gate`), the polish phase (steps 1b-1e: `verify_build`, `?test=1` self-checks,
 `contact_sheet`, `play_gate`) and `/publish` (live `index.html` byte check) already define the gates. This skill adds
 what they leave open. Use those first; do not repeat them here.
