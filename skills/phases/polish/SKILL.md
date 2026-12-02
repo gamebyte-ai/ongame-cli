@@ -371,6 +371,10 @@ did not clearly improve, keep its old assets.
      from the working build. If the game opens on a menu, pass `tap` with the `window.__game.hitAreas()` ids that start
      play (for example `["play"]`); without it the sheet shows only the menu. Read `status`: `"unverified"` means no sheet was made — do the step in `fix` (build
      first on `no_dist`) and call it again. If it still cannot run, say the game's look was judged from stills only.
+  Before 1e, run the fresh-context `playOnboarding` assertion from `skills/game-verify/onboarding.mjs`, following
+  `skills/game-design/onboarding.md`. Require guided first play through every tutorial level with no menu or offer,
+  measured seconds per level and actual unlocks matching the numeric model. Missing or failed evidence blocks.
+  The remote play gate does not yet enforce this helper; report its result separately.
   1e. **Play gate — `play_gate({gameDir, buildId, desktop, phone})`** (ongame), after 1d, on the build you will
      publish. It plays the game as a desktop by keyboard and as a phone by touch, from scripts you write that reach
      the win (`pass goal`). Fix every failed check, rebuild and run it again; waive one only when it is wrong for

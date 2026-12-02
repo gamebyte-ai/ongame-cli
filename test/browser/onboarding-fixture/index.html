@@ -1,0 +1,38 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Guided play fixture</title>
+<style>body {font:24px sans-serif;background:#153550;color:white;text-align:center}button {padding:30px;font:inherit}</style>
+<h1 id="screen"></h1><p id="guide"></p><button id="piece">Tap the star ★</button>
+<script>
+const mode = new URLSearchParams(location.search).get('mode') || 'good';
+const emit = detail => window.dispatchEvent(new CustomEvent('ongame:onboarding', {detail}));
+let level = 1, startedAt, busy = false;
+const show = screen => {
+  document.querySelector('#screen').textContent = screen === 'menu' ? 'Main menu' : screen === 'offer' ? 'Buy coins' : `Guided level ${level}`;
+  emit({type:'screen', screen, level});
+};
+function start() {
+  show(level <= 4 ? 'tutorial' : 'play');
+  emit({type:'start', level});
+  startedAt = performance.now();
+  document.querySelector('#guide').textContent = 'Tap the star to finish this level';
+  emit({type:'guidance', level, step:'tap-star'});
+}
+if (mode !== 'missing') {
+  show(mode === 'menu-first' || localStorage.getItem('played') ? 'menu' : 'tutorial');
+  emit({type:'inventory', locked:['shop','league'], unlocked:[]});
+  start();
+  window.__game = {onboardingReady:true};
+}
+document.querySelector('#piece').addEventListener('click', () => {
+  if (busy) return;
+  busy = true;
+  setTimeout(() => {
+  busy = false;
+  emit({type:'complete', level});
+  if (level === 5 || level === 6) emit({type:'unlock', feature:level === 5 ? 'shop' : 'league'});
+  if (level === 2 && mode === 'menu-between') show('menu');
+  if (level === 2 && mode === 'offer-between') show('offer');
+  if (level === 6) { localStorage.setItem('played','yes'); show('menu'); return; }
+  level++; start();
+  }, Math.max(0, 200 - (performance.now() - startedAt)));
+});
+</script>

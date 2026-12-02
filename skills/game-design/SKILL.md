@@ -90,7 +90,13 @@ run `economy-check.mjs` on the game simulation's individual runs, with purchases
 Wire its assertion into the game's normal economy tests; an early shortage or an untested horizon fails.
 Games without coins mark this rule not used. This rule applies before the economy is planned and whenever it changes.
 
+## 8. Guided first play and measured unlocks
+
+Follow [onboarding.md](onboarding.md) for every game: first launch is guided play, normally 4–5 uninterrupted levels,
+then optional features at cumulative measured play-time milestones. Record scripted seconds per level and test
+the numeric unlock schedule against actual game progression. The fresh-context assertion must pass before completion.
+
 ## Done
 
-`docs/GAME_DESIGN.md` answers rules 1-7, and the tests named in rules 1, 2, 4 and 7 pass. A rule that does not
+`docs/GAME_DESIGN.md` answers rules 1-8, and the tests named in rules 1, 2, 4, 7 and 8 pass. A rule that does not
 fit this game is marked "not used" with the reason.

@@ -262,6 +262,8 @@ files are not on disk, apply the same five lessons: a purchase needs a loss to r
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
 big boards in parts; copy a proven core and win on the curve, economy and ads.
 
+**Guided first play and paced unlocks are required for every game.** Follow `skills/game-design/onboarding.md`: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Record scripted seconds per level, test the numeric unlock model, and run its fresh-context browser assertion before `play_gate` on the final build. Missing or failed evidence blocks completion.
+
 ## Design the game's rules before its content
 
 Every new game, and every change to a game's rules, levels, layout or economy, follows
