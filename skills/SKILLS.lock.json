@@ -13,9 +13,9 @@
       "lines": 27
     },
     "asset-anchor": {
-      "sha256": "6a4e2abcc10dcc3eb6e6624ca8f0217bfb5a51df5ed3dc3d3cd4612b838addc5",
-      "bytes": 3861,
-      "lines": 55
+      "sha256": "9cbec768cbfb39d596249b8e9549a3951fbd89ad35fb43d5c3ac5c977f8514c4",
+      "bytes": 3890,
+      "lines": 56
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -168,9 +168,9 @@
       "lines": 71
     },
     "storyboard": {
-      "sha256": "a38839ca78403b2527981fa9d2963f7cfc7aa08f2c8dfd0b4535b7553322f7d5",
-      "bytes": 3104,
-      "lines": 47
+      "sha256": "9be5607fc791b07fac5322ee9666d8bbd58639f1ba4cb51becddfddbbf2d2ee3",
+      "bytes": 3233,
+      "lines": 49
     },
     "strategy": {
       "sha256": "99cd03ba2517699b070131e07a0f33463cbb4026ad317fd5a65fcca3699c176d",

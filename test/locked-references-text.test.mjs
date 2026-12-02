@@ -23,6 +23,7 @@ test('the storyboard makes 2-3 candidates per recurring character and location i
   assert.ok(block.includes('make 2-3 candidates'));
   assert.ok(block.includes('in ONE `forge_batch`'), 'all candidates in one batch, so they share one style');
   assert.ok(block.includes('`editOf` set to the concept picture'), 'candidates are anchored on the concept picture');
+  assert.ok(block.includes('Set `gameId` on every spec'), 'the library list finds the candidates by game');
 });
 
 test('the storyboard records the pick and the rejected ids in the Locked references table', () => {
@@ -44,7 +45,7 @@ test('asset-anchor takes its anchor source from the Locked references table and 
 
 test('every forge request names its anchor id, and a subject with no row gets candidates and a row first', () => {
   const text = flat('skills/asset-anchor/SKILL.md');
-  assert.ok(text.includes('Every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`.'));
+  assert.ok(text.includes('Apart from that first asset, every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`.'));
   assert.ok(text.includes('A recurring character or location with no row gets its candidates and its row first'));
   assert.ok(text.includes('`skills/storyboard/SKILL.md`'), 'the missing row is made by the storyboard step');
 });

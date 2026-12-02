@@ -27,12 +27,13 @@ Then request the asset with **`editOf` set to the anchor**, and write the prompt
 **difference**. The shared `ART_PREFIX` (§2) still goes in every prompt; the anchor is what makes the result
 belong to *this* game rather than merely to the same style words.
 
-Every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`. A recurring character or
-location with no row gets its candidates and its row first (`skills/storyboard/SKILL.md`), then the asset.
-
 Generating from a prompt alone is acceptable **only when nothing relevant exists** — a genuinely first asset. If
 you land there, say so in one line rather than letting it pass silently, because it is the case where the result
 is most likely to look foreign and the user is the one who can tell you what it should have matched.
+
+Apart from that first asset, every `forge_request` and every `forge_batch` spec names its anchor id in `editOf`.
+A recurring character or location with no row gets its candidates and its row first (`skills/storyboard/SKILL.md`),
+then the asset.
 
 **Most of the time this costs you ONE extra argument, not a workflow.** `editOf` accepts, directly:
 

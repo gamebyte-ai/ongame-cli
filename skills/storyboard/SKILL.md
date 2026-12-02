@@ -36,8 +36,10 @@ before the first asset wave. The storyboard names the cast and the places; this 
 every later asset of it is drawn from.
 
 4. For each recurring character and each location in `docs/STORYBOARD.md`, make 2-3 candidates. Request all of
-   them in ONE `forge_batch`, each spec with `editOf` set to the concept picture, so they share one style.
-5. Pick one candidate per subject: the one that best fits the storyboard row and the concept picture.
+   them in ONE `forge_batch`, each spec with `editOf` set to the concept picture, so they share one style. Set
+   `gameId` on every spec, so `asset_library_list({ gameId })` finds them later.
+5. Pick one candidate per subject: the one that best fits the storyboard row and the concept picture. Save the
+   pick with `assets_materialize`.
 6. Record the pick and the rejected ids in the "Locked references" table in `docs/ART_DIRECTION.md`. It is the
    anchor source `skills/asset-anchor/SKILL.md` reads. Write the `a_<hex>` library id from
    `asset_library_list`, not the sealed `meta.assetId`, which dies in about 24 hours.
