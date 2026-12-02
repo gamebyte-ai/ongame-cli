@@ -208,3 +208,32 @@ test('PNG-shaped bytes without actual chunks and corrupt compressed frames block
 test('null input returns an unverified report', async () => {
   assert.equal((await checkVisualQuality(null)).status, 'unverified');
 });
+
+for (const [name, mutate, reason] of [
+  ['malformed observation', i => i.observations[0].frames = [], /invalid region frames/],
+  ['malformed reference', i => delete i.reference.regions[0].tolerance, /missing fixed tolerances/],
+  ['failed numeric comparison', i => i.observations[0].styles[0].borderRadius = 0, /borderRadius treatment mismatch/],
+  ['stale observation identity', i => i.observations[0].buildIdentity = hash('old build'), /stale build identity/],
+]) test(`receipt rechecks hash-consistent ${name}`, async () => {
+  const input = fixture(), report = await checkVisualQuality(input);
+  mutate(input);
+  report.referenceHash = hash(input.reference);
+  report.observationHash = hash(input.observations);
+  assert.throws(() => assertVisualReport(report, input), reason);
+});
+
+for (const key of [undefined, hash('wrong judgment')]) test(`receipt rejects ${key ? 'wrong' : 'missing'} judgment key`, async () => {
+  const input = fixture(), report = await checkVisualQuality(input);
+  report.judgmentKey = key;
+  assert.throws(() => assertVisualReport(report, input), /judgment key/);
+});
+
+test('receipt rechecks numeric failures even with the correct judgment key', async () => {
+  const input = fixture();
+  input.observations[0].styles[0].borderRadius = 0;
+  const report = await checkVisualQuality(input);
+  assert.equal(report.status, 'fail');
+  assert.match(report.judgmentKey, /^[a-f0-9]{64}$/);
+  report.status = 'pass'; report.failures = [];
+  assert.throws(() => assertVisualReport(report, input), /borderRadius treatment mismatch/);
+});
