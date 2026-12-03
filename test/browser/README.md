@@ -59,7 +59,9 @@ NODE_PATH=<folder holding playwright> node test/browser/onboarding.mjs
 
 Set `CHROME` to an installed browser when needed. The control runs before the menu-first, between-level menu
 and transient-offer failures, then a corrected fresh context passes. Missing instrumentation, timing drift,
-page errors, reloads and deadlines must fail and close the context. The fixture's six levels each finish after
+page errors, reloads, a move to another page and deadlines must fail and close the context. A game that adds one
+history entry at start-up for the phone's back key must pass, with a back press at the end; a reload after that entry
+must still fail. The fixture's six levels each finish after
 0.2 seconds; its short targets test the model contract, not production pacing. No dependencies are installed and
 no server or browser survives the run. This browser suite is separate from the default Node unit suites.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.118 — 2026-12-03
+
+- The fresh first-play check (`playOnboarding` in `skills/game-verify/onboarding.mjs`) no longer refuses a game
+  that adds a same-page history entry, such as `history.pushState` at start-up for the phone's back key. It now
+  counts new pages, not Playwright's `framenavigated` events, which also fire for a history entry or a hash change.
+  A reload and a move to another page still fail the run.
+- `test/browser/onboarding.mjs` adds three cases: a history entry at start-up plus a back press passes, a reload after
+  that entry fails, and a move to another page fails.
+
 ## 1.7.117 — 2026-12-02
 
 - Clarify that only the initial text storyboard costs no generation credits. The later reference-picture step still generates candidates.

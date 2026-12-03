@@ -114,14 +114,18 @@ export async function playOnboarding({ browser, url, model, play, timeoutMs = 12
       if (expired) { await created.close(); throw new Error('onboarding: context arrived after deadline'); }
       context = created;
       const page = await context.newPage(), events = [], pageErrors = [];
-      let navigations = 0;
-      page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigations++; });
+      // Count documents, not 'framenavigated': that event also fires for a same-page history entry
+      // (history.pushState for the phone's back key, a hash change), which neither reloads nor leaves the game.
+      let documents = 0;
       page.on('pageerror', error => pageErrors.push(error.message));
+      await page.exposeBinding('__ongameRecordDocument', ({ frame }) => { if (frame === page.mainFrame()) documents++; });
       await page.exposeBinding('__ongameRecordOnboarding', ({ frame }, event) => {
         if (frame !== page.mainFrame()) { pageErrors.push('onboarding events from another frame'); return; }
         if (event?.type !== 'barrier') events.push(event);
       });
       await page.addInitScript(() => {
+        // Init scripts run once in each new document: the first load, every reload and every move to another page.
+        window.__ongameRecordDocument();
         window.addEventListener('ongame:onboarding', event => {
           window.__ongameRecordOnboarding({ ...event.detail, at: window.performance.now() });
         });
@@ -135,7 +139,7 @@ export async function playOnboarding({ browser, url, model, play, timeoutMs = 12
       assertOnboarding(model, events, { complete: false });
       await play(page);
       await page.evaluate(() => window.__ongameRecordOnboarding({ type: 'barrier' }));
-      need(navigations === 1, 'navigation/reload invalidates the run');
+      need(documents === 1, 'navigation/reload invalidates the run');
       need(pageErrors.length === 0, `page errors: ${pageErrors.join('; ')}`);
       return { ...assertOnboarding(model, events), events, measurement: model.measurement };
     };
