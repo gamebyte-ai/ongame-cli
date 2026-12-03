@@ -69,7 +69,9 @@ window.dispatchEvent(new CustomEvent('ongame:onboarding', {detail: {type: 'scree
 Emit the initial screen, inventory, start and guidance before setting `window.__game.onboardingReady = true`.
 The recorder installs before page code and supplies monotonic timestamps itself. The first screen is checked
 before any player input. Menus/offers during the tutorial, incomplete guidance, skipped levels, missing/early
-unlocks, unknown events, errors, reloads and deadlines fail. Save the returned report: it contains raw events,
+unlocks, unknown events, errors, reloads, moves to another page and deadlines fail. A same-page history entry is
+allowed: `history.pushState` for the phone's back key, a hash change, and the back press that closes them.
+Save the returned report: it contains raw events,
 measured seconds per completed level, and the computed schedule. Each observed level must stay within 25% of
 its recorded scripted duration; drift fails and requires remeasurement, not a wider tolerance. This consistency
 check does not predict human pacing. Missing instrumentation is unverified and blocks
