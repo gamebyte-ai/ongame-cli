@@ -5,8 +5,8 @@ magicsort (i_bmjpy8fc).
 
 ## Status
 
-Revised 2026-12-04. Design only, for review before implementation. Nothing here is approved,
-built or accepted. The rulings on the board item bind it:
+Revised 2026-12-04, after an independent review. Design only, for review before implementation.
+Nothing here is approved, built or accepted. The rulings on the board item bind it:
 
 - Measured actual-font evidence stays mandatory. A visual model verdict does not replace it.
 - An unsupported canvas path stays `unverified`.
@@ -26,7 +26,8 @@ wiring that the Checker contract names.
   `ongame` plugin (1.7.117) ships from this repository. The collector and checker change here.
 - Core (gamebyte-ai/ongame) main has no copy. Core PR 1637 (open) bundles a copy at
   `cli/src/game-evidence/visual-quality.mjs`. It also adds reference registration and the judge route.
-- So `play_gate` wiring, reference registration and the judge route change in core, after PR 1637.
+- So `play_gate` wiring, reference collection and registration, and the judge route change in
+  core, after PR 1637.
 
 ## The two games (measured from their repositories)
 
@@ -34,45 +35,64 @@ wiring that the Checker contract names.
 | --- | --- | --- |
 | Engines | pixi.js 8.22.0, three 0.186.1, gamelabs.js 4.2.2 | pixi.js 8.19.0, three 0.182.0, gamelabs.js 4.2.0 |
 | Canvases | `canvas.world3d` (three) under `canvas.hud2d` (Pixi) | the same two canvases |
-| Text | Pixi text in Fredoka | Pixi text, stack `Baloo 2, Nunito, Fredoka, system-ui, ...` |
-| Fonts | Fredoka woff2 files in the build, loaded with `FontFace` before the art | none shipped and no `FontFace`: text falls back to a host font |
-| Art | SVG files through `PIXI.Assets` | PNG and JPG files through `PIXI.Assets` |
+| Text | Pixi `Text` in Fredoka | Pixi `Text`, stack `Baloo 2, Nunito, Fredoka, system-ui, ...`; `letterSpacing` per text, default 0 |
+| Fonts | Two Fredoka woff2 files in the build, split by `unicodeRange`, loaded with `FontFace` | none shipped and no `FontFace` |
+| Art | 41 SVG files through `PIXI.Assets`; none holds `<text>` or `<foreignObject>` | PNG and JPG files through `PIXI.Assets` |
 | Runner | `tools/visual-check.mjs`; it vendors the checker as `tests/ongame/visual-quality.mjs` | a phone collector on its card; not pushed |
 | Refused regions | `guided/level-1`, `home/shop-tab` (whole `canvas.hud2d`) | `tutorial/board` (phone) |
 
-magicsort's newest work on its card is not pushed, so its runner and region list are read from
-its board comments, not from code.
+Also measured: gamelabs.js 4.2.0 and 4.2.2 create no workers, frames, popups, `OffscreenCanvas`
+or service workers. Neither game uses Pixi `HTMLText` or `BitmapText`.
+magicsort's newest work on its card is not pushed, so its runner and region list come from its
+board comments, not from code.
 
 ## Measured in a browser (2026-12-04)
 
-`2026-12-03-canvas-visual-adapter-probe.mjs`, beside this file, reproduces every claim below. It
-uses real pixi.js 8.19.0 in Chromium through Playwright 1.65.1, on a Linux test host. It ran 9 of 9
-checks green on an honest page and on a page that lies.
+`2026-12-03-canvas-visual-adapter-probe.mjs`, beside this file, runs every check below. It uses
+real pixi.js 8.19.0 in Chromium through Playwright 1.65.1, on a Linux test host.
 
-1. A script added with `Page.addScriptToEvaluateOnNewDocument` before navigation parsed before
-   every page script. This held on a direct first navigation, as game runners navigate.
+| Run | Result |
+| --- | --- |
+| Honest page | 11 of 11 checks pass |
+| Lying page, with the recorder's defences | 17 of 17 checks pass |
+| Lying page, without the defences (red control) | 14 of 17: the `valueOf`, inject and CSS attacks succeed |
+
+What the checks show:
+
+1. A script added with `Page.addScriptToEvaluateOnNewDocument` before navigation parses before
+   every page script. This holds on a direct first navigation, as game runners navigate.
 2. That script replaces `fillText` and `strokeText` on both 2D context prototypes with
-   non-writable, non-configurable wrappers. The wrappers keep the browser's own methods and the
-   `font` getter in their closure. The page's attempt to replace `fillText` had no effect.
-3. A URL breakpoint inside the wrapper pauses each draw. Its local variables give the exact text
-   and font that Pixi draws. The page cannot reach those locals.
-4. During the pause, a probe `<span>` in an isolated world gets that font and text.
-   `CSS.getPlatformFontsForNode` then names the font Chromium uses. This is the same CDP call the
-   DOM adapter trusts today.
-5. Text drawn before its web font loaded named a host fallback font. Text drawn after named the
-   web font. A pixel control confirmed both: only the named family reproduces the same pixels.
-6. The lying page redefined the `font` getter and `Reflect.apply`. Page code then read
-   `800 40px GameFont`; the recorder still reported the true font.
-7. pixi.js 8.19 loads PNG files inside two image workers. The page's own CDP `Network` domain did
-   not see `/a.png` or the 404 `/missing.png`. Playwright's context network events reported both.
+   non-writable, non-configurable wrappers. They keep the browser's own methods in their closure.
+3. A URL breakpoint on the wrapper's draw line pauses each draw. Its local variables give the
+   text and font about to be drawn. Page code cannot reach those locals.
+4. During the pause, a probe element in an isolated world gets that font and text.
+   `CSS.getPlatformFontsForNode` then names the font Chromium uses. The DOM adapter trusts the
+   same call today.
+5. Text drawn before its web font loaded names a host fallback font. Text drawn after names the
+   web font. A pixel control agrees: only the named family reproduces the full font string's
+   pixels. The control redraws on fresh canvases; it does not read Pixi's own texture.
+6. Attacks the review named, and their defences:
+   - A page that redefines the `font` getter and `Reflect.apply` is ignored.
+   - `valueOf` on a coordinate switched the font after a naive record. Fix: turn every argument
+     into a plain value first, then read the font, then draw with plain values only.
+   - The recorder's URL leaks in error stacks. A page script under that URL planted a forged
+     record. Fix: accept only the first script with that URL in each document; a second refuses.
+   - Page CSS restyled the probe span. Fix: put the span in a closed shadow root whose host
+     resets every property with `!important`, and compare its computed font family.
+   - Pixi `HTMLText` draws through an SVG `data:` image. Scanning SVG images for `<text>` or
+     `<foreignObject>` caught it.
+7. pixi.js 8.19 loads PNG files inside its image workers. The page's own CDP `Network` domain
+   misses those loads. Playwright's context network events report them, a 404 included.
 8. Each recorded draw paused the page for 10 to 31 ms.
 
 Not measured yet. Implementation must check each before relying on it:
 
 - Real Mixdrop and magicsort builds, and pixi.js 8.22.0.
+- Pause cost on real screens. Pixi draws one grapheme per call when `letterSpacing` is not 0.
 - A same-origin iframe. An earlier variant did not record a draw made in a new iframe.
-- Text drawn inside a worker.
-- Pixi `HTMLText` and pre-made bitmap fonts.
+- Watching dedicated workers before they run.
+- The probe element's language. Font fallback depends on `lang`; the probe must copy the
+  canvas's language.
 - macOS and Windows hosts.
 
 ## Alternatives
@@ -81,7 +101,7 @@ Fonts actually used by canvas text:
 
 | Option | Trustworthy? | Cost | Verdict |
 | --- | --- | --- | --- |
-| A. Draw-time recorder (above) | The browser names the font at the moment of the draw; page code cannot change the record | One pause per draw, 10 to 31 ms | Chosen |
+| A. Draw-time recorder (above) | The browser names the font at the moment of the draw; the measured attacks fail | One pause per draw, 10 to 31 ms | Chosen |
 | B. Engine hooks (Pixi and three devtools globals) | No. The page can forge them, and a cached texture can hold an older fallback font | Low | Rejected |
 | C. Re-draw expected text and match pixels | Needs text positions from the engine, which are untrusted; strokes, shadows and backgrounds break matching | High | Rejected |
 | D. Sandbox fonts (only build fonts on the host) | Shows nothing per text; needs control of the browser host | Medium | Rejected |
@@ -91,7 +111,7 @@ Art loads:
 
 | Option | Trustworthy? | Verdict |
 | --- | --- | --- |
-| A. Browser network events, page and workers | Yes; the browser reports them | Chosen |
+| A. Browser network events for page and workers, each file decoded by the host | Yes; the browser and the host report them | Chosen |
 | B. Engine texture lists | No; forgeable, and generated textures and render targets have no file | Rejected |
 
 Judge wiring:
@@ -99,17 +119,30 @@ Judge wiring:
 | Option | What it gives | Verdict |
 | --- | --- | --- |
 | J1. Core `play_gate` collects and judges with its own judge client | The only trusted receipt | Required |
-| J2. Core adds a CLI judge command; this module adds `commandJudge` | Game runners get the same judge; the result is a preview, not a receipt | Proposed |
+| J2. Core adds a CLI judge command; this module adds `commandJudge` | Game runners get the same judge, marked as a preview | Proposed |
 | J3. A judge outside the product | Makers cannot use it; the public module must not depend on it | Rejected |
 
 ## Design
 
 ### 1. Canvas evidence `chromium-canvas/v1`
 
-**Recorder.** `installCanvasRecorder(page)` must run before the page's first navigation. It adds
-the wrapper script under a random source URL and sets the URL breakpoint. It listens to the
-browser context's network events. Each recorded draw keeps `{text, font, used: [{family, web}]}`.
-The recorder resolves fonts in the pause, as measured above. It stops when the page closes.
+**Recorder.** `installCanvasRecorder(page)` must run before the page's first navigation and
+before any other init script. It:
+
+- adds the wrapper script under a random source URL and sets the URL breakpoint on its draw line;
+- accepts a pause only from the first recorder script of each document;
+- disables the browser cache, so every file load is seen;
+- attaches to each dedicated worker before it runs and installs the same wrapper there;
+- listens to the browser context's network events, for the page and its workers;
+- scans every SVG image, of any URL scheme, for `<text>` or `<foreignObject>`.
+
+Each recorded draw keeps `{text, font, used: [{family, postScriptName}]}`. The recorder resolves
+fonts during the pause, as measured above. It stops when the page closes.
+
+**Session.** One navigation of one page is one session. The host runs a fixed navigation script
+for each session. The reference and the run must use the same script and visit regions in the
+same order. Font and art evidence belongs to the session, not to one region: the recorder cannot
+tell which draw is inside a crop without engine data, and engine data is untrusted.
 
 **Collection.** `collectVisualRegion(page, spec, {recorder})` keeps its DOM behaviour. When the
 selected element is a canvas or holds a visible canvas, it needs the recorder:
@@ -117,36 +150,45 @@ selected element is a canvas or holds a visible canvas, it needs the recorder:
 - **Pixels.** Frames are `page.screenshot({clip})` crops, as for DOM. They are what the browser
   composited: WebGL output, stacked canvases and DOM overlays. The palette comes from frame 0.
 - **Area.** An optional `spec.area: {x, y, width, height}` in CSS pixels crops one component
-  inside the element, such as magicsort's board or Mixdrop's shop tab. It must lie inside the
-  element. DOM regions refuse `area`.
-- **Fonts.** `fonts` lists every family that canvas text used in this document since navigation.
-  `systemFonts` lists the ones that were not web fonts.
-- **Art.** `images` lists every image, font and fetch request to the build's origin since
-  navigation, as `{src, loaded}`. `src` is the path; `loaded` is false for a failed request or a
-  status of 400 or more.
-- **Scope.** Font and art evidence is per document, not per region. The recorder cannot tell
-  which draw is inside a crop without engine data, and engine data is untrusted.
-  Each observation says `evidenceScope: 'document'`.
+  inside the element. It must lie inside the element. DOM regions refuse `area`.
+- **DOM over the crop.** Visible DOM elements that overlap the crop are measured as the DOM
+  adapter measures them, and their fonts join the region's fonts.
+- **Session reference.** The observation names its session id and its place in the session.
+
+At the end of a session, `recorder.sessionEvidence()` returns:
+
+- `fonts`: every family that canvas text used in the session;
+- `systemFonts`: those whose file did not come from the build (see below);
+- `art`: the set of build file paths that the page or a worker loaded, each with `loaded`.
+  `loaded` is true only when the request succeeded and the host decoded the same build file in a
+  separate clean page: an image through `createImageBitmap`, a font through `FontFace`.
+
+**Which fonts the build ships.** The host reads the name table of each font file in the build
+directory. A used font counts as shipped only when its family and PostScript name match one of
+them. A font from a CDN, from `local()` or from the system counts as a system font. A glyph that
+the shipped fonts do not cover, such as an emoji or a star, falls back to a system font too.
 
 **Refusals.** These keep the result `unverified`:
 
 | Case | Reason |
 | --- | --- |
-| No recorder, or it was installed after navigation | `canvas needs the canvas recorder` |
+| No recorder, or it was installed after navigation or after another init script | `canvas needs the canvas recorder` |
 | The recorder's script did not parse first in the document | `canvas recorder armed late` |
-| A child frame attached during the session | `canvas evidence does not cover frames` |
-| A worker drew canvas text, or a worker could not be watched | `canvas text in a worker` |
-| `HTMLText`-style SVG images or bitmap-font files were loaded | `canvas text path not recorded` |
-| A draw's text or font was not a string, or resolution failed | `canvas font unresolved` |
+| A second script used the recorder's URL | `canvas recorder forged` |
+| The probe element's computed font did not match what was set | `canvas font probe restyled` |
+| A child frame or a new page (popup) attached during the session | `canvas evidence does not cover frames` |
+| A shared or service worker started, or a dedicated worker could not be watched | `canvas evidence does not cover this worker` |
+| A worker drew canvas text | `canvas text in a worker` |
+| An SVG image holding `<text>` or `<foreignObject>` was drawn | `canvas text path not recorded` |
+| A build font file was loaded but no recorded text used its family | `canvas text path not recorded` |
+| A draw's font could not be resolved | `canvas font unresolved` |
 | `2d-rig` mascot | unchanged: `2d rig needs engine adapter` |
 
-Workers: the recorder attaches to each dedicated worker before it runs, through
-`Target.setAutoAttach` with `waitForDebuggerOnStart`, and installs the same wrapper there. A worker
-has no document to resolve fonts, so any text draw there refuses. Pixi's image workers draw no
-text. This path is not measured yet; if it cannot be built, a page with workers stays `unverified`.
+The unused-font rule catches engines that draw text from font files without the 2D context, such
+as signed-distance-field text. It also refuses a build that loads a font it never uses.
 
-Bitmap fonts and `HTMLText` are found by file structure: a BMFont header, or an SVG image that
-holds `<foreignObject>`. This is structure parsing, not a judgment of meaning.
+**Not detectable.** Text drawn as vector paths, or baked into image art, leaves no text record.
+The font rules cannot see it. Only the judge sees it. See open decision 3.
 
 The recorder adds and removes one probe element per draw, so a page that watches DOM mutations
 can see it. Collection runs in its own browser session, apart from frame-timing checks, because
@@ -154,35 +196,43 @@ each draw pauses the page.
 
 ### 2. Checker changes
 
-- `validateRegion` accepts both adapters. A canvas observation needs `fonts`, `systemFonts`,
-  `images`, `evidenceScope`, `styles: []` and the frames. A canvas reference needs only
-  `tolerance.paletteDistance`; border tolerances stay DOM-only.
-- `prepareVisualQuality` fails an adapter change (`adapter mismatch`). A changed `area` is a setup
-  error and blocks. Font, art, palette and mascot checks run for both adapters. Border checks run
-  for DOM only.
-- A canvas observation with any `systemFonts` fails: `canvas text used a system font`. A system
-  font depends on the host, so it cannot match a locked reference on another host.
-- The font and art rules stay as they are: font set equality and the loaded-art count.
+- `validateRegion` accepts both adapters. A canvas observation needs its frames, palette,
+  `styles: []`, its session id and its place in the session. A canvas reference region needs
+  only `tolerance.paletteDistance`; border tolerances stay DOM-only.
+- The checker also takes `sessions`, the session evidence. The reference holds the same.
+- Per session: the navigation script id and the ordered region list must match the reference;
+  otherwise it blocks (setup error). `systemFonts` must be empty: `canvas text used a system font`.
+  `fonts` must equal the reference's: `actual font set mismatch`. Every reference art path must be
+  present and `loaded`: `missing or failed art: <path>`. Any failed load fails too.
+- Per region: `adapter mismatch` fails; a changed `area` blocks; palette and mascot checks run
+  for both adapters; border checks run for DOM only; DOM fonts over the crop must equal the
+  reference's.
+- The DOM adapter's own rules do not change.
 
-### 3. Lock a reference
+### 3. Reference captures and their approval
 
-`lockVisualReference({observations, tolerances})` returns `visual-reference/v1`. It refuses
-duplicate region ids, observations from more than one build identity, a region without its own
-tolerance, and a canvas region with `systemFonts`. It then validates the result with the
-checker's own checks. It cannot know whether a build was approved. Approval is recorded outside
-the module; core's `visual_reference_register` freezes the approved file.
+**Who collects.** Core collects reference captures, with the recorder, on the same host setup as
+J1 (`play_gate`). A game's runner never collects a reference: its font and art fields would be
+game-run. The same setup also keeps WebGL colour output comparable.
 
-**Proposed reference captures.** None is approved. Each needs an approver who is not the author
-of the change under test. The approver compares each capture with the game's concept art and
-records the capture hashes and the source commit.
+`lockVisualReference({observations, sessions, tolerances})` returns `visual-reference/v1`. It
+refuses duplicate region ids, more than one build identity, a region without its own tolerance,
+and any session with `systemFonts`. It then validates the result with the checker's own checks.
+It cannot know whether a build was approved.
+
+**Approval.** An approver who did not author the change under test compares each capture with the
+game's concept art. The approval records the capture hashes and the source commit. Core's
+`visual_reference_register` freezes the approved file.
+
+**Proposed captures.** None is approved.
 
 | Game | Region | Proposed source | Note |
 | --- | --- | --- | --- |
-| Mixdrop | `launch/card` (DOM) | Mixdrop main build | DOM; the collector already reads it today |
-| Mixdrop | `home/shop-tab` | Mixdrop main build, save past the guided start | Check that main has the Shop tab before capture |
-| Mixdrop | `guided/level-1` | Board style: main build, level 1, with an `area` that excludes the hand | The hand is new in PR 73. It needs a separately approved capture; until then it stays `unverified` |
-| magicsort | `tutorial/board` | magicsort main build, level 1 board, with a board `area` | Capture only after magicsort ships its font; today the lock would refuse it |
-| magicsort | guidance overlay | none yet | New in its open card; needs a separately approved capture |
+| Mixdrop | `launch/card` (DOM) | Mixdrop main build | Its text uses `system-ui`, so it is host-dependent like all DOM text today |
+| Mixdrop | `home/shop-tab` | Mixdrop main build, save past the guided start | Check that main has the Shop tab first |
+| Mixdrop | `guided/level-1` | none yet | The moving hand is new in PR 73. A fixed `area` cannot cut it out. It stays `unverified` until it has its own approved capture |
+| magicsort | `tutorial/board` | magicsort main build, after a separate change ships its font | That font change cannot baseline itself; it stays `unverified` |
+| magicsort | guidance overlay | none yet | New in its open card; needs its own approved capture |
 
 Tolerances come from the approved build, before any edit: the largest palette distance across
 three captures of the same state, plus a margin the approver sets.
@@ -192,65 +242,71 @@ three captures of the same state, plus a margin the approver sets.
 Measured gap: core PR 1637's judge route needs a maker token and a core build id. Only the CLI's
 `play_gate` calls it. No route lets a game's runner call it.
 
-- **J1, the trusted gate.** Core `play_gate` installs the recorder, collects the regions on the
-  build it serves, judges with its own client and stores the result. Only this result counts at
-  completion and publishing.
-- **J2, the runner bridge.** Core adds a CLI command that reads `visual-judge-request/v1` on stdin
-  and writes `visual-judge-answer/v1`. It reuses PR 1637's judge client. This module adds
+- **J1, the trusted gate.** Core `play_gate` installs the recorder, runs each session, judges with
+  its own client and stores the result. Only this result counts at completion and publishing.
+- **J2, the runner preview.** Core adds a CLI command that reads `visual-judge-request/v1` on
+  stdin and writes `visual-judge-answer/v1`. It reuses PR 1637's judge client, with its own rate
+  limit so previews cannot spend J1's (PR 1637 sets `VISUAL_PER_HOUR = 30`). This module adds
   `commandJudge(command, args, {timeoutMs})`. It runs a command the host names, without a shell.
-  It accepts only an answer with the same key and one closed choice per question. A non-zero exit,
-  a timeout, malformed output or more than 8 MiB of output makes every choice `unclassified`. On
-  timeout it kills the whole process group. The module still holds no credentials and no
-  word-based judge.
+  It accepts only an answer with the same key and one closed choice per question. A non-zero
+  exit, a timeout, malformed output or more than 8 MiB of output makes every choice
+  `unclassified`. On timeout it kills the whole process group.
+- **A preview never reads as a pass.** A report judged through `commandJudge` has status
+  `preview-pass` instead of `pass`. `assertVisualReport` refuses it. Failures and `unverified`
+  keep their names.
 
-A runner's result through J2 is a preview. It is never a trusted receipt.
+The module still holds no credentials and no word-based judge.
 
 ### 5. Changes by repository
 
 | Repository | Change | When |
 | --- | --- | --- |
-| ongame-cli | `installCanvasRecorder`, `chromium-canvas/v1`, `area`, checker rules, `lockVisualReference`, `commandJudge`; update visual-quality.md "Checker contract"; unit and browser tests | After this design is approved |
-| core | Bundle the new module; `play_gate` installs the recorder and collects canvas regions; capture schema accepts `adapter`, `area`, `systemFonts`, `evidenceScope`; J2 command; approval record on registration | After PR 1637 merges |
-| Mixdrop | Re-vendor the checker; install the recorder before `goto`; add `area` for the shop tab; pass the approved reference and `commandJudge` | A card for Mixdrop's owner, after i_wrhbq17g |
-| magicsort | Ship its font as a web font and load it before any text; a runner with the recorder; a board `area` | A card for magicsort's owner, after i_bmjpy8fc |
+| ongame-cli | Recorder, sessions, `chromium-canvas/v1`, `area`, checker rules, `lockVisualReference`, `commandJudge`, `preview-pass`; update visual-quality.md "Checker contract"; unit and browser tests | After this design is approved |
+| core | Bundle the new module; `play_gate` installs the recorder, runs fixed sessions, decodes build files, reads build font names; reference collection and approval record; capture schema for sessions and `area`; J2 command with its own limit | After PR 1637 merges |
+| Mixdrop | Re-vendor the checker; install the recorder before `goto` and before its save-seeding init script; fixed sessions; `commandJudge` for previews | A card for Mixdrop's owner, after i_wrhbq17g |
+| magicsort | Ship its font as a web font and load it before any text; a runner with the recorder; a board `area`; fixed sessions | A card for magicsort's owner, after i_bmjpy8fc |
 
 ### What magicsort needs beyond Mixdrop
 
 1. **A shipped font.** It names Baloo 2 but ships no font file. On the Linux test host, Baloo 2,
    Nunito and Fredoka are not installed, and `system-ui` maps to a CJK font, WenQuanYi Zen Hei.
    The probe's text in that case used WenQuanYi Zen Hei. So magicsort's text most likely does
-   too; this is inferred, not measured on its build. Either way, the check fails with
-   `canvas text used a system font` until magicsort ships and loads its font.
-2. **Worker texture loads.** Its PNG and JPG art loads in Pixi's image workers. Art evidence must
-   come from the context's network events, which include workers (measured).
+   too; this is inferred, not measured on its build. Either way, its sessions fail with
+   `canvas text used a system font` until it ships and loads its font.
+2. **Worker texture loads.** Its PNG and JPG art loads in Pixi's image workers. Its art evidence
+   must come from the context's network events, which include workers (measured).
 3. **A board crop.** `tutorial/board` needs `area` inside `canvas.hud2d`.
 4. **A pushed runner and region list.** Its collector is on its card, not in its repository.
 5. **References after the font fix.** See the table in section 3.
 
+Mixdrop also needs a glyph check: its Fredoka files cover Latin ranges and general punctuation
+only. Any arrow, star or emoji it draws falls back to a system font and fails. Implementation scans both games' strings
+for such glyphs before the first run.
+
 ## Data flow
 
     installCanvasRecorder(page) -> page.goto(build) -> wrapper parses first -> game draws
-        each text draw: pause -> locals {text, font} -> isolated probe span -> platform fonts
-        each request (page and workers) -> {src, status}
-    collectVisualRegion(page, spec, {recorder}) -> compositor crops (+ area) -> palette
-        + document fonts, systemFonts, images, evidenceScope
-    lockVisualReference(approved observations, tolerances) -> visual-reference/v1
-    checkVisualQuality(reference, observations, judge) -> pass / fail / unverified
-        judge: J1 in play_gate (receipt) or commandJudge -> J2 (preview)
+        each text draw: plain-value arguments -> font read -> pause -> locals {text, font}
+            -> shadow-root probe in an isolated world -> platform fonts
+        each request (page and workers) -> {path, status}; SVG images scanned for text
+    collectVisualRegion(page, spec, {recorder}) -> compositor crops (+ area) -> palette, DOM fonts
+    recorder.sessionEvidence() -> fonts, systemFonts (build font names), art (host-decoded)
+    lockVisualReference(core-collected, approved captures) -> visual-reference/v1
+    checkVisualQuality(reference, observations, sessions, judge) -> pass / fail / unverified
+        judge: J1 in play_gate (receipt) or commandJudge -> J2 (preview-pass at best)
 
 ## Failure paths
 
 | Case | Result |
 | --- | --- |
-| Canvas without the recorder, or armed late | Collection refuses; `unverified` |
-| Child frame, worker text, `HTMLText` or bitmap font | Collection refuses; `unverified` |
-| Text drawn before its web font loaded | `canvas text used a system font`, `fail` |
-| Web font failed to load | `canvas text used a system font`, `fail` |
-| Page forges the font getter | Ignored; the recorder reports the real font |
-| Texture 404 or failed request, page or worker | `missing or failed art`, `fail` |
+| Any refusal in section 1 | Collection refuses; `unverified` |
+| Text drawn before its web font loaded, or a web font failed | `canvas text used a system font`, `fail` |
+| A glyph outside the shipped fonts | `canvas text used a system font`, `fail` |
+| Page forges the font getter, `valueOf`, a recorder script or probe CSS | Measured: ignored or refused |
+| Texture 404, failed request or undecodable file, page or worker | `missing or failed art`, `fail` |
 | Palette drift in the crop | `palette distance`, `fail` |
 | Region moved from DOM to canvas | `adapter mismatch`, `fail` |
-| Area changed between reference and run | blocks, `unverified` |
+| Area, navigation script or region order changed | blocks, `unverified` |
 | Judge command missing, slow, malformed or wrong key | all `unclassified`, `unverified` |
 | Lock with mixed builds, duplicate ids, no tolerance or system fonts | `lockVisualReference` throws |
 
@@ -258,42 +314,58 @@ A runner's result through J2 is a preview. It is never a trusted receipt.
 
 Red first, on a Linux host, never on GitHub. A known-good control runs before each failure case.
 
-- Unit tests (CI on Linux, macOS and Windows): canvas observation validation and each failure
-  above; `lockVisualReference` refusals; `commandJudge` with a fixture command for an answer, a
-  wrong key, malformed output, a non-zero exit and a timeout.
-- Browser test (explicit lane, like `test/visual-quality-browser.mjs`): the probe's cases with
-  pixi.js 8.19.0 and 8.22.0. Control passes the numeric checks. Delayed font, failed font, 404
-  texture in a worker, forged getter, late recorder, child frame, worker text and `HTMLText` each
-  give their row above. Restoring the control passes again.
-- Mixdrop and magicsort: each runner, on a scratch clone, collects its canvas regions. With an
-  approved reference and J2 under a maker session, each returns `pass` or a named `fail`.
+- Unit tests (CI on Linux, macOS and Windows): canvas observation and session validation and
+  each failure above; `lockVisualReference` refusals; `commandJudge` with a fixture command for an
+  answer, a wrong key, malformed output, a non-zero exit and a timeout; `preview-pass` refused by
+  `assertVisualReport`.
+- Browser test (explicit lane, like `test/visual-quality-browser.mjs`): the probe's honest, lying
+  and red-control runs, with pixi.js 8.19.0 and 8.22.0. Add: late recorder, child frame, popup,
+  worker text, undecodable image, unused build font, a star glyph outside the font, and a
+  `lang` case. Restoring the control passes again.
+- Mixdrop and magicsort: each runner, on a scratch clone, collects its canvas sessions. With an
+  approved reference and J2 under a maker session, each returns `preview-pass` or a named `fail`.
+  The trusted `pass` comes only from J1 in core.
 - A fixture judge that returns `match` proves numeric behaviour only, never visual quality.
 
-## How this revision answers the 2026-12-03 review
+## How this revision answers the reviews
 
-1. **Judge and runner outside the boundary.** Each change now has a named repository and owner
-   (section 5). This card alone cannot meet its done line; see the open decisions.
-2. **PR 73 cannot approve itself.** Proposed captures come from main where the state exists.
-   New states need a separate approver. None is approved.
+2026-12-03 review:
+
+1. **Judge and runner outside the boundary.** Each change has a named repository and owner
+   (section 5). This card alone cannot meet its done line; see open decision 6.
+2. **PR 73 cannot approve itself.** Proposed captures come from main where the state exists, and
+   core collects them. New states stay `unverified` until separately approved.
 3. **Font availability is not the font used.** The recorder measures at draw time (measured).
-4. **Game hooks can forge metadata.** No engine metadata is used. A lying page was measured.
+4. **Game hooks can forge metadata.** No engine metadata is used. Five page attacks were measured.
 5. **Inactive three.js scenes.** No scene data is used; art evidence comes from the network.
-6. **Generated textures and render targets.** Only fetched files count as art loads. A generated
-   texture is never "missing art". Its look is the judge's question.
+6. **Generated textures and render targets.** Only fetched build files count as art loads. A
+   generated texture is never "missing art". Its look is the judge's question.
+
+2026-12-04 review, blockers: the `valueOf` switch, forged recorder scripts and probe CSS are fixed
+and measured (red without the fixes, green with them). Text outside the 2D context is refused
+where it is detectable (SVG text, unused build fonts, workers, frames, popups); paths and baked
+text remain a stated limit. Major findings: evidence is per session with a fixed script; art must
+decode; shipped fonts are matched by name to build files; core collects references; previews
+cannot read as a pass. Minor findings are in "Not measured yet" and in Verification.
 
 ## Open decisions
 
-1. Approve the draw-time recorder and network evidence as the canvas contract.
-2. Canvas text must use web fonts the build ships. This fails magicsort until it ships its font.
-3. Canvas font and art evidence is per document, not per region. Accept this, or name another
-   trusted source for per-region attribution.
-4. Who approves reference captures, and how the tolerance margin is set.
-5. Approve J2, the core CLI judge command, and its owner after PR 1637.
-6. The card's done line needs J2 and a Mixdrop card. Proposed: this card delivers the ongame-cli
-   module and its tests; the Mixdrop card owns the runner's end-to-end `pass` or `fail`.
+1. Approve the draw-time recorder, session evidence and host-decoded art as the canvas contract.
+2. Canvas text must use fonts the build ships. This fails magicsort until it ships its font, and
+   fails any game that draws an emoji or symbol outside its fonts.
+3. Text drawn as vector paths or baked into image art is not detectable. Accept the judge as its
+   only check, or rule that canvas results can never `pass`.
+4. Font and art evidence is per session, not per region. Accept this, or name another trusted
+   source for per-region attribution.
+5. Who approves reference captures, and how the tolerance margin is set.
+6. The card's done line says the Mixdrop runner returns `pass` or `fail`. A runner can only reach
+   `preview-pass` through J2; a trusted `pass` comes only from core J1. Proposed: this card
+   delivers the ongame-cli module and its tests; the Mixdrop card owns the runner's preview; core
+   owns J1 and J2.
 
 ## NOT in scope
 
-- Pixi 7, Unity, Phaser and engines that draw text without the 2D context: they still refuse.
+- Pixi 7, Unity, Phaser and engines that draw text without the 2D context: they refuse where
+  detectable, as above.
 - A visual model verdict on fonts.
 - Any change to the DOM adapter's rules.
