@@ -305,21 +305,36 @@ const IMAGE_TYPES = {png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:
 const recorders = new WeakMap(), recordedPages = new WeakSet();
 
 // The wrapper runs before any page script and cannot be replaced. It turns every argument into a plain value
-// first (page valueOf code runs here), then reads the font with the browser's own getters, then draws with plain
-// values only. No page code runs between the read and the draw. The debugger pauses on the draw line.
+// first (page valueOf code runs here), then reads the font and the language with the browser's own getters, then
+// draws with plain values only. No page code runs between the read and the draw. The debugger pauses on the draw line.
+// The language is the context's own lang, else the nearest lang attribute of the canvas element, across shadow roots;
+// fallback fonts can depend on it.
 function recorderSource(url) {
   const draw = '        return apply(native, this, args); } }[m];', transfer = '      return apply(nativeTransfer, this, arguments); } }.transferControlToOffscreen;';
   const lines = [
     '(() => {',
     '  const apply = Reflect.apply, getOwn = Object.getOwnPropertyDescriptor, define = Object.defineProperty, S = String, N = Number;',
+    '  const closest = Element.prototype.closest, getAttribute = Element.prototype.getAttribute, getRoot = Node.prototype.getRootNode, getHost = getOwn(ShadowRoot.prototype, "host").get;',
+    '  const languageOf = canvas => {',
+    '    try {',
+    '      for (let node = canvas, i = 0; node && i < 64; i++) {',
+    '        const found = apply(closest, node, ["[lang]"]);',
+    '        if (found) return S(apply(getAttribute, found, ["lang"]));',
+    '        try { node = apply(getHost, apply(getRoot, node, []), []); } catch { node = null; }',
+    '      }',
+    '    } catch {}',
+    '    return null;',
+    '  };',
     '  for (const C of [globalThis.CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) {',
     '    if (typeof C !== "function") continue;',
     '    const get = name => getOwn(C.prototype, name)?.get, getFont = get("font"), getStretch = get("fontStretch"), getCaps = get("fontVariantCaps");',
+    '    const getLang = get("lang"), getCanvas = get("canvas");',
     '    for (const m of ["fillText", "strokeText"]) {',
     '      const native = C.prototype[m];',
     '      const w = { [m](text, x, y, maxWidth) { if (arguments.length < 3) return apply(native, this, arguments);',
     '        const t = S(text), args = arguments.length > 3 && maxWidth !== undefined ? [t, N(x), N(y), N(maxWidth)] : [t, N(x), N(y)];',
     '        const recordedText = t, recordedFont = apply(getFont, this, []), recordedStretch = getStretch ? apply(getStretch, this, []) : "normal", recordedCaps = getCaps ? apply(getCaps, this, []) : "normal";',
+    '        const ownLang = getLang ? S(apply(getLang, this, [])) : "inherit", recordedLang = ownLang !== "inherit" ? ownLang : languageOf(apply(getCanvas, this, []));',
     draw,
     '      define(C.prototype, m, {value: w, writable: false, configurable: false, enumerable: true});',
     '    }',
@@ -336,7 +351,7 @@ function recorderSource(url) {
 }
 
 // The probe element. It sits in a closed shadow root whose host resets every property, so page CSS cannot restyle it.
-function probeElement({text, font, stretch, caps}) {
+function probeElement({text, font, stretch, caps, lang}) {
   const host = document.createElement('span'), root = host.attachShadow({mode:'closed'});
   const sheet = document.createElement('style');
   sheet.textContent = ':host { all: initial !important; position: fixed !important; left: -10000px !important; top: 0 !important; }';
@@ -345,6 +360,7 @@ function probeElement({text, font, stretch, caps}) {
   if (stretch !== 'normal') span.style.fontStretch = stretch;
   if (caps !== 'normal') span.style.fontVariantCaps = caps;
   span.style.whiteSpace = 'pre'; span.textContent = text;
+  if (lang !== null) span.setAttribute('lang', lang);
   root.append(sheet, span); document.documentElement.appendChild(host); span.getBoundingClientRect();
   const specified = span.style.fontFamily;
   globalThis.ongameCanvasProbe = {host, ok:Boolean(specified) && getComputedStyle(span).fontFamily === specified};
@@ -445,10 +461,10 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
         if (!hit.includes(breakpointId)) return;
         const local = top.scopeChain.find(s => s.type === 'local');
         const {result} = await cdp.send('Runtime.getProperties', {objectId:local.object.objectId, ownProperties:true});
-        const [text, font, stretch, caps] = ['recordedText', 'recordedFont', 'recordedStretch', 'recordedCaps'].map(name => result.find(v => v.name === name)?.value);
-        if ([text, font, stretch, caps].some(v => v?.type !== 'string')) return void refuse('canvas font unresolved');
+        const [text, font, stretch, caps, lang] = ['recordedText', 'recordedFont', 'recordedStretch', 'recordedCaps', 'recordedLang'].map(name => result.find(v => v.name === name)?.value);
+        if ([text, font, stretch, caps].some(v => v?.type !== 'string') || !(lang?.type === 'string' || lang?.subtype === 'null')) return void refuse('canvas font unresolved');
         if (!drawsText(text.value)) return; // canvas draws ASCII whitespace as plain spaces: no pixels
-        const used = await resolveFonts({text:text.value, font:font.value, stretch:stretch.value, caps:caps.value});
+        const used = await resolveFonts({text:text.value, font:font.value, stretch:stretch.value, caps:caps.value, lang:lang.type === 'string' ? lang.value : null});
         state.records.push({text:text.value, font:font.value, used});
       } catch { if (!state.closed) refuse('canvas font unresolved'); }
       finally { await cdp.send('Debugger.resume').catch(() => {}); }
@@ -485,12 +501,16 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
 
     // File loads of the page and its workers, from the browser's network layer.
     const entries = new WeakMap();
-    const onRequest = request => { const entry = {url:request.url(), done:false, ok:false, redirect:false}; entries.set(request, entry); state.requests.push(entry); };
+    const onRequest = request => {
+      const entry = {url:request.url(), resourceType:request.resourceType(), contentType:'', done:false, ok:false, redirect:false};
+      entries.set(request, entry); state.requests.push(entry);
+    };
     const onFinished = request => {
       const entry = entries.get(request);
       if (entry) track(request.response().then(response => {
         entry.redirect = Boolean(request.redirectedTo());
         entry.ok = Boolean(response) && response.status() >= 200 && response.status() < 300;
+        entry.contentType = response?.headers()['content-type'] ?? '';
       }).finally(() => { entry.done = true; }));
     };
     const onFailed = request => { const entry = entries.get(request); if (entry) { entry.done = true; entry.ok = false; } };
@@ -546,16 +566,22 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
     while (state.pending.size) await Promise.all([...state.pending]);
   } finally { await closeRecorder(state); }
 
-  // Art: every image and font file that the page or a worker requested. A build file must load and decode.
+  // Art: every image and font file that the page or a worker requested, known by its extension, its request type
+  // (image, font) or its response type (image/*, font/*). A build file must load and decode.
   const files = new Map();
   for (const entry of state.requests) {
     let u; try { u = new URL(entry.url); } catch { continue; }
-    if (entry.redirect || !/^https?:$/.test(u.protocol) || !(ART_FILE.test(u.pathname) || FONT_FILE.test(u.pathname))) continue;
+    const mime = entry.contentType.split(';')[0].trim().toLowerCase(), extension = u.pathname.split('.').pop().toLowerCase();
+    const font = FONT_FILE.test(u.pathname) || entry.resourceType === 'font' || /^(?:font\/|application\/(?:x-)?font)/.test(mime);
+    const image = ART_FILE.test(u.pathname) || entry.resourceType === 'image' || mime.startsWith('image/');
+    if (entry.redirect || !/^https?:$/.test(u.protocol) || !(font || image)) continue;
     const inside = u.origin === base.origin && u.pathname.startsWith(base.pathname);
     const file = inside ? buildPath(u.pathname.slice(base.pathname.length)) : null;
     const path = file ?? (inside ? u.pathname : u.href), ok = entry.done && entry.ok;
     if (!inside && ok) continue; // a file from outside the build is not build art
-    files.set(path, {file, ok:(files.get(path)?.ok ?? true) && ok});
+    const before = files.get(path);
+    files.set(path, {file, ok:(before?.ok ?? true) && ok, font:Boolean(before?.font) || font,
+      type:before?.type || IMAGE_TYPES[extension] || (mime.startsWith('image/') ? mime : '')});
   }
   // Web fonts: one that loaded by URL from a build file is a build font, whatever its file name. Any other source
   // (script bytes, data:, blob:, another origin) makes its family a system font.
@@ -564,7 +590,7 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
     let u = null; try { u = new URL(src); } catch {}
     const file = u && /^https?:$/.test(u.protocol) && u.origin === base.origin && u.pathname.startsWith(base.pathname)
       ? buildPath(u.pathname.slice(base.pathname.length)) : null;
-    if (file) { fontPaths.add(file); if (!files.has(file)) files.set(file, {file, ok:true}); }
+    if (file) { fontPaths.add(file); if (!files.has(file)) files.set(file, {file, ok:true, font:true, type:''}); }
     else if (family) foreignFamilies.add(family);
     else refuse('canvas font unresolved: a web font from outside the build has no family name');
   }
@@ -578,9 +604,9 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
   const decoderContext = await state.page.context().browser().newContext();
   try {
     const decoder = await decoderContext.newPage();
-    for (const [path, {file, ok}] of [...files].sort(([a], [b]) => a < b ? -1 : 1)) {
+    for (const [path, {file, ok, font: requestedFont, type}] of [...files].sort(([a], [b]) => a < b ? -1 : 1)) {
       const bytes = ok && file ? await readBuildFile(buildDirectory, file) : null;
-      const font = FONT_FILE.test(path) || fontPaths.has(path), extension = path.split('.').pop().toLowerCase();
+      const font = requestedFont || fontPaths.has(path);
       const decoded = bytes !== null && await decoder.evaluate(async ({b64, font, type}) => {
         const data = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         try {
@@ -592,8 +618,8 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
           const bitmap = await createImageBitmap(new Blob([data], {type}));
           const ok = bitmap.width > 0 && bitmap.height > 0; bitmap.close(); return ok;
         } catch { return false; }
-      }, {b64:bytes.toString('base64'), font, type:IMAGE_TYPES[extension] ?? ''});
-      if (decoded && extension === 'svg') keepSvg({bytes, type:'image/svg+xml'});
+      }, {b64:bytes.toString('base64'), font, type});
+      if (decoded && !font && svgType(type)) keepSvg({bytes, type:'image/svg+xml'});
       if (decoded && font) {
         try { buildFonts.push({path, ...fontFileNames(bytes)}); }
         catch { refuse(`canvas font unresolved: ${path} is not a readable font file`); }

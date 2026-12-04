@@ -47,14 +47,15 @@ const files = {
   'offscreen-worker.js': `onmessage = e => { const x = e.data.getContext('2d'); x.font = '20px serif'; x.fillText('W', 0, 20); postMessage('drawn'); };`,
   'nest-worker.js': `const w = new Worker('/nested-tex-worker.js'); w.onmessage = e => postMessage(e.data);`,
   'nested-tex-worker.js': `fetch('/nested-art.png').then(r => r.blob()).then(createImageBitmap).then(b => postMessage(b.width));`,
-  'nested-art.png': PNG,
+  'nested-art.png': PNG, 'tex': PNG, 'tex-bad': Buffer.from('not an image either'),
   'shared-worker.js': `onconnect = e => e.ports[0].postMessage('s');`,
   'popup.html': '<!doctype html><title>popup</title>',
 };
 let html = '', pixi = null;
 const server = createServer((req, res) => {
   const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.slice(1)) || 'index.html';
-  const type = {html:'text/html; charset=utf-8', js:'text/javascript', ttf:'font/ttf', png:'image/png', svg:'image/svg+xml'}[name.split('.').pop()];
+  const type = ['tex', 'tex-bad'].includes(name) ? 'image/png' // textures served without a file extension
+    : {html:'text/html; charset=utf-8', js:'text/javascript', ttf:'font/ttf', png:'image/png', svg:'image/svg+xml'}[name.split('.').pop()];
   const body = name === 'index.html' ? html : name === 'pixi.js' ? pixi : files[name];
   if (body === undefined || body === null) return void res.writeHead(404).end();
   res.setHeader('content-type', type ?? 'application/octet-stream');
@@ -150,6 +151,7 @@ try {
     ['a glyph outside the shipped font', game({text:'Play 星'}), 'canvas text used a system font'],
     ['a texture 404', game({after:`const m = new Image(); m.src = '/missing.png'; await m.decode().catch(() => {});`}), 'missing or failed art: missing.png'],
     ['an undecodable image', game({after:`const b = new Image(); b.src = '/bad.png'; await b.decode().catch(() => {});`}), 'missing or failed art: bad.png'],
+    ['an undecodable texture without a file extension', game({after:`const b = new Image(); b.src = '/tex-bad'; await b.decode().catch(() => {});`}), 'missing or failed art: tex-bad'],
     ['a font getter and Reflect.apply that lie', game({
       before:`const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
         Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', {get() { return '700 40px GameFont'; }, set(v) { d.set.call(this, v); }, configurable: true});
@@ -246,6 +248,20 @@ try {
   await expectCase('an SVG that nests a plain SVG', async () => {
     await session(game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><image width="80" height="20" href="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>') + '"/></svg>')`)}));
     ok('GREEN (an SVG that nests a plain SVG): the session evidence is returned');
+  });
+  await expectCase('a texture without a file extension', async () => {
+    const result = await session(game({after:`const t = await (await fetch('/tex')).blob(); ctx.drawImage(await createImageBitmap(t), 300, 250);`}));
+    assert.ok(result.sessions[0].art.some(a => a.path === 'tex' && a.loaded), JSON.stringify(result.sessions[0].art));
+    ok('GREEN (a texture without a file extension): its response type puts it in the session art');
+  });
+  await expectCase('canvas text under its own language', async () => {
+    const result = await session(game({after:`const d = document.createElement('div'); d.lang = 'ja'; const host = document.createElement('div'); d.appendChild(host);
+      const c = document.createElement('canvas'); host.attachShadow({mode: 'closed'}).appendChild(c); document.body.appendChild(d);
+      const x = c.getContext('2d'); x.font = '700 40px GameFont'; x.fillText('Play 12', 0, 40); x.lang = 'ko'; x.fillText('Play 12', 0, 80);
+      const o = new OffscreenCanvas(100, 50).getContext('2d'); o.font = '700 40px GameFont'; o.fillText('Play 12', 0, 40);`}));
+    assert.deepEqual(result.sessions[0].fonts, [family[0]], JSON.stringify(result.sessions[0]));
+    assert.deepEqual(result.sessions[0].systemFonts, []);
+    ok('GREEN (canvas text in a shadow root under lang="ja", with ctx.lang="ko", and on an OffscreenCanvas): the shipped font still passes');
   });
   const japanese = await check(await session(game({lang:'ja'})));
   assert.equal(japanese.status, 'pass', JSON.stringify(japanese));

@@ -318,6 +318,10 @@ now a test in `test/visual-quality-canvas-browser.mjs` or `test/visual-quality-c
 - The judge command could hold the host open through a helper, and a wrapping function turned
   `preview-pass` into `pass`. Both are fixed. A crafted font name table could exhaust memory;
   name records are now capped.
+- A second Codex review: art was known only by file extension, so an extensionless texture escaped
+  the art checks; the request and response types now count too. The probe ignored a `lang` on the
+  canvas; it now uses the canvas's language. On this Linux host the fallback for 星 is the same
+  font under en, ja, zh and ko, so that change is not measured here.
 
 ## Data flow
 

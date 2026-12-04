@@ -194,8 +194,10 @@ const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl})
 - `sessionEvidence` returns `{id, script, regions, fonts, systemFonts, art}`. `fonts` lists the
   font families that canvas text used. `systemFonts` lists the ones that did not come from a build
   font file with the same family and PostScript name. `art` lists each image and font file the
-  page or a worker requested. Its `loaded` is true only when the request succeeded and the file
-  decodes in a clean page.
+  page or a worker requested, known by its extension, its request type or its response type. Its
+  `loaded` is true only when the request succeeded and the file decodes in a clean page.
+- The font probe uses the canvas's language: the context's own `lang`, else the nearest `lang`
+  attribute of the canvas element. Fallback fonts can depend on it.
 - Load each web font by URL from a font file in the build, for example
   `new FontFace(name, 'url(fonts/game.woff2)')` or a CSS `@font-face` rule. A font made from bytes
   in script, or loaded from a `data:`, `blob:` or other-origin URL, is not shipped. Every font with
@@ -221,7 +223,9 @@ instruction, or one the parser rejects but Chromium still draws.
 **Limits.** Text drawn as vector paths, or baked into image art, leaves no text record. Text that
 a worker draws reaches the page only as an image, so it is the same case. The font rules cannot
 see this text; only the semantic judge sees it. Art covers png, jpg, jpeg, webp, gif, avif and svg
-images and ttf, otf, woff and woff2 fonts. Other file types are not checked.
+images and ttf, otf, woff and woff2 fonts, and any request the browser marks as an image or font
+or that returns an `image/` or `font/` type. A script `fetch` of an image without such a name that
+fails gives no type, so it is not checked.
 
 #### References
 
