@@ -16,6 +16,8 @@ function start() {
   document.querySelector('#guide').textContent = 'Tap the star to finish this level';
   emit({type:'guidance', level, step:'tap-star'});
 }
+// A phone game adds one history entry at start-up, so the back key closes something instead of leaving the page.
+if (mode === 'history-entry') history.pushState({ongame:'back'}, '');
 if (mode !== 'missing') {
   show(mode === 'menu-first' || localStorage.getItem('played') ? 'menu' : 'tutorial');
   emit({type:'inventory', locked:['shop','league'], unlocked:[]});

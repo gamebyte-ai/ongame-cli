@@ -46,6 +46,11 @@ try {
     assert.equal(browser.contexts().length, 0);
     console.log('PASS Vite SSR control: six guided levels with browser timestamps');
   }
+  // A same-page history entry, and the back press that closes it, keep the page: neither is a navigation.
+  const backKey = await run('history-entry', {play:async page => { await play(page); await page.goBack(); }});
+  assert.equal(backKey.completedLevels, 6);
+  assert.equal(browser.contexts().length, 0);
+  console.log('PASS history entry at start-up and back press: six guided levels');
   for (const [mode, reason] of [['menu-first', /first game screen/], ['menu-between', /menu before/], ['offer-between', /offer before/]]) {
     await assert.rejects(run(mode), error => { console.log(`RED ${mode}: ${error.message}`); return reason.test(error.message); });
     assert.equal(browser.contexts().length, 0);
@@ -59,6 +64,8 @@ try {
     ['missing instrumentation', () => run('missing', {timeoutMs:1000}), /deadline|Timeout/],
     ['play deadline', () => run('good', {timeoutMs:1000,play:() => new Promise(() => {})}), /deadline/],
     ['navigation', () => run('good', {play:async page => { await play(page); await page.reload(); }}), /navigation/],
+    ['reload after a history entry', () => run('history-entry', {play:async page => { await play(page); await page.reload(); }}), /navigation/],
+    ['move to another page', () => run('good', {play:async page => { await play(page); await page.goto(`${url}other`); }}), /navigation/],
     ['page error', () => run('good', {play:async page => { await play(page); const error = page.waitForEvent('pageerror'); await page.evaluate(() => { setTimeout(() => { throw Error('fixture error'); },0); }); await error; }}), /page errors: fixture error/],
   ]) {
     await assert.rejects(operation(), reason);
@@ -69,7 +76,7 @@ try {
   assert.equal(again.completedLevels,6);
   assert.equal(browser.contexts().length,0);
   console.log('GREEN corrected game: fresh storage despite prior completed run; six levels and two unlocks pass');
-  console.log(`PASS ${vite ? 12 : 11} browser checks, 0 failures`);
+  console.log(`PASS ${vite ? 15 : 14} browser checks, 0 failures`);
 } finally {
   try { if (browser) await browser.close(); }
   finally {
