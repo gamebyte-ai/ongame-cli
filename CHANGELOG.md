@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.7.120 — 2026-12-04
+
+- The visual check can judge games drawn on a canvas. `installCanvasRecorder` in
+  `skills/game-verify/visual-quality.mjs` names the platform font of each canvas text draw at the moment of the
+  draw. It also watches every image and font file that the page and its workers load. `collectVisualRegion` collects
+  a canvas region with the recorder, with an optional `area` crop. `recorder.sessionEvidence()` returns the
+  session's fonts, system fonts and art.
+- The checker fails a session when its canvas text used a system font, its font set changed, or its art failed to
+  load or decode. A web font counts as shipped only when it loads by URL from a build font file. The recorder
+  refuses a late or forged recorder, a second document in one session, frames, popups, shared and service workers,
+  a canvas handed to a worker, SVG images with text or that it cannot read, and a loaded build font that no text
+  used. Page text over a canvas crop includes shadow roots, `display: contents` and CSS `content`. Art is found by
+  file extension, request type or response type. The font probe uses the canvas's language. That this changes the
+  font on macOS or Windows is a guess, not measured; on Linux it changed none.
+- Limit: text drawn as vector paths, baked into image art or drawn by a worker leaves no text record. Only the
+  semantic judge sees it.
+- `lockVisualReference` builds `visual-reference/v1` from one build's captures and sessions. `commandJudge` runs a
+  host-named judge command for previews. Its best status is `preview-pass`, also through a wrapping function, and
+  `assertVisualReport` refuses it. Helpers the command leaves cannot hold the host open.
+- Tests: `test/visual-quality-canvas.test.mjs` (unit) and `test/visual-quality-canvas-browser.mjs` (browser lane,
+  with optional pixi.js builds).
+
 ## 1.7.119 — 2026-12-04
 
 - Simple playable requests now use a template build without research, storyboard or a concept-review stop.

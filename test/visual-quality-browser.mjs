@@ -57,8 +57,8 @@ try {
   assert.equal((await checkPalette(await capture(twoColor))).status,'pass');
   console.log('GREEN: restored rendered two-color palette passes (semantic judge stub)');
   await page.setContent('<canvas id="reward" width="64" height="64"></canvas>');
-  await assert.rejects(collectVisualRegion(page,{id:'canvas',selector:'#reward',buildIdentity:control.buildIdentity}), /canvas needs engine adapter/);
-  console.log('BLOCKED unsupported canvas adapter');
+  await assert.rejects(collectVisualRegion(page,{id:'canvas',selector:'#reward',buildIdentity:control.buildIdentity}), /canvas needs the canvas recorder/);
+  console.log('BLOCKED canvas without the canvas recorder');
   const unavailable = await checkVisualQuality({...control,reference});
   assert.equal(unavailable.status,'unverified'); console.log('BLOCKED without Jev: '+unavailable.failures.join('; '));
   // Same crop and collector: moving decoded video -> still video with moving effect -> moving video.
