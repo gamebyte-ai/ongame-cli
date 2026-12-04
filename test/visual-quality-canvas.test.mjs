@@ -188,19 +188,24 @@ test('commandJudge reports a command that cannot start', async () => {
 
 test('commandJudge timeout kills the whole process tree', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'judge-timeout-'));
+  let pids = [];
+  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
   try {
-    const pidFile = join(dir, 'grandchild.pid');
+    const pidFile = join(dir, 'pids');
     const script = `const {spawn} = require('child_process'); const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {stdio:'ignore'});
-      require('fs').writeFileSync(process.argv[1], String(g.pid)); setInterval(() => {}, 1000);`;
+      require('fs').writeFileSync(process.argv[1], process.pid + ' ' + g.pid); setInterval(() => {}, 1000);`;
     const input = canvasFixture();
     input.judge = commandJudge(node, ['-e', script, pidFile], {timeoutMs:1500});
     failure(await checkVisualQuality(input), 'semantic unclassified', 'unverified');
     assert.equal(input.judge.lastError, 'judge command timed out after 1500 ms');
-    const pid = Number(await readFile(pidFile, 'utf8'));
-    const alive = () => { try { process.kill(pid, 0); return true; } catch { return false; } };
-    for (let i = 0; i < 50 && alive(); i++) await new Promise(resolve => setTimeout(resolve, 100));
-    assert.equal(alive(), false, 'grandchild must not outlive the timeout');
-  } finally { await rm(dir, {recursive:true, force:true}); }
+    pids = (await readFile(pidFile, 'utf8')).split(' ').map(Number);
+    for (let i = 0; i < 50 && pids.some(alive); i++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(pids.filter(alive), [], 'the command and its child must not outlive the timeout');
+  } finally {
+    // A broken kill must fail this test, not hang the run: stop what is left.
+    for (const pid of pids.filter(alive)) try { process.kill(pid, 'SIGKILL'); } catch {}
+    await rm(dir, {recursive:true, force:true});
+  }
 });
 
 test('commandJudge refuses malformed setup', () => {

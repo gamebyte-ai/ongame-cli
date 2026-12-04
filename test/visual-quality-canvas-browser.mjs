@@ -177,6 +177,15 @@ try {
     await assert.rejects(collectVisualRegion(canvasPage, {id:'d', selector:'#d', buildIdentity:control.buildIdentity, area:{x:0, y:0, width:4, height:4}}), /area needs a canvas region/);
   } finally { await blank.close(); }
   ok('BLOCKED (canvas without a recorder; area on a DOM region)');
+  const closing = await browser.newContext();
+  try {
+    html = game();
+    const page = await closing.newPage(), recorder = await installCanvasRecorder(page, {session:'play', script:'play-v1'});
+    await page.goto(`${origin}/`);
+    await page.close();
+    await assert.rejects(recorder.sessionEvidence({buildDirectory:scratch, buildUrl:`${origin}/`}), /canvas recorder already closed/);
+  } finally { await closing.close(); }
+  ok('BLOCKED (the page closed mid-session)');
 
   const nested = await session(game({after:`await new Promise(r => { const w = new Worker('/nest-worker.js'); w.onmessage = r; });`}));
   assert.ok(nested.sessions[0].art.some(a => a.path === 'nested-art.png' && a.loaded), JSON.stringify(nested.sessions[0].art));
