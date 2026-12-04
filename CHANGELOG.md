@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.119 — 2026-12-04
+
+- Simple playable requests now use a template build without research, storyboard or a concept-review stop.
+- The agent judges the whole request. Detailed games and explicit research requests retain their existing flow.
+- Template customization must deliver the requested loop and pass the existing play checks.
+- Existing games keep their identity and path; template menus and reference images do not restart visual planning.
+
 ## 1.7.118 — 2026-12-03
 
 - The fresh first-play check (`playOnboarding` in `skills/game-verify/onboarding.mjs`) no longer refuses a game

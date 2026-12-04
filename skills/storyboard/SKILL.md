@@ -10,6 +10,10 @@ generation credits.
 **Skip it** when there is nothing for it to hold: a single-screen mechanic prototype, a text or
 logic-only change, a request that touches no visual.
 
+Also skip it for the **simple template build** judged by `skills/intake/SKILL.md`, "Match effort to the request".
+That build reuses the template's presentation; an existing menu or result screen does not require a new storyboard.
+Do not invent scenes or a cast for a simple classic. Later substantial custom visual work follows the normal rules below.
+
 **A REPLICA IS NOT A SKIP — it is the case with the most to hold.** "Make this game", with a link, a
 video or a handful of screenshots, does not remove the storyboard; it removes the *inventing*. Every
 row is FILLED FROM the reference instead of imagined, and the procedure runs unchanged.

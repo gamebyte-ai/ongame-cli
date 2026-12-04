@@ -30,6 +30,7 @@ Do not report phase progress or emit phase-completion events for work that did n
 ## Understand and focus the request
 
 Read `skills/intake/SKILL.md` and apply its **current request guidance**, not its retained inactive phase intake.
+Apply "Match effort to the request" before template selection or concept work, and carry that decision through the sections below.
 YOU decide when clarification is worthwhile. For long or complex input, resolve meaning-changing punctuation
 and wording first, then real technical, physical or fun-related contradictions. Ask one focused question at a
 time, preferably with the host's question UI, and use each answer. Clear input proceeds without an interview.
@@ -62,6 +63,30 @@ result is different: follow the documented fallback and explain the actual limit
 Do not reconstruct a withheld paid recipe. `upgrade`, `billing_status`, `usage_status` and `set_spend_cap` remain
 available for account questions. Do not expose credentials or private service details.
 
+## Build simple requests directly
+
+When active intake judges a **simple template build**, deliver the requested playable loop using the existing template infrastructure.
+Skip research, deep analysis, storyboard, concept screens and concept review. Reuse the template's existing look and assets.
+Its existing menu and result screen do not require new visual planning. Do not generate extra scenes or characters.
+
+For a new game, use `plan.path: "prototype"`, `plan.target: "playable"` and `plan.phases: ["code"]`.
+Preserve an existing game's identity and stored path, including a template opened by Desktop.
+Register that customization as a continuation with the actual code work; never create a second game to change its mode.
+Record and open the code phase as described below. Keep the scope and effort decision in the working brief when resuming.
+
+Use the closest suitable template below as infrastructure, then implement the requested mechanic without a concept-review stop.
+A template is not proof that the requested loop exists: an unchanged maze or merge preview is not Tetris.
+For Tetris, verify falling pieces, movement, rotation, line clearing, game over and restart in the customized game.
+When no genre start fits, use the supported engine's baseplate and suitable library components for that loop.
+Keep the requested engine; never substitute a web game for an explicitly different-engine request.
+If template access is gated, limited or unavailable, explain the result and use only its documented fallback;
+never reconstruct withheld template code, and do not replace it with research or claim a finished game.
+
+Keep applicable code, layout, quality and onboarding checks, and the real `play_gate` before completion.
+Show the working game and its controls after verification; do not continue into a concept package after satisfying the simple request.
+For detailed or novel requests, keep the existing research and concept flow, including storyboard when its visual work requires one.
+An explicit research, concept-only or other deliverable keeps its requested mode.
+
 ## Play the closest template first
 
 For a new playable web game, choose the closest of the six ready starts from the maker's idea and any
@@ -85,11 +110,14 @@ customization. Do not fabricate a completed build for a desktop preview that ran
 If access is gated, limited or unavailable, explain that result and use only the documented fallback;
 never reconstruct withheld template code or claim that a template played when it did not.
 
-The playable start is a baseline, not the maker's finished game. Continue with the concept review below for
-its own look, keeping the existing source. That review stop governs custom game code, not opening the ready
-start. Later requests to change an existing game keep their existing flow.
+The playable start is a baseline, not the maker's finished game.
+For the simple template build, customize it directly and finish after verification.
+Otherwise, continue with the concept review below when the chosen mode requires it, keeping the existing source.
+That review stop governs custom game code, not opening the ready start. Later requests to change an existing game keep their existing flow.
 
 ## A new game starts with a concept review
+
+The simple template build above is an explicit exception to this default; it does not need `--no-concept`.
 
 A new game (`entry: "new"`) uses `path: "concept-to-game"` unless the maker clearly asked for another mode. YOU judge
 that from their words; no phrase list decides it. A clear ask for a quick prototype, a full game, a playable ad or
@@ -198,7 +226,8 @@ When the request depends on external references, consult `skills/reference/SKILL
 `referenceContext` unchanged into the working brief, any delegated work and every re-run. If reference preparation is unavailable or
 gated, report fidelity as unverified. Do not claim to have checked a reference you could not inspect.
 
-Before generating the first visual for a game that has more than one scene or a recurring character, consult
+The simple template build reuses existing presentation and skips storyboard; an existing template menu does not change that decision.
+For work that needs new visuals, before generating the first visual for a game that has more than one scene or a recurring character, consult
 `skills/storyboard/SKILL.md` — or, where that file is not on disk, the same procedure as
 `knowledge_get({ key: 'pattern:storyboard' })`: it settles which scenes exist and who the cast is, in one text file, while
 disagreeing is still free. Carry the resulting `docs/STORYBOARD.md` unchanged into later work and re-runs. It is
