@@ -7,9 +7,12 @@
  *
  * Canvas text limit: text drawn as vector paths, or baked into image art, leaves no text record. The font
  * rules cannot see it. Only the semantic judge sees it.
+ * A web font counts as shipped only when it loads by URL from a font file in the build. A font made from bytes in
+ * script, or loaded from a data:, blob: or other-origin URL, counts as a system font, and so does every font with its
+ * family name.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdir, readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inflateSync, brotliDecompressSync } from 'node:zlib';
@@ -69,40 +72,45 @@ async function isolated(page, fn, argument) {
   } finally { await session.detach(); }
 }
 
-// Platform fonts of the elements that fn returns. fn runs in a world the game cannot patch.
-async function elementFonts(page, fn, argument) {
+// Text that draws something: anything but the ASCII whitespace that canvas and CSS turn into plain spaces.
+const drawsText = text => /[^\t\n\f\r ]/.test(text);
+const overlaps = (quad, clip) => {
+  const xs = [quad[0], quad[2], quad[4], quad[6]], ys = [quad[1], quad[3], quad[5], quad[7]];
+  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+  return right > left && bottom > top && right > clip.x && left < clip.x + clip.width && bottom > clip.y && top < clip.y + clip.height;
+};
+
+// Platform fonts of the page's own text, read through CDP so page scripts cannot hide it: text nodes in the document
+// and in open or closed shadow roots, and CSS generated text. With a clip (viewport CSS pixels), only text laid out over
+// the clip in a visible element counts. Returns {count, fonts}.
+async function pageTextFonts(page, clip) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('DOM.enable'); await session.send('CSS.enable');
-    const {frameTree} = await session.send('Page.getFrameTree');
-    const {executionContextId} = await session.send('Page.createIsolatedWorld', {frameId:frameTree.frame.id, worldName:'ongame-visual-collector'});
-    const result = await session.send('Runtime.evaluate', {contextId:executionContextId, expression:`(${fn.toString()})(${JSON.stringify(argument)})`});
-    requireValue(!result.exceptionDetails && result.result.objectId, 'isolated visual measurement failed');
-    const items = (await session.send('Runtime.getProperties', {objectId:result.result.objectId, ownProperties:true})).result
-      .filter(item => /^\d+$/.test(item.name) && item.value?.objectId);
-    await session.send('DOM.getDocument', {depth:0});
+    const {root} = await session.send('DOM.getDocument', {depth:-1, pierce:true});
+    const carriers = [], stack = [{node:root, element:null}];
+    while (stack.length) {
+      const {node, element} = stack.pop(), owner = node.nodeType === 1 ? node : element;
+      if (node.nodeType === 3 && drawsText(node.nodeValue)) carriers.push({nodeId:node.nodeId, styleId:element?.nodeId});
+      for (const pseudo of node.pseudoElements ?? []) carriers.push({nodeId:pseudo.nodeId, styleId:pseudo.nodeId, pseudo:true});
+      for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) stack.push({node:child, element:owner});
+    }
+    let count = 0;
     const used = [];
-    for (const item of items) {
-      const {nodeId} = await session.send('DOM.requestNode', {objectId:item.value.objectId});
-      used.push(...(await session.send('CSS.getPlatformFontsForNode', {nodeId})).fonts);
+    for (const carrier of carriers) {
+      if (clip) {
+        const quads = await session.send('DOM.getContentQuads', {nodeId:carrier.nodeId}).then(r => r.quads, () => []);
+        if (!quads.some(quad => overlaps(quad, clip)) || carrier.styleId === undefined) continue;
+        const {computedStyle} = await session.send('CSS.getComputedStyleForNode', {nodeId:carrier.styleId});
+        const style = name => computedStyle.find(p => p.name === name)?.value;
+        if (style('visibility') !== 'visible' || !(Number(style('opacity')) > 0)) continue;
+      }
+      const fonts = (await session.send('CSS.getPlatformFontsForNode', {nodeId:carrier.nodeId})).fonts.filter(f => f.glyphCount > 0);
+      if (carrier.pseudo && !fonts.length) continue; // generated content without text
+      count++; used.push(...fonts);
     }
-    return {count:items.length, fonts:[...new Set(used.filter(f => f.glyphCount > 0).map(f => f.familyName))].sort()};
+    return {count, fonts:[...new Set(used.map(f => f.familyName))].sort()};
   } finally { await session.detach(); }
-}
-
-// Elements with their own text. With a rect (viewport CSS pixels), only visible ones that overlap it.
-function textElements(rect) {
-  const out = [];
-  for (const el of document.querySelectorAll('*')) {
-    if (![...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) continue;
-    if (rect) {
-      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-      if (!(r.width > 0 && r.height > 0 && s.visibility === 'visible' && Number(s.opacity) > 0)) continue;
-      if (r.right <= rect.x || r.left >= rect.x + rect.width || r.bottom <= rect.y || r.top >= rect.y + rect.height) continue;
-    }
-    out.push(el);
-  }
-  return out;
 }
 
 /** Hash every built file, including its relative name. Refuse links and empty builds. */
@@ -126,17 +134,23 @@ const WOFF2_TAGS = ['cmap','head','hhea','hmtx','maxp','name','OS/2','post','cvt
   'EBDT','EBLC','gasp','hdmx','kern','LTSH','PCLT','VDMX','vhea','vmtx','BASE','GDEF','GPOS','GSUB','EBSC','JSTF','MATH','CBDT',
   'CBLC','COLR','CPAL','SVG ','sbix','acnt','avar','bdat','bloc','bsln','cvar','fdsc','feat','fmtx','fvar','gvar','hsty','just',
   'lcar','mort','morx','opbd','prop','trak','Zapf','Silf','Glat','Gloc','Feat','Sill'];
+// Only family and PostScript records are read, each at most 1 KiB, and at most 4096 per file, so a crafted table
+// cannot exhaust memory.
+const NAME_IDS = [1, 4, 6, 16, 21], NAME_LENGTH = 1024, NAME_RECORDS = 4096;
 function readNameTable(name, out) {
   const count = name.readUInt16BE(2), storage = name.readUInt16BE(4);
   for (let i = 0; i < count; i++) {
     const r = 6 + 12*i, platform = name.readUInt16BE(r), encoding = name.readUInt16BE(r+2), id = name.readUInt16BE(r+6);
-    const length = name.readUInt16BE(r+8), start = storage + name.readUInt16BE(r+10), raw = name.subarray(start, start+length);
+    const length = name.readUInt16BE(r+8), start = storage + name.readUInt16BE(r+10);
+    if (!NAME_IDS.includes(id) || length > NAME_LENGTH) continue;
+    requireValue(++out.records <= NAME_RECORDS, 'too many name records');
+    const raw = name.subarray(start, start+length);
     requireValue(raw.length === length, 'truncated name record');
     let text;
     if (platform === 0 || platform === 3) text = Buffer.from(raw.subarray(0, length & ~1)).swap16().toString('utf16le');
     else if (platform === 1 && encoding === 0) text = raw.toString('latin1');
     if (!text) continue;
-    if (id === 6) out.postScriptNames.add(text); else if ([1,4,16,21].includes(id)) out.families.add(text);
+    if (id === 6) out.postScriptNames.add(text); else out.families.add(text);
   }
 }
 function sfntNameTable(bytes, at) {
@@ -156,7 +170,7 @@ function woffNameTable(bytes) {
     if (bytes.toString('latin1', r, r+4) !== 'name') continue;
     const offset = bytes.readUInt32BE(r+4), stored = bytes.readUInt32BE(r+8), length = bytes.readUInt32BE(r+12);
     const data = bytes.subarray(offset, offset+stored);
-    requireValue(data.length === stored, 'truncated name table');
+    requireValue(data.length === stored && length <= 16*1024*1024, 'truncated name table');
     const table = stored < length ? inflateSync(data, {maxOutputLength:length}) : data;
     requireValue(table.length === length, 'truncated name table');
     return table;
@@ -199,7 +213,7 @@ function woff2NameTable(bytes) {
 
 /** Family names (name IDs 1, 4, 16, 21) and PostScript names (ID 6) of a TrueType, OpenType, collection, WOFF or WOFF2 file. */
 export function fontFileNames(bytes) {
-  const out = {families:new Set(), postScriptNames:new Set()};
+  const out = {families:new Set(), postScriptNames:new Set(), records:0};
   try {
     const signature = bytes.toString('latin1', 0, 4);
     if (signature === 'wOF2') readNameTable(woff2NameTable(bytes), out);
@@ -216,12 +230,14 @@ export function fontFileNames(bytes) {
 }
 
 /** Split the fonts that recorded canvas text used into shipped and system fonts.
- * A used font is shipped only when Chromium loaded it as a web font and its family and PostScript name match a
- * build font file that loaded in this session. buildFonts: [{path, families, postScriptNames}].
+ * A used font is shipped only when Chromium loaded it as a web font, its family and PostScript name match a
+ * build font file that loaded in this session, and no web font from outside the build has its family.
+ * buildFonts: [{path, families, postScriptNames}]. foreignFamilies: families of web fonts from outside the build.
  * unusedFonts lists loaded build font files whose family no canvas or DOM text used.
  */
-export function classifyCanvasFonts({records, buildFonts, domFonts}) {
-  const shipped = u => u.custom === true && buildFonts.some(f => f.families.includes(u.family) && (!u.postScriptName || f.postScriptNames.includes(u.postScriptName)));
+export function classifyCanvasFonts({records, buildFonts, domFonts, foreignFamilies = []}) {
+  const shipped = u => u.custom === true && !foreignFamilies.includes(u.family)
+    && buildFonts.some(f => f.families.includes(u.family) && (!u.postScriptName || f.postScriptNames.includes(u.postScriptName)));
   const fonts = new Set(), systemFonts = new Set();
   for (const record of records) for (const u of record.used) { fonts.add(u.family); if (!shipped(u)) systemFonts.add(u.family); }
   const used = new Set([...fonts, ...domFonts]);
@@ -229,24 +245,58 @@ export function classifyCanvasFonts({records, buildFonts, domFonts}) {
     unusedFonts:buildFonts.filter(f => !f.families.some(family => used.has(family))).map(f => f.path).sort()};
 }
 
-// ---- SVG images can draw text outside the 2D context.
-// undefined: not an SVG data URL. null: an SVG data URL that does not decode. Otherwise the SVG source.
-function svgDataText(url) {
-  if (typeof url !== 'string' || !/^data:/i.test(url)) return undefined;
-  const comma = url.indexOf(','), head = url.slice(5, comma).toLowerCase().split(';').map(s => s.trim());
-  if (comma < 0 || head[0] !== 'image/svg+xml') return undefined;
+// ---- SVG images can draw text outside the 2D context. The browser's own XML parser reads them, so encodings,
+// namespace prefixes and character references count as the image loader sees them.
+const SVG_TEXT = 'canvas text path not recorded: SVG image with text', SVG_UNREAD = 'canvas text path not recorded: SVG image not read';
+const svgType = type => typeof type === 'string' && type.split(';')[0].trim().toLowerCase() === 'image/svg+xml';
+async function dataUrl(url) {
   try {
-    const data = decodeURIComponent(url.slice(comma+1));
-    return head.includes('base64') ? Buffer.from(data, 'base64').toString('utf8') : data;
+    const response = await fetch(url);
+    return {bytes:Buffer.from(await response.arrayBuffer()), type:response.headers.get('content-type') ?? ''};
   } catch { return null; }
 }
-function svgHasText(source, depth = 0) {
-  if (/<(?:[\w.-]+:)?(?:text|foreignObject)[\s/>]/i.test(source)) return true;
-  for (const [url] of source.matchAll(/data:image\/svg\+xml[^"'()\s<>]*/gi)) {
-    const inner = svgDataText(url);
-    if (depth >= 3 || typeof inner !== 'string' || svgHasText(inner, depth+1)) return true;
+// Runs in the clean decoder page. Nested images are data: URLs in href attributes; any other data: URL, and any
+// backslash (a CSS escape can hide one), in an attribute, a style sheet or a processing instruction is not read.
+async function readSvg({b64, type}) {
+  const SVG = 'http://www.w3.org/2000/svg', data = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([data], {type}));
+  try {
+    const doc = await new Promise(resolve => {
+      const request = new XMLHttpRequest(); request.open('GET', url); request.responseType = 'document';
+      request.onload = () => resolve(request.response); request.onerror = () => resolve(null); request.send();
+    });
+    if (!doc?.documentElement) {
+      const image = new Image(); image.src = url;
+      return {read:false, drawn:await image.decode().then(() => true, () => false)};
+    }
+    const nested = [], hidden = /data:|\\/i;
+    let unread = false;
+    const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_PROCESSING_INSTRUCTION);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.PROCESSING_INSTRUCTION_NODE) { unread ||= hidden.test(node.data); continue; }
+      for (const attribute of node.attributes) {
+        const value = attribute.value.trim();
+        if (attribute.localName === 'href' && /^data:/i.test(value)) nested.push(value);
+        else unread ||= hidden.test(attribute.value);
+      }
+      if (node.localName === 'style') unread ||= hidden.test(node.textContent);
+    }
+    const text = doc.getElementsByTagNameNS(SVG, 'text').length + doc.getElementsByTagNameNS(SVG, 'foreignObject').length > 0;
+    return {read:true, text, nested, unread};
+  } finally { URL.revokeObjectURL(url); }
+}
+async function scanSvg(decoder, {bytes, type}, refuse, depth = 0) {
+  const result = await decoder.evaluate(readSvg, {b64:bytes.toString('base64'), type});
+  if (!result.read) { if (result.drawn) refuse(SVG_UNREAD); return; } // not parsed and not drawn: no text either
+  if (result.text) refuse(SVG_TEXT);
+  if (result.unread) refuse(SVG_UNREAD);
+  for (const url of result.nested) {
+    const inner = await dataUrl(url);
+    if (inner === null) refuse(SVG_UNREAD);
+    else if (svgType(inner.type)) {
+      if (depth >= 3) refuse(SVG_UNREAD); else await scanSvg(decoder, inner, refuse, depth+1);
+    }
   }
-  return false;
 }
 
 // ---- Canvas recorder.
@@ -308,9 +358,10 @@ function removeProbe() {
 
 /** Install the canvas recorder on a new Chromium page, before its first navigation and before any other init script.
  * options: {session, script}. session names this navigation; script names the fixed navigation script the host runs.
- * The recorder names the platform font of every canvas fillText/strokeText at the moment of the draw, watches every
- * file the page and its workers request, and refuses what it cannot cover: late arming, forged recorder scripts,
- * restyled probes, frames, popups, shared and service workers, a canvas handed to a worker and SVG images with text.
+ * The recorder names the platform font of every canvas fillText/strokeText at the moment of the draw, notes where
+ * each web font came from, watches every file the page and its workers request, and refuses what it cannot cover:
+ * late arming, forged recorder scripts, restyled probes, a second document, frames, popups, shared and service
+ * workers, a canvas handed to a worker and SVG images with text or that it cannot read.
  * Text a dedicated worker draws reaches the page only as an image, so it falls under the baked-image limit.
  * Each draw pauses the page briefly and adds and removes one probe element; keep frame-timing checks in another session.
  * Returns {page, session, script, sessionEvidence({buildDirectory, buildUrl}), close()}.
@@ -324,7 +375,7 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
   recordedPages.add(page);
   const url = `ongame-canvas-recorder-${randomBytes(8).toString('hex')}`, {source, drawLine, transferLine} = recorderSource(url);
   const state = {page, session, script, regions:[], refusals:new Set(), records:[], requests:[], domFonts:new Set(),
-    pending:new Set(), cleanup:[], stopped:false, closed:false};
+    webFonts:[], svgUrls:new Set(), svgBodies:[], pending:new Set(), cleanup:[], stopped:false, closed:false};
   const refuse = reason => state.refusals.add(reason);
   const track = promise => { const p = Promise.resolve(promise).catch(() => {}).finally(() => state.pending.delete(p)); state.pending.add(p); };
   const cdp = await context.newCDPSession(page);
@@ -341,10 +392,16 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
     });
     await browserCdp.send('Target.setDiscoverTargets', {discover:true});
 
-    // Only the first script of each new document's main world may be the recorder.
+    // Only the first script of each new document's main world may be the recorder. A session is one navigation: a
+    // second main-frame document (reload, navigation, back) would mix two documents' evidence.
     const documents = new Map(), recorderScripts = new Set();
-    let ready = false, world = null, breakpointId = null, transferBreakpointId = null;
-    cdp.on('Runtime.executionContextCreated', ({context:c}) => { if (ready && c.auxData?.isDefault) documents.set(c.id, {first:null}); });
+    const {frameTree:{frame:{id:mainFrameId}}} = await cdp.send('Page.getFrameTree');
+    let ready = false, world = null, breakpointId = null, transferBreakpointId = null, mainDocuments = 0;
+    cdp.on('Runtime.executionContextCreated', ({context:c}) => {
+      if (!ready || !c.auxData?.isDefault) return;
+      documents.set(c.id, {first:null});
+      if (c.auxData.frameId === mainFrameId && ++mainDocuments > 1) refuse('canvas session covers one navigation: the page loaded another document');
+    });
     cdp.on('Debugger.scriptParsed', e => {
       const doc = documents.get(e.executionContextId);
       if (!doc) return;
@@ -390,27 +447,33 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
         const {result} = await cdp.send('Runtime.getProperties', {objectId:local.object.objectId, ownProperties:true});
         const [text, font, stretch, caps] = ['recordedText', 'recordedFont', 'recordedStretch', 'recordedCaps'].map(name => result.find(v => v.name === name)?.value);
         if ([text, font, stretch, caps].some(v => v?.type !== 'string')) return void refuse('canvas font unresolved');
-        if (!text.value.trim()) return; // whitespace draws no pixels
+        if (!drawsText(text.value)) return; // canvas draws ASCII whitespace as plain spaces: no pixels
         const used = await resolveFonts({text:text.value, font:font.value, stretch:stretch.value, caps:caps.value});
         state.records.push({text:text.value, font:font.value, used});
       } catch { if (!state.closed) refuse('canvas font unresolved'); }
       finally { await cdp.send('Debugger.resume').catch(() => {}); }
     })()));
 
-    // SVG images of any URL scheme are read for text. Page CDP sees data: and blob: images; it misses worker loads.
-    const svgRequests = new Set();
+    // Where each web font came from: its URL, or '' when script made it from bytes. Read in sessionEvidence.
+    cdp.on('CSS.fontsUpdated', ({font}) => { if (font) state.webFonts.push({src:font.src ?? '', family:font.platformFontFamily ?? ''}); });
+
+    // SVG images of any URL scheme are kept and read for text in sessionEvidence. Page CDP sees data: and blob:
+    // images; it misses worker loads, which cannot decode SVG.
+    const svgRequests = new Map();
     cdp.on('Network.requestWillBeSent', ({request}) => {
-      const svg = svgDataText(request.url);
-      if (svg === null || (typeof svg === 'string' && svgHasText(svg))) refuse('canvas text path not recorded: SVG image with text');
+      const head = /^data:([^,]*),/i.exec(request.url);
+      if (head && svgType(head[1])) state.svgUrls.add(request.url);
     });
     cdp.on('Network.responseReceived', ({requestId, response}) => {
-      if (/^image\/svg\+xml\b/i.test(response.mimeType ?? '') && !/^data:/i.test(response.url)) svgRequests.add(requestId);
+      if (svgType(response.mimeType) && !/^data:/i.test(response.url)) svgRequests.set(requestId, response.charset ?? '');
     });
     cdp.on('Network.loadingFinished', ({requestId}) => {
-      if (!svgRequests.delete(requestId)) return;
+      if (!svgRequests.has(requestId)) return;
+      const charset = svgRequests.get(requestId); svgRequests.delete(requestId);
       track(cdp.send('Network.getResponseBody', {requestId}).then(({body, base64Encoded}) => {
-        if (svgHasText(base64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body)) refuse('canvas text path not recorded: SVG image with text');
-      }, () => refuse('canvas text path not recorded: SVG image not read')));
+        state.svgBodies.push(base64Encoded ? {bytes:Buffer.from(body, 'base64'), type:`image/svg+xml${charset ? `;charset=${charset}` : ''}`}
+          : {bytes:Buffer.from(body, 'utf8'), type:'image/svg+xml;charset=utf-8'});
+      }, () => refuse(SVG_UNREAD)));
     });
 
     await cdp.send('Runtime.enable'); ready = true;
@@ -477,7 +540,7 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
   if (!base.pathname.endsWith('/')) base.pathname += '/';
   const refuse = reason => state.refusals.add(reason);
   try {
-    for (const family of (await elementFonts(state.page, textElements, null)).fonts) state.domFonts.add(family);
+    for (const family of (await pageTextFonts(state.page, null)).fonts) state.domFonts.add(family);
     if (state.page.frames().length > 1) refuse('canvas evidence does not cover frames');
     state.stopped = true;
     while (state.pending.size) await Promise.all([...state.pending]);
@@ -491,16 +554,33 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
     const inside = u.origin === base.origin && u.pathname.startsWith(base.pathname);
     const file = inside ? buildPath(u.pathname.slice(base.pathname.length)) : null;
     const path = file ?? (inside ? u.pathname : u.href), ok = entry.done && entry.ok;
-    if (!inside && ok) continue; // a file from outside the build is not build art; its fonts count as system fonts
+    if (!inside && ok) continue; // a file from outside the build is not build art
     files.set(path, {file, ok:(files.get(path)?.ok ?? true) && ok});
   }
-  const art = [], buildFonts = [];
+  // Web fonts: one that loaded by URL from a build file is a build font, whatever its file name. Any other source
+  // (script bytes, data:, blob:, another origin) makes its family a system font.
+  const fontPaths = new Set(), foreignFamilies = new Set();
+  for (const {src, family} of state.webFonts) {
+    let u = null; try { u = new URL(src); } catch {}
+    const file = u && /^https?:$/.test(u.protocol) && u.origin === base.origin && u.pathname.startsWith(base.pathname)
+      ? buildPath(u.pathname.slice(base.pathname.length)) : null;
+    if (file) { fontPaths.add(file); if (!files.has(file)) files.set(file, {file, ok:true}); }
+    else if (family) foreignFamilies.add(family);
+    else refuse('canvas font unresolved: a web font from outside the build has no family name');
+  }
+  const art = [], buildFonts = [], svgs = new Map();
+  const keepSvg = svg => svgs.set(hash(Buffer.concat([Buffer.from(`${svg.type}\0`), svg.bytes])), svg);
+  for (const url of state.svgUrls) {
+    const svg = await dataUrl(url);
+    if (svg) keepSvg(svg); else refuse(SVG_UNREAD);
+  }
+  for (const svg of state.svgBodies) keepSvg(svg);
   const decoderContext = await state.page.context().browser().newContext();
   try {
     const decoder = await decoderContext.newPage();
     for (const [path, {file, ok}] of [...files].sort(([a], [b]) => a < b ? -1 : 1)) {
       const bytes = ok && file ? await readBuildFile(buildDirectory, file) : null;
-      const font = FONT_FILE.test(path), extension = path.split('.').pop().toLowerCase();
+      const font = FONT_FILE.test(path) || fontPaths.has(path), extension = path.split('.').pop().toLowerCase();
       const decoded = bytes !== null && await decoder.evaluate(async ({b64, font, type}) => {
         const data = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
         try {
@@ -513,15 +593,17 @@ async function sessionEvidence(state, {buildDirectory, buildUrl} = {}) {
           const ok = bitmap.width > 0 && bitmap.height > 0; bitmap.close(); return ok;
         } catch { return false; }
       }, {b64:bytes.toString('base64'), font, type:IMAGE_TYPES[extension] ?? ''});
-      if (decoded && extension === 'svg' && svgHasText(bytes.toString('utf8'))) refuse('canvas text path not recorded: SVG image with text');
+      if (decoded && extension === 'svg') keepSvg({bytes, type:'image/svg+xml'});
       if (decoded && font) {
         try { buildFonts.push({path, ...fontFileNames(bytes)}); }
         catch { refuse(`canvas font unresolved: ${path} is not a readable font file`); }
       }
       art.push({path, loaded:decoded === true});
     }
+    for (const svg of svgs.values()) await scanSvg(decoder, svg, refuse);
   } finally { await decoderContext.close(); }
-  const {fonts, systemFonts, unusedFonts} = classifyCanvasFonts({records:state.records, buildFonts, domFonts:[...state.domFonts]});
+  const {fonts, systemFonts, unusedFonts} = classifyCanvasFonts({records:state.records, buildFonts, domFonts:[...state.domFonts],
+    foreignFamilies:[...foreignFamilies]});
   for (const path of unusedFonts) refuse(`canvas text path not recorded: ${path} loaded but no recorded text used it`);
   requireValue(!state.refusals.size, [...state.refusals].join('; '));
   return {id:state.session, script:state.script, regions:[...state.regions], fonts, systemFonts, art};
@@ -581,7 +663,7 @@ export async function collectVisualRegion(page, spec, {recorder} = {}) {
   }
   let fonts;
   if (measurement.canvas) {
-    const overlay = await elementFonts(page, textElements, clip);
+    const overlay = await pageTextFonts(page, clip);
     requireValue(!overlay.count || overlay.fonts.length, `${spec.id}: actual fonts unavailable`);
     fonts = overlay.fonts;
   } else {
@@ -750,7 +832,8 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
   return questions;
 }
 
-const previewJudges = new WeakSet();
+// A commandJudge, and every answer it returns, is a preview. Tagging the answer keeps a wrapping function a preview too.
+const previewJudges = new WeakSet(), previewAnswers = new WeakSet();
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
@@ -769,7 +852,8 @@ export async function checkVisualQuality(input = {}) {
     const choices = await judge({key:report.judgmentKey, questions});
     requireValue(Array.isArray(choices) && choices.length === questions.length && choices.every(c => ['match','mismatch','unclassified'].includes(c)), 'malformed semantic judgment');
     choices.forEach((c,i) => { if (c !== 'match') failures.push(`${questions[i].id}: semantic ${c}`); });
-    report.status = choices.includes('unclassified') ? 'unverified' : failures.length ? 'fail' : previewJudges.has(judge) ? 'preview-pass' : 'pass';
+    const preview = previewJudges.has(judge) || previewAnswers.has(choices);
+    report.status = choices.includes('unclassified') ? 'unverified' : failures.length ? 'fail' : preview ? 'preview-pass' : 'pass';
   } catch (error) { failures.push(error instanceof Error ? error.message : 'visual check failed with an unknown error'); }
   return report;
 }
@@ -810,26 +894,45 @@ export function lockVisualReference({observations, sessions, tolerances} = {}) {
 }
 
 const JUDGE_OUTPUT_LIMIT = 8*1024*1024;
+// Judge commands still running. If the host exits first, they are stopped with it.
+const runningJudges = new Set();
+let hostExitHook = false;
 function runJudgeCommand(command, args, timeoutMs, input) {
   return new Promise((resolve, reject) => {
     const windows = process.platform === 'win32';
     let child, settled = false, size = 0, timer;
     const chunks = [];
-    const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); error ? reject(error) : resolve(value); };
-    const killTree = () => {
+    // POSIX: the command leads its own process group, so the group signal also stops helpers it started. Windows:
+    // taskkill stops the process tree, and only while the command runs, because a finished command's id can be reused.
+    const killTree = sync => {
       try {
-        if (windows) spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {stdio:'ignore', windowsHide:true}).on('error', () => {});
-        else process.kill(-child.pid, 'SIGKILL');
+        if (!windows) process.kill(-child.pid, 'SIGKILL');
+        else if (child.exitCode === null && child.signalCode === null) {
+          const taskkill = ['taskkill', ['/pid', String(child.pid), '/T', '/F'], {stdio:'ignore', windowsHide:true}];
+          if (sync) spawnSync(...taskkill); else spawn(...taskkill).on('error', () => {});
+        }
       } catch {}
+    };
+    const stopOnHostExit = () => killTree(true);
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); runningJudges.delete(stopOnHostExit);
+      // A helper outside the group may still hold the output open; it must not hold the host open too.
+      child?.stdout?.destroy(); child?.stdin?.destroy();
+      error ? reject(error) : resolve(value);
     };
     try { child = spawn(command, args, {stdio:['pipe', 'pipe', 'ignore'], shell:false, detached:!windows, windowsHide:true}); }
     catch { return finish(new Error('judge command could not start')); }
+    if (!hostExitHook) { hostExitHook = true; process.on('exit', () => { for (const stop of runningJudges) stop(); }); }
+    runningJudges.add(stopOnHostExit);
     timer = setTimeout(() => { killTree(); finish(new Error(`judge command timed out after ${timeoutMs} ms`)); }, timeoutMs);
     child.on('error', () => finish(new Error('judge command could not start')));
     child.stdout.on('data', chunk => {
       size += chunk.length;
       if (size > JUDGE_OUTPUT_LIMIT) { killTree(); finish(new Error('judge answer exceeds 8 MiB')); } else chunks.push(chunk);
     });
+    // When the command exits, stop the helpers left in its group so their copies of its output close too.
+    child.on('exit', () => { if (!windows) killTree(); });
     child.on('close', code => {
       if (code !== 0) finish(new Error(`judge command exited ${code}`));
       else finish(null, Buffer.concat(chunks).toString('utf8'));
@@ -842,8 +945,13 @@ function runJudgeCommand(command, args, timeoutMs, input) {
 /** A judge that runs a host-named command without a shell: visual-judge-request/v1 on stdin, visual-judge-answer/v1
  * ({schema, key, choices}) on stdout. Only an answer with the same key and one of each question's closed choices
  * counts. A start failure, non-zero exit, timeout, malformed answer or more than 8 MiB of output makes every choice
- * 'unclassified'; judge.lastError says why. A timeout kills the command's whole process tree.
- * Its verdicts are previews: checkVisualQuality reports 'preview-pass' at best, and assertVisualReport refuses it.
+ * 'unclassified'; judge.lastError says why. Name an executable, such as node and a script: without a shell, a
+ * Windows .cmd or .bat file cannot start.
+ * A timeout kills the command's whole process tree. On POSIX, helpers left in its process group are stopped when it
+ * exits, and running commands are stopped when the host process exits normally. A helper that starts its own session
+ * escapes both; its open output never holds the host.
+ * Its verdicts are previews: checkVisualQuality reports 'preview-pass' at best, also through a function that wraps
+ * it and returns its answer, and assertVisualReport refuses it.
  */
 export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
   requireValue(typeof command === 'string' && command && Array.isArray(args) && args.every(a => typeof a === 'string'), 'invalid judge command');
@@ -858,6 +966,7 @@ export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
     if (answer?.schema !== 'visual-judge-answer/v1' || answer.key !== key) return unclassified('judge answer has the wrong schema or key');
     if (!Array.isArray(answer.choices) || answer.choices.length !== questions.length || !answer.choices.every((c, i) => questions[i].choices.includes(c))) return unclassified('judge answer has malformed choices');
     judge.lastError = null;
+    previewAnswers.add(answer.choices);
     return answer.choices;
   };
   judge.lastError = null;

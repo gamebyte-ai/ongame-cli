@@ -2,7 +2,8 @@
 // The matching judge below is a STUB, never evidence of real semantic judgment.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync, brotliCompressSync } from 'node:zlib';
@@ -189,7 +190,6 @@ test('commandJudge reports a command that cannot start', async () => {
 test('commandJudge timeout kills the whole process tree', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'judge-timeout-'));
   let pids = [];
-  const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
   try {
     const pidFile = join(dir, 'pids');
     const script = `const {spawn} = require('child_process'); const g = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {stdio:'ignore'});
@@ -206,6 +206,60 @@ test('commandJudge timeout kills the whole process tree', async () => {
     for (const pid of pids.filter(alive)) try { process.kill(pid, 'SIGKILL'); } catch {}
     await rm(dir, {recursive:true, force:true});
   }
+});
+
+const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const waitFor = async (fn, ms) => { for (let t = 0; t < ms && !fn(); t += 100) await new Promise(resolve => setTimeout(resolve, 100)); return fn(); };
+const MODULE = new URL('../skills/game-verify/visual-quality.mjs', import.meta.url).href;
+
+test('a helper that keeps the judge output open does not hold the host after a timeout', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'judge-helper-'));
+  const pidFile = join(dir, 'helper');
+  let host, helper = 0;
+  try {
+    // The judge starts a helper in its own session that keeps the judge's output open for a minute, then hangs.
+    const judgeScript = `const h = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {detached: true, stdio: ['ignore', 'inherit', 'ignore']});
+      require('fs').writeFileSync(process.argv[1], String(h.pid)); setInterval(() => {}, 1000);`;
+    const hostScript = `const [module, script, pidFile] = process.argv.slice(1);
+      import(module).then(async ({commandJudge}) => { const judge = commandJudge(process.execPath, ['-e', script, pidFile], {timeoutMs: 1000});
+        await judge({key: 'k', questions: [{choices: ['match']}]}); console.log(judge.lastError); });`;
+    const started = Date.now();
+    host = spawn(node, ['-e', hostScript, MODULE, judgeScript, pidFile], {stdio:['ignore', 'pipe', 'inherit']});
+    let out = ''; host.stdout.on('data', d => { out += d; });
+    const exited = await Promise.race([new Promise(resolve => host.on('exit', () => resolve(true))), new Promise(resolve => setTimeout(() => resolve(false), 20000))]);
+    helper = Number(await readFile(pidFile, 'utf8').catch(() => '0'));
+    assert.ok(exited, 'the host must exit while the helper still runs');
+    assert.ok(Date.now() - started < 15000, `the host took ${Date.now() - started} ms`);
+    assert.equal(out.trim(), 'judge command timed out after 1000 ms');
+  } finally {
+    if (host && host.exitCode === null) host.kill('SIGKILL');
+    if (helper && alive(helper)) process.kill(helper, 'SIGKILL');
+    await rm(dir, {recursive:true, force:true});
+  }
+});
+
+test('commandJudge stops helpers the command left running after its answer', {skip:process.platform === 'win32' && 'Windows has no process groups'}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'judge-leftover-'));
+  const pidFile = join(dir, 'helper');
+  let helper = 0;
+  try {
+    const script = answerScript(`const h = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], {stdio: 'ignore'});
+      h.unref(); require('fs').writeFileSync(process.argv[1], String(h.pid));`);
+    const input = canvasFixture();
+    input.judge = commandJudge(node, ['-e', script, pidFile], {timeoutMs:20000});
+    assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
+    helper = Number(await readFile(pidFile, 'utf8'));
+    assert.equal(await waitFor(() => !alive(helper), 3000), true, 'the helper must not outlive the judge');
+  } finally {
+    if (helper && alive(helper)) process.kill(helper, 'SIGKILL');
+    await rm(dir, {recursive:true, force:true});
+  }
+});
+
+test('a function that wraps a commandJudge still reaches only preview-pass', async () => {
+  const input = canvasFixture(), preview = commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+  input.judge = request => preview(request);
+  assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
 });
 
 test('commandJudge refuses malformed setup', () => {
@@ -254,10 +308,14 @@ function woff(tables) {
   return Buffer.concat([dir, ...bodies]);
 }
 const base128 = n => { const out = [n & 127]; while ((n = Math.floor(n / 128))) out.unshift(128 | (n & 127)); return Buffer.from(out); };
+// A table given an original length is stored transformed: glyf and loca with version 0, others with version 1.
 function woff2(tables, flavor = 0x00010000) {
-  const known = {head:1, name:5};
-  const entries = tables.map(([tag, data]) => Buffer.concat([known[tag] === undefined
-    ? Buffer.concat([Buffer.from([63]), Buffer.from(tag, 'latin1')]) : Buffer.from([known[tag]]), base128(data.length)]));
+  const known = {head:1, hmtx:3, name:5, glyf:10, loca:11};
+  const entries = tables.map(([tag, data, original]) => {
+    const version = original === undefined ? (tag === 'glyf' || tag === 'loca' ? 3 : 0) : (tag === 'glyf' || tag === 'loca' ? 0 : 1);
+    const flags = known[tag] === undefined ? Buffer.concat([Buffer.from([63 | version << 6]), Buffer.from(tag, 'latin1')]) : Buffer.from([known[tag] | version << 6]);
+    return Buffer.concat([flags, base128(original ?? data.length), ...(original === undefined ? [] : [base128(data.length)])]);
+  });
   const stream = brotliCompressSync(Buffer.concat(tables.map(([, data]) => data)));
   const header = Buffer.alloc(48); header.write('wOF2', 0, 'latin1'); header.writeUInt32BE(flavor, 4);
   header.writeUInt16BE(tables.length, 12); header.writeUInt32BE(stream.length, 20);
@@ -271,6 +329,7 @@ for (const [name, bytes] of [
   ['OpenType CFF', sfnt([['name', NAME]], 0x4f54544f)],
   ['WOFF', woff([['head', HEAD], ['name', NAME]])],
   ['WOFF2 with a known and an arbitrary tag', woff2([['head', HEAD], ['zzzz', Buffer.from('pad!')], ['name', NAME]])],
+  ['WOFF2 with transformed glyf, loca and hmtx tables', woff2([['glyf', Buffer.alloc(12, 7), 40], ['loca', Buffer.alloc(0), 20], ['hmtx', Buffer.alloc(6, 1), 16], ['name', NAME]])],
 ]) test(`fontFileNames reads family and PostScript names from ${name}`, () => {
   assert.deepEqual(fontFileNames(bytes), EXPECTED);
 });
@@ -293,6 +352,37 @@ for (const [name, bytes] of [
   ['a WOFF2 with a broken stream', Buffer.concat([woff2([['name', NAME]]).subarray(0, 60), Buffer.alloc(8)])],
 ]) test(`fontFileNames refuses ${name}`, () => {
   assert.throws(() => fontFileNames(bytes), /unreadable font file/);
+});
+
+test('fontFileNames refuses a name table built to exhaust memory', async () => {
+  // 65,535 records of 64 KiB that overlap the record list, so each one is a different string: about 4 GB if all were read.
+  const count = 65535, length = 65534, table = Buffer.alloc(6 + 12 * count);
+  table.writeUInt16BE(count, 2); table.writeUInt16BE(0, 4);
+  for (let i = 0; i < count; i++) {
+    const r = 6 + 12 * i;
+    table.writeUInt16BE(3, r); table.writeUInt16BE(1, r + 2); table.writeUInt16BE(0x409, r + 4);
+    table.writeUInt16BE(i % 2 ? 1 : 6, r + 6); table.writeUInt16BE(length, r + 8); table.writeUInt16BE(i, r + 10);
+  }
+  const dir = await mkdtemp(join(tmpdir(), 'font-names-'));
+  try {
+    const file = join(dir, 'bomb.ttf');
+    await writeFile(file, sfnt([['head', HEAD], ['name', table]]));
+    // A separate process with a small heap: without a limit the read ends in an out-of-memory crash, not an error.
+    const script = `import(process.argv[1]).then(({fontFileNames}) => { try { fontFileNames(require('fs').readFileSync(process.argv[2])); console.log('read'); } catch (e) { console.log(e.message); } });`;
+    const child = spawn(node, ['--max-old-space-size=128', '-e', script, MODULE, file], {stdio:['ignore', 'pipe', 'pipe']});
+    let out = ''; child.stdout.on('data', d => { out += d; }); child.stderr.resume();
+    const code = await new Promise(resolve => child.on('exit', resolve));
+    assert.equal(code, 0, `the read crashed: ${out}`);
+    assert.equal(out.trim(), 'unreadable font file');
+  } finally { await rm(dir, {recursive:true, force:true}); }
+});
+
+test('classifyCanvasFonts counts a family that also loaded from outside the build as not shipped', () => {
+  const buildFonts = [{path:'font.ttf', families:['FreeSans'], postScriptNames:['FreeSans']}];
+  const records = [{text:'Play', font:'40px GameFont', used:[{family:'FreeSans', postScriptName:'FreeSans', custom:true}]}];
+  assert.deepEqual(classifyCanvasFonts({records, buildFonts, domFonts:[]}).systemFonts, [], 'control: the build file alone ships it');
+  assert.deepEqual(classifyCanvasFonts({records, buildFonts, domFonts:[], foreignFamilies:['FreeSans']}),
+    {fonts:['FreeSans'], systemFonts:['FreeSans'], unusedFonts:[]});
 });
 
 test('classifyCanvasFonts counts only loaded build fonts as shipped', () => {

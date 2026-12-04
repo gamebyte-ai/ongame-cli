@@ -171,7 +171,7 @@ const region = await collectVisualRegion(page, {
 #### Canvas sessions
 
 A region that is or holds a `<canvas>` needs the canvas recorder. One navigation of one page is
-one session:
+one session. A reload or a second navigation needs a new page and a new session:
 
 ```js
 const page = await (await browser.newContext()).newPage();
@@ -188,13 +188,19 @@ const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl})
 - Install the recorder on a new page, alone in its browser context. Install it before the first
   navigation and before any other init script.
 - Each canvas text draw pauses the page briefly. Keep frame-timing checks in another session.
-- `area` is in CSS pixels from the region's top left. A DOM region refuses it. Visible DOM text
-  over the crop joins the region's fonts.
+- `area` is in CSS pixels from the region's top left. A DOM region refuses it. Visible page text
+  over the crop joins the region's fonts. This includes text in open or closed shadow roots, under
+  `display: contents` and from CSS `content`.
 - `sessionEvidence` returns `{id, script, regions, fonts, systemFonts, art}`. `fonts` lists the
   font families that canvas text used. `systemFonts` lists the ones that did not come from a build
   font file with the same family and PostScript name. `art` lists each image and font file the
   page or a worker requested. Its `loaded` is true only when the request succeeded and the file
   decodes in a clean page.
+- Load each web font by URL from a font file in the build, for example
+  `new FontFace(name, 'url(fonts/game.woff2)')` or a CSS `@font-face` rule. A font made from bytes
+  in script, or loaded from a `data:`, `blob:` or other-origin URL, is not shipped. Every font with
+  its family name then counts as a system font. A bundler that inlines a small font as `data:`
+  breaks this rule.
 - Run the same fixed navigation script for the reference and the check. Collect the regions in
   the same order.
 
@@ -204,9 +210,13 @@ before its web font loaded and a glyph outside the shipped fonts both use a syst
 navigation script, region order or `area` blocks.
 
 The recorder refuses these cases, so the result stays `unverified`: a late or forged recorder, a
-restyled font probe, a child frame or popup, a shared or service worker, a canvas handed to a
-worker, an SVG image with `<text>` or `<foreignObject>`, a loaded build font that no text used,
-and a draw whose font it cannot name.
+restyled font probe, a second document in one session, a child frame or popup, a shared or service
+worker, a canvas handed to a worker, an SVG image with `<text>` or `<foreignObject>`, a loaded
+build font that no text used, and a draw whose font it cannot name. Chromium's XML parser reads
+each SVG image, so encodings, namespace prefixes and character references do not hide its text.
+It also reads SVG images nested through `data:` URLs in `href`. It refuses an SVG image it cannot
+read: one with a backslash or another `data:` URL in an attribute, style sheet or processing
+instruction, or one the parser rejects but Chromium still draws.
 
 **Limits.** Text drawn as vector paths, or baked into image art, leaves no text record. Text that
 a worker draws reaches the page only as an image, so it is the same case. The font rules cannot
@@ -253,9 +263,13 @@ A game's runner can ask for a preview with `commandJudge(command, args, {timeout
 command the host names, without a shell. It writes `visual-judge-request/v1` (`{schema, key,
 questions}`) to the command's stdin and reads `visual-judge-answer/v1` (`{schema, key, choices}`)
 from its stdout. A start failure, wrong key, open choice, non-zero exit, timeout or more than
-8 MiB of output makes every choice `unclassified`, and `judge.lastError` says why. A timeout kills
-the command's process group (on Windows, its process tree). A report judged this way has status
-`preview-pass` at best. Only core `play_gate`, judging with its own client, produces `pass`.
+8 MiB of output makes every choice `unclassified`, and `judge.lastError` says why. Name an
+executable, such as `node` and a script. Without a shell, a Windows `.cmd` or `.bat` file cannot
+start. A timeout kills the command's process group (on Windows, its process tree). On POSIX,
+helpers left in the group are stopped when the command exits. A helper that starts its own session
+escapes this, but its open output never holds the host. A report judged this way has status
+`preview-pass` at best, also through a function that wraps the judge. Only core `play_gate`,
+judging with its own client, produces `pass`.
 
 The report schema is `visual-quality/v1`, with `status` (`pass`, `preview-pass`, `fail`,
 `unverified`), `failures`, `buildIdentity`, `referenceHash`, `observationHash`, `sessionHash`

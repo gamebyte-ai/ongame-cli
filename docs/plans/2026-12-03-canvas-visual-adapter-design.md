@@ -136,7 +136,10 @@ before any other init script. It:
 - disables the browser cache, so every file load is seen;
 - refuses a canvas handed to a worker (`transferControlToOffscreen`); see "Implementation note";
 - listens to the browser context's network events, for the page and its workers;
-- scans every SVG image, of any URL scheme, for `<text>` or `<foreignObject>`.
+- notes where each web font came from (`CSS.fontsUpdated`); see "Implementation note";
+- refuses a second main-frame document in one session;
+- parses every SVG image, of any URL scheme, with Chromium's XML parser and refuses `<text>` or
+  `<foreignObject>`.
 
 Each recorded draw keeps `{text, font, used: [{family, postScriptName}]}`. The recorder resolves
 fonts during the pause, as measured above. It stops when the page closes.
@@ -297,6 +300,24 @@ arm workers. Instead:
 - Any other text a dedicated worker draws reaches the page only as an image: an `ImageBitmap`,
   `ImageData` or `Blob` that page code draws. That is the accepted baked-image limit: the font
   rules cannot see it, and only the judge does.
+
+Review round, same day. An independent review and a Codex review found seven attacks. Each one is
+now a test in `test/visual-quality-canvas-browser.mjs` or `test/visual-quality-canvas.test.mjs`.
+
+- A font made from script bytes, with FreeSerif glyphs under FreeSans names, counted as shipped
+  FreeSans. Measured: `CSS.fontsUpdated` reports each web font's source, and `''` for script
+  bytes. A web font counts as shipped only when its source is a font file in the build. Any other
+  source makes its whole family a system font. Mixdrop and Pixi load fonts by URL, so this holds.
+- A regex missed SVG text under a non-ASCII namespace prefix, in UTF-16, or in a nested image
+  behind a character reference. Chromium's own XML parser now reads each SVG image.
+- Page text in shadow roots, under `display: contents` or from CSS `content` was missed over a
+  crop. A CDP walk with `pierce: true` now reads each text node's own fonts and boxes.
+- A reload inside a session merged two documents' evidence. A second main-frame document is
+  refused.
+- U+1680 counted as whitespace and left no record. Only ASCII whitespace is skipped now.
+- The judge command could hold the host open through a helper, and a wrapping function turned
+  `preview-pass` into `pass`. Both are fixed. A crafted font name table could exhaust memory;
+  name records are now capped.
 
 ## Data flow
 

@@ -2,8 +2,8 @@
 //   PLAYWRIGHT_MODULE=<playwright index.mjs> node test/visual-quality-canvas-browser.mjs
 // Optional: PIXI_JS=<pixi.js 8 dist/pixi.min.js>[,<another version>] adds the same checks on a real Pixi build.
 // CANVAS_TEST_FONTS=<a.ttf>,<b.ttf> names two TrueType files to serve as the game's fonts (default: FreeSans, FreeSerif).
-// The host needs a system font with CJK glyphs (the fallback case draws 星). Only numeric acceptance is tested:
-// a deterministic judge stub stands in for the semantic judge.
+// The host needs system fonts with CJK glyphs and with U+1680 (the fallback cases draw 星 and the Ogham space mark).
+// Only numeric acceptance is tested: a deterministic judge stub stands in for the semantic judge.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
@@ -18,9 +18,26 @@ const pixiBuilds = (process.env.PIXI_JS || '').split(',').filter(Boolean);
 const judge = async ({questions}) => questions.map(() => 'match');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const scratch = await mkdtemp(join(tmpdir(), 'visual-quality-canvas-'));
-const fontBytes = await readFile(fontPath), family = fontFileNames(fontBytes).families;
+const fontBytes = await readFile(fontPath), otherFontBytes = await readFile(otherFontPath), family = fontFileNames(fontBytes).families;
+// A TrueType file with one font's glyphs under another font's name table.
+function forgeFont(glyphs, names) {
+  const tables = b => Array.from({length:b.readUInt16BE(4)}, (_, i) => {
+    const r = 12 + 16 * i, offset = b.readUInt32BE(r + 8);
+    return [b.toString('latin1', r, r + 4), b.subarray(offset, offset + b.readUInt32BE(r + 12))];
+  });
+  const name = tables(names).find(([tag]) => tag === 'name')[1], list = tables(glyphs).map(([tag, data]) => [tag, tag === 'name' ? name : data]);
+  const dir = Buffer.alloc(12 + 16 * list.length); glyphs.copy(dir, 0, 0, 12);
+  let offset = dir.length; const bodies = [];
+  list.forEach(([tag, data], i) => {
+    const r = 12 + 16 * i, padded = Buffer.concat([data, Buffer.alloc((4 - data.length % 4) % 4)]);
+    let sum = 0; for (let k = 0; k < padded.length; k += 4) sum = (sum + padded.readUInt32BE(k)) >>> 0;
+    dir.write(tag, r, 'latin1'); dir.writeUInt32BE(sum, r + 4); dir.writeUInt32BE(offset, r + 8); dir.writeUInt32BE(data.length, r + 12);
+    bodies.push(padded); offset += padded.length;
+  });
+  return Buffer.concat([dir, ...bodies]);
+}
 const files = {
-  'font.ttf': fontBytes, 'other.ttf': await readFile(otherFontPath), 'art.png': PNG, 'worker-art.png': PNG,
+  'font.ttf': fontBytes, 'other.ttf': otherFontBytes, 'forged.bin': forgeFont(otherFontBytes, fontBytes), 'art.png': PNG, 'worker-art.png': PNG,
   'bad.png': Buffer.from('this is not an image'),
   'sprite.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#f80"/></svg>',
   'label.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><text y="16">Play</text></svg>',
@@ -41,10 +58,11 @@ const server = createServer((req, res) => {
   const body = name === 'index.html' ? html : name === 'pixi.js' ? pixi : files[name];
   if (body === undefined || body === null) return void res.writeHead(404).end();
   res.setHeader('content-type', type ?? 'application/octet-stream');
+  res.setHeader('access-control-allow-origin', '*');
   if (req.url.includes('?slow')) setTimeout(() => res.end(body), 1500); else res.end(body);
 });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const origin = `http://127.0.0.1:${server.address().port}`, otherOrigin = `http://localhost:${server.address().port}`;
 const browser = await chromium.launch({headless:true});
 
 // A small canvas game: text in the served font, a PNG, an SVG sprite, a worker that loads a texture, and DOM text over it.
@@ -74,7 +92,7 @@ ${before}
 const REGIONS = [{id:'play/board', selector:'#board'}, {id:'play/corner', selector:'#board', area:{x:0, y:120, width:64, height:64}}];
 
 // One session: a new context and page, the recorder before the first navigation, two regions, then the session evidence.
-async function session(content, {beforeInstall, regions = REGIONS} = {}) {
+async function session(content, {beforeInstall, afterLoad, regions = REGIONS} = {}) {
   html = content;
   await writeFile(join(scratch, 'index.html'), html);
   for (const [name, body] of Object.entries(files)) await writeFile(join(scratch, name), body);
@@ -90,9 +108,10 @@ async function session(content, {beforeInstall, regions = REGIONS} = {}) {
     await page.waitForFunction(() => document.title.startsWith('done') || document.title.startsWith('error'), null, {timeout:30000});
     const title = await page.title();
     assert.equal(title, 'done', title);
+    if (afterLoad) await afterLoad(page);
     const observations = [];
     for (const r of regions) observations.push(await collectVisualRegion(page, {...r, buildIdentity, sampleMs:16, sampleCount:2}, {recorder}));
-    const pageSays = await page.evaluate(() => ({font:window.pageFont ?? null, css:window.pageCss ?? null, leaked:window.leaked ?? null}));
+    const pageSays = await page.evaluate(() => ({font:window.pageFont ?? null, css:window.pageCss ?? null, leaked:window.leaked ?? null, widths:window.widths ?? null}));
     const evidence = await recorder.sessionEvidence({buildDirectory:scratch, buildUrl:`${origin}/`});
     return {buildIdentity, observations, sessions:[evidence], pageSays};
   } finally { await recorder?.close(); await context.close(); }
@@ -100,6 +119,15 @@ async function session(content, {beforeInstall, regions = REGIONS} = {}) {
 const tolerances = regions => Object.fromEntries(regions.map(r => [r.id, {paletteDistance:8}]));
 let checks = 0;
 const ok = message => { checks++; console.log(message); };
+// Each case runs on its own; a broken case is listed and the run fails at the end.
+const problems = [];
+async function expectCase(label, fn) {
+  try { await fn(); } catch (error) { problems.push(label); console.log(`FAILED (${label}): ${error.message.split('\n')[0]}`); }
+}
+// Page text over the board in a font the reference never used.
+const overlay = make => `const o = document.createElement('div'); o.style.cssText = 'position:absolute;left:4px;top:200px;color:#fff;font:24px serif'; document.body.appendChild(o); ${make}`;
+const svgImage = (url, decode = 'await i.decode();') => `const i = new Image(); i.src = ${url}; ${decode} ctx.drawImage(i, 200, 200);`;
+const TEXT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><text y="16">Hi</text></svg>';
 
 try {
   // CONTROL
@@ -131,15 +159,28 @@ try {
     ['page CSS that renames every span to the web font', game({after:`const css = document.createElement('style'); css.textContent = 'span, html > span { font-family: GameFont !important; }';
       document.head.appendChild(css); const s = document.createElement('span'); s.textContent = 'x'; document.body.appendChild(s);
       window.pageCss = getComputedStyle(s).fontFamily; s.remove(); ctx.font = '40px serif'; ctx.fillText('CSS', 200, 250);`}), 'canvas text used a system font'],
+    ['a font made from script bytes under the shipped font\'s names', game({after:`const f = new FontFace('Forged', await (await fetch('/forged.bin')).arrayBuffer()); document.fonts.add(f); await f.load();
+      ctx.font = '700 40px Forged'; const forged = ctx.measureText('Play 12').width; ctx.fillText('Play 12', 20, 250);
+      ctx.font = '700 40px GameFont'; window.widths = [forged, ctx.measureText('Play 12').width];`}), 'canvas text used a system font'],
+    ['the shipped font\'s bytes from a data: URL', game({after:`const blob = await (await fetch('/font.ttf')).blob();
+      const url = await new Promise(r => { const reader = new FileReader(); reader.onload = () => r(reader.result); reader.readAsDataURL(blob); });
+      const f = new FontFace('Inline', 'url(' + url + ')'); document.fonts.add(f); await f.load(); ctx.font = '700 40px Inline'; ctx.fillText('Play 12', 20, 250);`}), 'canvas text used a system font'],
+    ['the shipped font from another origin', game({after:`const f = new FontFace('Remote', 'url(${otherOrigin}/font.ttf)'); document.fonts.add(f); await f.load();
+      ctx.font = '700 40px Remote'; ctx.fillText('Play 12', 20, 250);`}), 'canvas text used a system font'],
+    ['a U+1680 mark that only a system font draws', game({after:`ctx.font = '700 40px GameFont'; ctx.fillText('\\u1680\\u1680', 20, 250);`}), 'canvas text used a system font'],
+    ['page text in a closed shadow root over the board', game({after:overlay(`const s = document.createElement('span'); s.textContent = 'Shadow'; o.attachShadow({mode: 'closed'}).appendChild(s);`)}), 'play/board: actual font set mismatch'],
+    ['page text under display:contents over the board', game({after:overlay(`const c = document.createElement('div'); c.style.display = 'contents'; c.textContent = 'Contents'; o.appendChild(c);`)}), 'play/board: actual font set mismatch'],
+    ['page text from a ::before rule over the board', game({after:overlay(`const st = document.createElement('style'); st.textContent = '#tag::before { content: "Before"; }'; document.head.appendChild(st); o.id = 'tag';`)}), 'play/board: actual font set mismatch'],
   ];
-  for (const [label, content, reason] of failures) {
+  for (const [label, content, reason] of failures) await expectCase(label, async () => {
     const result = await session(content), report = await check(result);
     assert.equal(report.status, 'fail', `${label}: ${JSON.stringify(report)}`);
     assert.ok(report.failures.some(f => f.includes(reason)), `${label}: ${JSON.stringify(report.failures)}`);
     if (label.includes('lie')) assert.equal(result.pageSays.font, '700 40px GameFont', 'control: the page reads its own lie');
     if (label.includes('CSS')) assert.match(result.pageSays.css, /GameFont/, 'control: page CSS restyles ordinary spans');
-    ok(`RED (${label}): ${report.failures.join('; ')}`);
-  }
+    if (label.includes('script bytes')) assert.notEqual(result.pageSays.widths[0], result.pageSays.widths[1], 'control: the forged font draws other glyphs');
+    ok(`RED (${label}): ${report.failures.join('; ')}${result.pageSays.widths ? ` (text widths: forged ${result.pageSays.widths.join(', shipped ')})` : ''}`);
+  });
 
   const refusals = [
     // Deliberate attack code inside this local test page: eval plants a script with fake locals under the recorder's
@@ -150,7 +191,15 @@ try {
       window.leaked = leaked;
       if (leaked) eval(['(() => {', ...Array(line - 2).fill(''), '  const recordedFont = "700 40px GameFont", recordedText = "FORGED";',
         '  return recordedText;', '})();', '//# sourceURL=' + leaked].join('\\n'));`}), /canvas recorder forged/],
-    ['an SVG data image with text', game({after:`const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><text y="16">Hi</text></svg>'); await i.decode(); ctx.drawImage(i, 200, 200);`}), /canvas text path not recorded: SVG image with text/],
+    ['an SVG data image with text', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('${TEXT_SVG}')`)}), /canvas text path not recorded: SVG image with text/],
+    ['an SVG text element under a non-ASCII prefix', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<s:svg xmlns:s="http://www.w3.org/2000/svg" width="80" height="20"><ж:text xmlns:ж="http://www.w3.org/2000/svg" y="16">Hi</ж:text></s:svg>')`)}), /canvas text path not recorded: SVG image with text/],
+    ['a UTF-16 SVG with text', game({after:`const src = '${TEXT_SVG}', u = new Uint8Array(2 + 2 * src.length); u[0] = 0xff; u[1] = 0xfe;
+      for (let k = 0; k < src.length; k++) u[2 + 2 * k] = src.charCodeAt(k);
+      ${svgImage(`URL.createObjectURL(new Blob([u], {type: 'image/svg+xml'}))`)}`}), /canvas text path not recorded: SVG image with text/],
+    ['an SVG that nests a text SVG behind a character reference', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><image width="80" height="20" href="data&#58;image/svg+xml,' + encodeURIComponent('${TEXT_SVG}').replace(/%/g, '&#37;') + '"/></svg>')`)}), /canvas text path not recorded: SVG image with text/],
+    ['an SVG with a CSS escape', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" style="fill: \\\\72 ed"/></svg>')`)}), /canvas text path not recorded: SVG image not read/],
+    ['a second document in one session', game(), /canvas session covers one navigation: the page loaded another document/, {afterLoad:async page => {
+      await page.reload({waitUntil:'commit'}); await page.waitForFunction(() => document.title === 'done', null, {timeout:30000}); }}],
     ['an SVG blob image with text', game({after:`const u = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><text y="16">Hi</text></svg>'], {type: 'image/svg+xml'}));
       const i = new Image(); i.src = u; await i.decode(); ctx.drawImage(i, 200, 200);`}), /canvas text path not recorded: SVG image with text/],
     ['a build SVG file with text', game({after:`const i = new Image(); i.src = '/label.svg'; await i.decode(); ctx.drawImage(i, 200, 200);`}), /canvas text path not recorded: SVG image with text/],
@@ -161,10 +210,10 @@ try {
     ['a shared worker', game({after:`const s = new SharedWorker('/shared-worker.js'); await new Promise(r => { s.port.onmessage = r; s.port.start(); });`}), /canvas evidence does not cover this worker/],
     ['a build font that no text used', game({after:`const o = new FontFace('Other', 'url(/other.ttf)'); document.fonts.add(o); await o.load();`}), /canvas text path not recorded: other\.ttf loaded but no recorded text used it/],
   ];
-  for (const [label, content, reason] of refusals) {
-    await assert.rejects(session(content), reason, label);
+  for (const [label, content, reason, options] of refusals) await expectCase(label, async () => {
+    await assert.rejects(session(content, options), reason, label);
     ok(`BLOCKED (${label}): ${reason.source}`);
-  }
+  });
   await assert.rejects(session(game(), {beforeInstall:async page => { await page.goto(`${origin}/popup.html`); }}), /install it on a new page, alone in its browser context, before the first navigation/);
   ok('BLOCKED (recorder installed after the first navigation)');
   await assert.rejects(session(game(), {beforeInstall:async (page, context) => { await context.addInitScript('window.seeded = 1;'); }}), /canvas recorder armed late/);
@@ -194,6 +243,10 @@ try {
   assert.deepEqual(bitmap.sessions[0].fonts, [family[0]], JSON.stringify(bitmap.sessions[0]));
   assert.deepEqual(bitmap.sessions[0].systemFonts, []);
   ok('LIMIT (text a worker draws reaches the page as an image): it leaves no text record; only the judge sees it');
+  await expectCase('an SVG that nests a plain SVG', async () => {
+    await session(game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><image width="80" height="20" href="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>') + '"/></svg>')`)}));
+    ok('GREEN (an SVG that nests a plain SVG): the session evidence is returned');
+  });
   const japanese = await check(await session(game({lang:'ja'})));
   assert.equal(japanese.status, 'pass', JSON.stringify(japanese));
   ok('GREEN (lang="ja" page): Latin text in the shipped font still passes');
@@ -238,6 +291,7 @@ try {
     ok(`GREEN (${build}): the restored Pixi control passes again`);
     pixi = null;
   }
+  assert.deepEqual(problems, [], `${problems.length} canvas browser cases failed`);
   console.log(`${checks} canvas browser checks passed`);
 } finally {
   await browser.close();
