@@ -477,6 +477,8 @@ export async function installCanvasRecorder(page, {session, script} = {}) {
         if ([text, font, stretch, caps].some(v => v?.type !== 'string') || !(lang?.type === 'string' || lang?.subtype === 'null')) return void refuse('canvas font unresolved');
         if (!drawsText(text.value)) return; // canvas draws ASCII whitespace as plain spaces: no pixels
         const used = await resolveFonts({text:text.value, font:font.value, stretch:stretch.value, caps:caps.value, lang:lang.type === 'string' ? lang.value : null});
+        // No font means the probe was not laid out (for example, the page had display: none), not that none drew.
+        if (!used.length) return void refuse('canvas font unresolved: the probe text had no font');
         state.records.push({text:text.value, font:font.value, used});
       } catch { if (!state.closed) refuse('canvas font unresolved'); }
       finally { await cdp.send('Debugger.resume').catch(() => {}); }

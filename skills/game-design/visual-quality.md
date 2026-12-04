@@ -215,7 +215,8 @@ navigation script, region order or `area` blocks.
 The recorder refuses these cases, so the result stays `unverified`: a late or forged recorder, a
 restyled font probe, a second document in one session, a child frame or popup, a shared or service
 worker, a canvas handed to a worker, an SVG image with `<text>` or `<foreignObject>`, a loaded
-build font that no text used, and a draw whose font it cannot name. Chromium's XML parser reads
+build font that no text used, and a draw whose font it cannot name, such as text drawn while the
+page has `display: none`. Chromium's XML parser reads
 each SVG image, so encodings, namespace prefixes and character references do not hide its text.
 It also reads SVG images nested through `data:` URLs in `href`. It refuses an SVG image it cannot
 read: one with a backslash or another `data:` URL in an attribute, style sheet or processing

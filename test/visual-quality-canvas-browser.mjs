@@ -200,6 +200,8 @@ try {
       ${svgImage(`URL.createObjectURL(new Blob([u], {type: 'image/svg+xml'}))`)}`}), /canvas text path not recorded: SVG image with text/],
     ['an SVG that nests a text SVG behind a character reference', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><image width="80" height="20" href="data&#58;image/svg+xml,' + encodeURIComponent('${TEXT_SVG}').replace(/%/g, '&#37;') + '"/></svg>')`)}), /canvas text path not recorded: SVG image with text/],
     ['an SVG with a CSS escape', game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><rect width="80" height="20" style="fill: \\\\72 ed"/></svg>')`)}), /canvas text path not recorded: SVG image not read/],
+    ['canvas text drawn while the page is not laid out', game({after:`document.documentElement.style.display = 'none';
+      ctx.font = '40px serif'; ctx.fillText('Hidden', 200, 250); document.documentElement.style.display = '';`}), /canvas font unresolved: the probe text had no font/],
     ['a second document in one session', game(), /canvas session covers one navigation: the page loaded another document/, {afterLoad:async page => {
       await page.reload({waitUntil:'commit'}); await page.waitForFunction(() => document.title === 'done', null, {timeout:30000}); }}],
     ['an SVG blob image with text', game({after:`const u = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><text y="16">Hi</text></svg>'], {type: 'image/svg+xml'}));

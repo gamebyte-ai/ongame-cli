@@ -322,6 +322,10 @@ now a test in `test/visual-quality-canvas-browser.mjs` or `test/visual-quality-c
   the art checks; the request and response types now count too. The probe ignored a `lang` on the
   canvas; it now uses the canvas's language. On this Linux host the fallback for 星 is the same
   font under en, ja, zh and ko, so that change is not measured here.
+- Two more Codex reviews: text inside a container with `opacity: 0` counted toward the overlay
+  fonts (a false fail), and text drawn while the page had `display: none` gave the probe no font,
+  so the draw was dropped (a bypass). Ancestor opacity is checked now, and a probe with no font is
+  refused.
 
 ## Data flow
 
