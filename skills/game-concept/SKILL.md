@@ -6,6 +6,11 @@ description: Before shaping a new game's concept, its design doc (docs/GAME_DESI
 These rules hold for every new game, and for every change to a game's concept, design doc or look. `/make-game`
 reads them directly; the research, concept and docs phases point here.
 
+**Simple-request exception:** follow the effort decision in `skills/intake/SKILL.md`, "Match effort to the request".
+A simple template build reuses its template's look and assets and skips this concept procedure, including research and concept art.
+An existing menu or result screen does not require a new concept package. Keep the requested loop and verify the actual game.
+If later work requests substantial custom visuals or a new concept, apply the normal rules to that work.
+
 ## Research the genre
 
 2. Analyze the concept's genre/mechanic: similar popular games, tired patterns, **differentiation angle**. (v1: web search optional; if unavailable, use reasoning.)
