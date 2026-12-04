@@ -5,8 +5,10 @@ magicsort (i_bmjpy8fc).
 
 ## Status
 
-Revised 2026-12-04, after an independent review. Design only, for review before implementation.
-Nothing here is approved, built or accepted. The rulings on the board item bind it:
+Approved 2026-12-04 as revised after an independent review, and built in
+`skills/game-verify/visual-quality.mjs` with one measured change to worker watching (see
+"Implementation note"). No Mixdrop or magicsort baseline is approved or accepted. The rulings on
+the board item bind it:
 
 - Measured actual-font evidence stays mandatory. A visual model verdict does not replace it.
 - An unsupported canvas path stays `unverified`.
@@ -132,7 +134,7 @@ before any other init script. It:
 - adds the wrapper script under a random source URL and sets the URL breakpoint on its draw line;
 - accepts a pause only from the first recorder script of each document;
 - disables the browser cache, so every file load is seen;
-- attaches to each dedicated worker before it runs and installs the same wrapper there;
+- refuses a canvas handed to a worker (`transferControlToOffscreen`); see "Implementation note";
 - listens to the browser context's network events, for the page and its workers;
 - scans every SVG image, of any URL scheme, for `<text>` or `<foreignObject>`.
 
@@ -177,8 +179,7 @@ the shipped fonts do not cover, such as an emoji or a star, falls back to a syst
 | A second script used the recorder's URL | `canvas recorder forged` |
 | The probe element's computed font did not match what was set | `canvas font probe restyled` |
 | A child frame or a new page (popup) attached during the session | `canvas evidence does not cover frames` |
-| A shared or service worker started, or a dedicated worker could not be watched | `canvas evidence does not cover this worker` |
-| A worker drew canvas text | `canvas text in a worker` |
+| A shared or service worker started, or a canvas was handed to a worker | `canvas evidence does not cover this worker` |
 | An SVG image holding `<text>` or `<foreignObject>` was drawn | `canvas text path not recorded` |
 | A build font file was loaded but no recorded text used its family | `canvas text path not recorded` |
 | A draw's font could not be resolved | `canvas font unresolved` |
@@ -283,6 +284,20 @@ Mixdrop also needs a glyph check: its Fredoka files cover Latin ranges and gener
 only. Any arrow, star or emoji it draws falls back to a system font and fails. Implementation scans both games' strings
 for such glyphs before the first run.
 
+## Implementation note (2026-12-04)
+
+Watching dedicated workers before they run is not reliable through Playwright. Measured on Linux
+(Playwright 1.65.1): a worker does not wait for the recorder's resume, because Playwright resumes
+it first. A worker started at page load ran the recorder first; a worker started 500 ms later ran
+its own script first in 4 of 4 runs. A race cannot give a stable verdict, so the module does not
+arm workers. Instead:
+
+- File loads by dedicated and nested workers stay in the session art (measured, nested included).
+- A canvas handed to a worker through `transferControlToOffscreen` is refused.
+- Any other text a dedicated worker draws reaches the page only as an image: an `ImageBitmap`,
+  `ImageData` or `Blob` that page code draws. That is the accepted baked-image limit: the font
+  rules cannot see it, and only the judge does.
+
 ## Data flow
 
     installCanvasRecorder(page) -> page.goto(build) -> wrapper parses first -> game draws
@@ -320,7 +335,7 @@ Red first, on a Linux host, never on GitHub. A known-good control runs before ea
   `assertVisualReport`.
 - Browser test (explicit lane, like `test/visual-quality-browser.mjs`): the probe's honest, lying
   and red-control runs, with pixi.js 8.19.0 and 8.22.0. Add: late recorder, child frame, popup,
-  worker text, undecodable image, unused build font, a star glyph outside the font, and a
+  canvas handed to a worker, undecodable image, unused build font, a glyph outside the font, and a
   `lang` case. Restoring the control passes again.
 - Mixdrop and magicsort: each runner, on a scratch clone, collects its canvas sessions. With an
   approved reference and J2 under a maker session, each returns `preview-pass` or a named `fail`.

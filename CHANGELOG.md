@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.119 — 2026-12-04
+
+- The visual check can judge games drawn on a canvas. `installCanvasRecorder` in
+  `skills/game-verify/visual-quality.mjs` names the platform font of each canvas text draw at the moment of the
+  draw. It also watches every image and font file that the page and its workers load. `collectVisualRegion` collects
+  a canvas region with the recorder, with an optional `area` crop. `recorder.sessionEvidence()` returns the
+  session's fonts, system fonts and art.
+- The checker fails a session when its canvas text used a system font, its font set changed, or its art failed to
+  load or decode. The recorder refuses a late or forged recorder, frames, popups, shared and service workers, a
+  canvas handed to a worker, SVG images with text and a loaded build font that no text used.
+- Limit: text drawn as vector paths, baked into image art or drawn by a worker leaves no text record. Only the
+  semantic judge sees it.
+- `lockVisualReference` builds `visual-reference/v1` from one build's captures and sessions. `commandJudge` runs a
+  host-named judge command for previews. Its best status is `preview-pass`, which `assertVisualReport` refuses.
+- Tests: `test/visual-quality-canvas.test.mjs` (unit) and `test/visual-quality-canvas-browser.mjs` (browser lane,
+  with optional pixi.js builds).
+
 ## 1.7.118 — 2026-12-03
 
 - The fresh first-play check (`playOnboarding` in `skills/game-verify/onboarding.mjs`) no longer refuses a game

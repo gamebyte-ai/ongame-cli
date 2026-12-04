@@ -123,14 +123,15 @@ does not measure all these temporal, state or device properties.
 ## Check the rendered build
 
 Use `skills/game-verify/visual-quality.mjs`: `collectVisualRegion(page, spec)` collects
-rendered DOM regions; `checkVisualQuality({reference, observations, buildIdentity, judge})`
+rendered DOM and canvas regions; `checkVisualQuality({reference, observations, sessions, buildIdentity, judge})`
 compares the observations with the locked reference. The verification harness owns collection
 and the trusted judge adapter; game-supplied style labels or pass booleans are not evidence.
 
 Cover every expected screen and component. Compare regions, not only a whole-screen palette:
 a small bad button must not disappear into a large matching background. Measure palette
-distance, actual fonts, control treatment and missing/failed assets. Canvas and Unity require
-rendered captures plus suitable engine adapters; unsupported measurements stay unverified.
+distance, actual fonts, control treatment and missing/failed assets. A canvas in Chromium needs
+the canvas recorder (see "Canvas sessions"). Unity needs its own engine adapter. Unsupported
+measurements stay unverified.
 
 Numeric agreement cannot establish art quality, primitive substitutions, natural animation
 or the quality of an effect. The trusted semantic judge compares reference and current
@@ -151,7 +152,8 @@ universal enforcement until that integration is verified.
 ### Checker contract
 
 The host imports `collectVisualRegion`, `buildVisualIdentity`, `checkVisualQuality` and
-`assertVisualReport` from `skills/game-verify/visual-quality.mjs`. It serves an immutable
+`assertVisualReport` from `skills/game-verify/visual-quality.mjs`. A canvas game also uses
+`installCanvasRecorder`, `lockVisualReference` and `commandJudge`. The host serves an immutable
 built directory and computes `buildVisualIdentity(dist)` before and after collection.
 The host must also verify the served bytes belong to that directory. The collector does
 not establish that relationship from a URL or a game-supplied identity.
@@ -166,18 +168,76 @@ const region = await collectVisualRegion(page, {
 });
 ```
 
-A locked reference is `{schema: 'visual-reference/v1', regions: [...]}`. Each region is
-an approved earlier capture plus `tolerance: {paletteDistance, borderRadius, borderWidth}`.
+#### Canvas sessions
+
+A region that is or holds a `<canvas>` needs the canvas recorder. One navigation of one page is
+one session:
+
+```js
+const page = await (await browser.newContext()).newPage();
+const recorder = await installCanvasRecorder(page, {session: 'guided', script: 'guided-v1'});
+await page.goto(buildUrl);
+// ... the game's fixed navigation script for this session ...
+const board = await collectVisualRegion(page, {
+  id: 'guided/level-1', selector: 'canvas', buildIdentity,
+  area: {x: 0, y: 120, width: 390, height: 480}, // optional crop inside the canvas region
+}, {recorder});
+const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl});
+```
+
+- Install the recorder on a new page, alone in its browser context. Install it before the first
+  navigation and before any other init script.
+- Each canvas text draw pauses the page briefly. Keep frame-timing checks in another session.
+- `area` is in CSS pixels from the region's top left. A DOM region refuses it. Visible DOM text
+  over the crop joins the region's fonts.
+- `sessionEvidence` returns `{id, script, regions, fonts, systemFonts, art}`. `fonts` lists the
+  font families that canvas text used. `systemFonts` lists the ones that did not come from a build
+  font file with the same family and PostScript name. `art` lists each image and font file the
+  page or a worker requested. Its `loaded` is true only when the request succeeded and the file
+  decodes in a clean page.
+- Run the same fixed navigation script for the reference and the check. Collect the regions in
+  the same order.
+
+The checker takes `sessions` beside `observations`. It fails on `canvas text used a system font`,
+`actual font set mismatch`, `missing or failed art: <path>` and `adapter mismatch`. Text drawn
+before its web font loaded and a glyph outside the shipped fonts both use a system font. A changed
+navigation script, region order or `area` blocks.
+
+The recorder refuses these cases, so the result stays `unverified`: a late or forged recorder, a
+restyled font probe, a child frame or popup, a shared or service worker, a canvas handed to a
+worker, an SVG image with `<text>` or `<foreignObject>`, a loaded build font that no text used,
+and a draw whose font it cannot name.
+
+**Limits.** Text drawn as vector paths, or baked into image art, leaves no text record. Text that
+a worker draws reaches the page only as an image, so it is the same case. The font rules cannot
+see this text; only the semantic judge sees it. Art covers png, jpg, jpeg, webp, gif, avif and svg
+images and ttf, otf, woff and woff2 fonts. Other file types are not checked.
+
+#### References
+
+A locked reference is `{schema: 'visual-reference/v1', regions: [...], sessions?: [...]}`. Each
+region is an approved earlier capture plus `tolerance: {paletteDistance, borderRadius, borderWidth}`.
+A canvas region's tolerance is `{paletteDistance}` only.
+`lockVisualReference({observations, sessions, tolerances})` builds one from a single build. It
+refuses duplicate region ids, more than one build, a region without its own tolerance, a tolerance
+for an unknown region, a session with system fonts and a session with failed art. It cannot know
+whether the build was approved. Core collects the reference captures. The reviewer of the game's
+review card, who did not write the change, compares them with the concept art.
+
 Palette distance is the weighted mean nearest RGB-bin distance, in 0–255 channel units;
 border tolerances are CSS pixels. Percentage and elliptical radii currently block as
 unsupported rather than being misread as pixels. Set tolerances from the game's reference before editing,
 not from the changed output. The host owns the expected region inventory and approval.
 Coverage is only as complete as that inventory; the checker cannot discover every game state.
 
+#### Observations, judge and report
+
 Observations contain region IDs, build identity, PNG crops, weighted palette bins, actual
 platform font names, computed styles, loaded-image observations and decoded video samples.
-The built-in adapter is Chromium DOM only. Canvas, Unity and 2D rig provenance are currently
-unsupported and block; core must supply and validate engine adapters before claiming coverage.
+A canvas observation also has `area`, `session` and `order`; its `styles` and `images` are empty.
+The built-in adapters are Chromium DOM (`chromium-dom/v1`) and Chromium canvas
+(`chromium-canvas/v1`). Unity and 2D rig provenance are unsupported and block; core must supply
+and validate engine adapters before claiming coverage.
 The DOM adapter measures `<img>` loads. CSS backgrounds, SVG art and engine assets additionally
 need visual judgment and their engine's load checks. A short sample is not a full effect run:
 the scripted player must capture each relevant state and the complete effect for judgment.
@@ -189,9 +249,18 @@ and the quality criteria. Core's adapter calls Jev `ask_choices` in a batch and 
 no service credentials or alternate word-based judge. Set a deadline in the host adapter.
 A fixture returning `match` proves numeric behavior only, never semantic quality.
 
-The report schema is `visual-quality/v1`, with `status` (`pass`, `fail`, `unverified`),
-`failures`, `buildIdentity`, `referenceHash`, `observationHash` and `judgmentKey` when available.
-Only `pass` is eligible. `assertVisualReport(report, {buildIdentity, reference, observations})`
-rejects failed or stale reports. These hashes are identity checks, not signatures. Core must
+A game's runner can ask for a preview with `commandJudge(command, args, {timeoutMs})`. It runs a
+command the host names, without a shell. It writes `visual-judge-request/v1` (`{schema, key,
+questions}`) to the command's stdin and reads `visual-judge-answer/v1` (`{schema, key, choices}`)
+from its stdout. A start failure, wrong key, open choice, non-zero exit, timeout or more than
+8 MiB of output makes every choice `unclassified`, and `judge.lastError` says why. A timeout kills
+the command's process group (on Windows, its process tree). A report judged this way has status
+`preview-pass` at best. Only core `play_gate`, judging with its own client, produces `pass`.
+
+The report schema is `visual-quality/v1`, with `status` (`pass`, `preview-pass`, `fail`,
+`unverified`), `failures`, `buildIdentity`, `referenceHash`, `observationHash`, `sessionHash`
+when sessions were given and `judgmentKey` when available. Only `pass` is eligible.
+`assertVisualReport(report, {buildIdentity, reference, observations, sessions})` rejects failed,
+preview and stale reports. These hashes are identity checks, not signatures. Core must
 own collection and judgment, persist a trusted result, and check its current build/reference
 at completion and publish. Never accept a game-written report as a trusted receipt.
