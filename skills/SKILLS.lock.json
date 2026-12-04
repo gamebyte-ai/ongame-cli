@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.119",
+  "pluginVersion": "1.7.120",
   "generatedAt": "2026-12-04",
   "skills": {
     "analytics": {
@@ -38,9 +38,9 @@
       "lines": 96
     },
     "game-concept": {
-      "sha256": "533f0ac3a2f0ec7367e4f4b3f7cbdc65400c5c2b93e911772e29a3dfc876331d",
-      "bytes": 3267,
-      "lines": 43
+      "sha256": "7fb47bba69f94fe65589991482d0a13eab6011b4c0546f79b93421a36b5a8e13",
+      "bytes": 3748,
+      "lines": 48
     },
     "game-design": {
       "sha256": "733b30cc90a03152850881b0753150f56baf07559374b12aca9501206e91530b",
@@ -63,9 +63,9 @@
       "lines": 74
     },
     "intake": {
-      "sha256": "eb1719b3280b2c26ceafecfdc28959ef2aa8fb3ba0021c0b4b85e74b04acd9ff",
-      "bytes": 16734,
-      "lines": 209
+      "sha256": "00ea4e847b55fe32d413eed060abe189eceb4fbda85de54e3cfff97d53a57900",
+      "bytes": 18477,
+      "lines": 230
     },
     "juice": {
       "sha256": "8495af7cbb0b13998b2683ee445b58973e9d394908768bb5b54cc9a636359ab0",
@@ -143,9 +143,9 @@
       "lines": 18
     },
     "reference": {
-      "sha256": "af63e8956f6d13c88c651082c3eb63f381ac21e4286701941a42bf72ef91ebd3",
-      "bytes": 1838,
-      "lines": 27
+      "sha256": "a90d19437cb848e37e69173115458bd97eead40388c138de4ff148f5298e2e25",
+      "bytes": 2181,
+      "lines": 30
     },
     "scene-transitions": {
       "sha256": "bc59ffdb7992312e6c3a0fde9aaf42401ef45307d10e35d3c809480015088d69",
@@ -168,9 +168,9 @@
       "lines": 71
     },
     "storyboard": {
-      "sha256": "2c7dbe6812beea6bf7037fe7e40ae0e4688a9e7a0cbb8c66d0d993d79be80063",
-      "bytes": 3258,
-      "lines": 49
+      "sha256": "4144c7fa3c465a5ea42a716f267546f5de51f11d000b1b1a54c592b54bd1b46e",
+      "bytes": 3611,
+      "lines": 53
     },
     "strategy": {
       "sha256": "99cd03ba2517699b070131e07a0f33463cbb4026ad317fd5a65fcca3699c176d",

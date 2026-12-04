@@ -13,6 +13,27 @@ The phase definitions remain available; their existence is not an instruction to
 applies on follow-up messages, resume and compaction: an older active-build reminder does not re-enable the phase pipeline.
 Do not fetch a phase-intake override to decide how to handle a direct request.
 
+## Match effort to the request
+
+Before choosing tools or starting research, judge the meaning of the whole request in its conversation and workspace.
+This is agent judgment, not a keyword list, a prompt-length threshold or a language-specific rule.
+
+A simple, basic or quick playable game, or an unadorned familiar classic, wants a **simple template build**.
+For example, "basit bir tetris", "a basic Snake game" and "make Tetris" ask for the familiar loop quickly.
+Reuse a suitable template and implement that loop. Skip research, deep analysis, storyboard, new concept art and concept review.
+Do not invent a theme, cast, extra screens, economy or additional mechanics to justify those steps.
+Use the make-game command's "Build simple requests directly" instructions; state the choice briefly and proceed without an interview.
+
+Judge the requested work, not the familiarity of its genre. Detailed or novel requests need their existing treatment.
+"Tetris with a branching campaign, new mechanics and a custom cast" is detailed, even though Tetris is familiar.
+"research a simple Tetris concept" requests research, not a playable shortcut.
+In both cases, keep the existing detailed or explicitly requested mode. Honor supplied references, engine and delivery constraints.
+An unclear one-line idea is not automatically simple. Ask only when the uncertainty changes the work.
+
+Carry this effort decision into the working brief and later turns. An existing game keeps its identity and stored path;
+the current request determines the actual work, so a simple change does not restart its original concept pipeline.
+If the user later requests substantial custom art or new systems, reassess that new work rather than silently expanding this build.
+
 ## Judge whether a question helps
 
 Read the user's words, relevant earlier instructions, references and actual project context together. YOU judge

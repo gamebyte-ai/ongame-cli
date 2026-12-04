@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.119 — 2026-12-04
+## 1.7.120 — 2026-12-04
 
 - The visual check can judge games drawn on a canvas. `installCanvasRecorder` in
   `skills/game-verify/visual-quality.mjs` names the platform font of each canvas text draw at the moment of the
@@ -20,6 +20,13 @@
   `assertVisualReport` refuses it. Helpers the command leaves cannot hold the host open.
 - Tests: `test/visual-quality-canvas.test.mjs` (unit) and `test/visual-quality-canvas-browser.mjs` (browser lane,
   with optional pixi.js builds).
+
+## 1.7.119 — 2026-12-04
+
+- Simple playable requests now use a template build without research, storyboard or a concept-review stop.
+- The agent judges the whole request. Detailed games and explicit research requests retain their existing flow.
+- Template customization must deliver the requested loop and pass the existing play checks.
+- Existing games keep their identity and path; template menus and reference images do not restart visual planning.
 
 ## 1.7.118 — 2026-12-03
 
