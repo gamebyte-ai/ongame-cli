@@ -190,14 +190,15 @@ const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl})
 - Each canvas text draw pauses the page briefly. Keep frame-timing checks in another session.
 - `area` is in CSS pixels from the region's top left. A DOM region refuses it. Visible page text
   over the crop joins the region's fonts. This includes text in open or closed shadow roots, under
-  `display: contents` and from CSS `content`.
+  `display: contents` and from CSS `content`. Text under `visibility: hidden`, or under any ancestor
+  with `opacity: 0`, is not visible.
 - `sessionEvidence` returns `{id, script, regions, fonts, systemFonts, art}`. `fonts` lists the
   font families that canvas text used. `systemFonts` lists the ones that did not come from a build
   font file with the same family and PostScript name. `art` lists each image and font file the
   page or a worker requested, known by its extension, its request type or its response type. Its
   `loaded` is true only when the request succeeded and the file decodes in a clean page.
 - The font probe uses the canvas's language: the context's own `lang`, else the nearest `lang`
-  attribute of the canvas element. Fallback fonts can depend on it.
+  attribute of the canvas element.
 - Load each web font by URL from a font file in the build, for example
   `new FontFace(name, 'url(fonts/game.woff2)')` or a CSS `@font-face` rule. A font made from bytes
   in script, or loaded from a `data:`, `blob:` or other-origin URL, is not shipped. Every font with

@@ -82,28 +82,40 @@ const overlaps = (quad, clip) => {
 
 // Platform fonts of the page's own text, read through CDP so page scripts cannot hide it: text nodes in the document
 // and in open or closed shadow roots, and CSS generated text. With a clip (viewport CSS pixels), only text laid out over
-// the clip in a visible element counts. Returns {count, fonts}.
+// the clip counts, when its element is visible and neither it nor an ancestor (across shadow roots) has opacity 0.
+// Returns {count, fonts}.
 async function pageTextFonts(page, clip) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('DOM.enable'); await session.send('CSS.enable');
     const {root} = await session.send('DOM.getDocument', {depth:-1, pierce:true});
-    const carriers = [], stack = [{node:root, element:null}];
+    const carriers = [], parents = new Map(), stack = [{node:root, element:null}];
     while (stack.length) {
       const {node, element} = stack.pop(), owner = node.nodeType === 1 ? node : element;
+      if (node.nodeType === 1) parents.set(node.nodeId, element?.nodeId);
       if (node.nodeType === 3 && drawsText(node.nodeValue)) carriers.push({nodeId:node.nodeId, styleId:element?.nodeId});
-      for (const pseudo of node.pseudoElements ?? []) carriers.push({nodeId:pseudo.nodeId, styleId:pseudo.nodeId, pseudo:true});
+      for (const pseudo of node.pseudoElements ?? []) {
+        parents.set(pseudo.nodeId, node.nodeId);
+        carriers.push({nodeId:pseudo.nodeId, styleId:pseudo.nodeId, pseudo:true});
+      }
       for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])]) stack.push({node:child, element:owner});
     }
+    const styles = new Map();
+    const styleOf = nodeId => {
+      if (!styles.has(nodeId)) styles.set(nodeId, session.send('CSS.getComputedStyleForNode', {nodeId})
+        .then(({computedStyle}) => Object.fromEntries(computedStyle.filter(p => p.name === 'visibility' || p.name === 'opacity').map(p => [p.name, p.value]))));
+      return styles.get(nodeId);
+    };
     let count = 0;
     const used = [];
     for (const carrier of carriers) {
       if (clip) {
         const quads = await session.send('DOM.getContentQuads', {nodeId:carrier.nodeId}).then(r => r.quads, () => []);
         if (!quads.some(quad => overlaps(quad, clip)) || carrier.styleId === undefined) continue;
-        const {computedStyle} = await session.send('CSS.getComputedStyleForNode', {nodeId:carrier.styleId});
-        const style = name => computedStyle.find(p => p.name === name)?.value;
-        if (style('visibility') !== 'visible' || !(Number(style('opacity')) > 0)) continue;
+        if ((await styleOf(carrier.styleId)).visibility !== 'visible') continue;
+        let shown = true;
+        for (let id = carrier.styleId; id !== undefined && shown; id = parents.get(id)) shown = Number((await styleOf(id)).opacity) > 0;
+        if (!shown) continue;
       }
       const fonts = (await session.send('CSS.getPlatformFontsForNode', {nodeId:carrier.nodeId})).fonts.filter(f => f.glyphCount > 0);
       if (carrier.pseudo && !fonts.length) continue; // generated content without text
@@ -307,8 +319,8 @@ const recorders = new WeakMap(), recordedPages = new WeakSet();
 // The wrapper runs before any page script and cannot be replaced. It turns every argument into a plain value
 // first (page valueOf code runs here), then reads the font and the language with the browser's own getters, then
 // draws with plain values only. No page code runs between the read and the draw. The debugger pauses on the draw line.
-// The language is the context's own lang, else the nearest lang attribute of the canvas element, across shadow roots;
-// fallback fonts can depend on it.
+// The language is the context's own lang, else the nearest lang attribute of the canvas element, across shadow roots.
+// A guess, not measured: on macOS and Windows Chromium may pick fallback fonts by language (on Linux it changed none).
 function recorderSource(url) {
   const draw = '        return apply(native, this, args); } }[m];', transfer = '      return apply(nativeTransfer, this, arguments); } }.transferControlToOffscreen;';
   const lines = [
@@ -928,8 +940,9 @@ function runJudgeCommand(command, args, timeoutMs, input) {
     const windows = process.platform === 'win32';
     let child, settled = false, size = 0, timer;
     const chunks = [];
-    // POSIX: the command leads its own process group, so the group signal also stops helpers it started. Windows:
-    // taskkill stops the process tree, and only while the command runs, because a finished command's id can be reused.
+    // POSIX: the command leads its own process group, so the group signal also stops helpers it started (measured
+    // on Linux only). Windows: taskkill stops the process tree (not run here), and only while the command runs,
+    // because a finished command's id can be reused.
     const killTree = sync => {
       try {
         if (!windows) process.kill(-child.pid, 'SIGKILL');

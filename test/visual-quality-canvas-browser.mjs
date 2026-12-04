@@ -249,6 +249,12 @@ try {
     await session(game({after:svgImage(`'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="20"><image width="80" height="20" href="data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>') + '"/></svg>')`)}));
     ok('GREEN (an SVG that nests a plain SVG): the session evidence is returned');
   });
+  await expectCase('page text in a container hidden by opacity', async () => {
+    const hidden = await check(await session(game({after:`const o = document.createElement('div'); o.style.cssText = 'position:absolute;left:4px;top:200px;opacity:0;color:#fff;font:24px serif';
+      const s = document.createElement('span'); s.textContent = 'Hidden menu'; o.attachShadow({mode: 'closed'}).appendChild(s); document.body.appendChild(o);`})));
+    assert.equal(hidden.status, 'pass', JSON.stringify(hidden));
+    ok('GREEN (page text over the board in a shadow root whose host has opacity 0): it draws nothing and changes no font');
+  });
   await expectCase('a texture without a file extension', async () => {
     const result = await session(game({after:`const t = await (await fetch('/tex')).blob(); ctx.drawImage(await createImageBitmap(t), 300, 250);`}));
     assert.ok(result.sessions[0].art.some(a => a.path === 'tex' && a.loaded), JSON.stringify(result.sessions[0].art));
