@@ -290,10 +290,10 @@ for such glyphs before the first run.
 ## Implementation note (2026-12-04)
 
 Watching dedicated workers before they run is not reliable through Playwright. Measured on Linux
-(Playwright 1.65.1): a worker does not wait for the recorder's resume, because Playwright resumes
-it first. A worker started at page load ran the recorder first; a worker started 500 ms later ran
-its own script first in 4 of 4 runs. A race cannot give a stable verdict, so the module does not
-arm workers. Instead:
+(Playwright 1.65.1): a worker does not wait for the recorder's resume. A worker started at page
+load ran the recorder first; a worker started 500 ms later ran its own script first in 4 of 4
+runs. The cause is a guess, not measured: Playwright's own session may resume the worker first.
+A race cannot give a stable verdict, so the module does not arm workers. Instead:
 
 - File loads by dedicated and nested workers stay in the session art (measured, nested included).
 - A canvas handed to a worker through `transferControlToOffscreen` is refused.
