@@ -12,7 +12,8 @@
   refuses a late or forged recorder, a second document in one session, frames, popups, shared and service workers,
   a canvas handed to a worker, SVG images with text or that it cannot read, and a loaded build font that no text
   used. Page text over a canvas crop includes shadow roots, `display: contents` and CSS `content`. Art is found by
-  file extension, request type or response type. The font probe uses the canvas's language.
+  file extension, request type or response type. The font probe uses the canvas's language. That this changes the
+  font on macOS or Windows is a guess, not measured; on Linux it changed none.
 - Limit: text drawn as vector paths, baked into image art or drawn by a worker leaves no text record. Only the
   semantic judge sees it.
 - `lockVisualReference` builds `visual-reference/v1` from one build's captures and sessions. `commandJudge` runs a
