@@ -38,6 +38,20 @@ test('polish precheck gives the same output and exit code through a symlinked fo
   assert.deepEqual(linked, real);
 });
 
+test('polish precheck gives the same pass and problem reports through a symlinked folder', (t) => {
+  const { dir, link } = withLinkedRepo(t);
+  const rel = path.join('skills', 'phases', 'polish', 'precheck.mjs');
+  for (const [name, files, status] of [['clean', ['index.html'], 0], ['stray', ['index.html', 'notes.exe'], 1]]) {
+    const game = path.join(dir, name);
+    fs.mkdirSync(path.join(game, 'dist'), { recursive: true });
+    for (const f of files) fs.writeFileSync(path.join(game, 'dist', f), '<!doctype html>');
+    const real = run(path.join(repo, rel), [game]);
+    const linked = run(path.join(link, rel), [game]);
+    assert.equal(real.status, status, `${name}: ${real.stdout}`);
+    assert.deepEqual(linked, real);
+  }
+});
+
 test('reference obligations gives the same output and exit code through a symlinked folder', (t) => {
   const { link } = withLinkedRepo(t);
   const rel = path.join('skills', 'reference', 'obligations.mjs');
@@ -46,5 +60,17 @@ test('reference obligations gives the same output and exit code through a symlin
   const linked = run(path.join(link, rel), []);
   assert.equal(real.status, 1);
   assert.match(real.stderr, /Usage: node obligations\.mjs/);
+  assert.deepEqual(linked, real);
+});
+
+test('reference obligations gives the same error for a missing game folder through a symlinked folder', (t) => {
+  const { dir, link } = withLinkedRepo(t);
+  const rel = path.join('skills', 'reference', 'obligations.mjs');
+  // A game folder that does not exist fails before any network call.
+  const args = ['score', path.join(dir, 'no-such-game')];
+  const real = run(path.join(repo, rel), args);
+  const linked = run(path.join(link, rel), args);
+  assert.equal(real.status, 1);
+  assert.match(real.stderr, /gameDir must be an existing directory/);
   assert.deepEqual(linked, real);
 });
