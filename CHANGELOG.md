@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.122 — 2026-12-05
+
+- The pre-publish check (`skills/phases/polish/precheck.mjs`) and the reference obligations command
+  (`skills/reference/obligations.mjs`) now run when started through a symlinked folder. Before, each printed
+  nothing and exited 0, its pass code. Both files are byte-for-byte copies of onGame PR 1603 (merge 7ee05264).
+- Test: `test/entry-through-symlink.test.mjs` starts each file by its real path and through a symlinked repo
+  folder, and needs the same output and exit code.
+
 ## 1.7.121 — 2026-12-05
 
 - Every new web game gets a glsl-studies shader effect by default, including quick prototypes.
