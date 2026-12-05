@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.123 — 2026-12-05
+
+- Six more plugin scripts now run when started through a symlinked folder: the gradient check, the menu icon
+  check and apply, the economy runway check, the game services install and the analytics upgrade. Before, each
+  printed nothing and exited 0, which callers read as a pass. Each now compares real paths, as onGame PR 1603 does.
+- Test: `test/entry-through-symlink.test.mjs` covers all six by real path and through a symlinked repo folder.
+
 ## 1.7.122 — 2026-12-05
 
 - The pre-publish check (`skills/phases/polish/precheck.mjs`) and the reference obligations command

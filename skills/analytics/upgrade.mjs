@@ -27,11 +27,11 @@
  * 5 a children's game still holds telemetry this tool did not write (remove it, run again).
  * After exit 0 or 4 the last stdout line is a JSON summary: {audience, consentDefault, shim, privacy, changed}.
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, basename, resolve, relative, sep, extname } from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -679,4 +679,7 @@ export function run(argv, log = console.log) {
   return notV2 ? 4 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = run(process.argv.slice(2));
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exitCode = run(process.argv.slice(2));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Install versioned source modules without changing a game's identity or dependencies. */
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, rmdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run as checkAnalytics } from '../analytics/upgrade.mjs';
@@ -190,4 +190,7 @@ export function run(argv, log = console.log) {
     return 0;
   } catch (error) { log(`refused: ${error.message}`); return 1; }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = run(process.argv.slice(2));
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exitCode = run(process.argv.slice(2));

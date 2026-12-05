@@ -1,4 +1,4 @@
-// The two command scripts below run their main block only when they are the command, not when imported. Before ongame
+// The command scripts below run their main block only when they are the command, not when imported. Before ongame
 // PR 1603 they compared argv[1] as typed with import.meta.url, which Node gives as the real path. Started through a
 // symlinked folder, the two differed: each script printed nothing and exited 0, which is its pass code.
 // This test starts each script by its real path and through a symlinked repo folder, and needs the same result.
@@ -72,5 +72,51 @@ test('reference obligations gives the same error for a missing game folder throu
   const linked = run(path.join(link, rel), args);
   assert.equal(real.status, 1);
   assert.match(real.stderr, /gameDir must be an existing directory/);
+  assert.deepEqual(linked, real);
+});
+
+// Six more scripts had the same check (i_b01w873k). Each case below is run by the real path first as the control.
+for (const [rel, status, out] of [
+  [['skills', 'gradients', 'check.mjs'], 2, /usage: node check\.mjs/],
+  [['skills', 'menu-icons', 'check.mjs'], 2, /usage: node check\.mjs/],
+  [['skills', 'menu-icons', 'apply.mjs'], 2, /usage: node apply\.mjs/],
+  [['skills', 'game-design', 'economy-check.mjs'], 2, /usage: node economy-check\.mjs/],
+  [['skills', 'game-services', 'install.mjs'], 1, /refused: usage: install\.mjs/],
+  [['skills', 'analytics', 'upgrade.mjs'], 2, /usage: upgrade\.mjs/],
+]) {
+  test(`${rel.join('/')} gives the same usage error through a symlinked folder`, (t) => {
+    const { link } = withLinkedRepo(t);
+    // No arguments: the command prints its usage and exits non-zero, and writes nothing.
+    const real = run(path.join(repo, ...rel), []);
+    const linked = run(path.join(link, ...rel), []);
+    assert.equal(real.status, status);
+    assert.match(real.stdout + real.stderr, out);
+    assert.deepEqual(linked, real);
+  });
+}
+
+test('gradient check gives the same pass report through a symlinked folder', (t) => {
+  const { dir, link } = withLinkedRepo(t);
+  const game = path.join(dir, 'game');
+  fs.mkdirSync(path.join(game, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(game, 'src', 'main.ts'), 'export const a = 1;\n');
+  const rel = path.join('skills', 'gradients', 'check.mjs');
+  const real = run(path.join(repo, rel), [game]);
+  const linked = run(path.join(link, rel), [game]);
+  // A pass is exit 0 with a report line; the old bug was exit 0 with no output.
+  assert.equal(real.status, 0);
+  assert.match(real.stdout, /gradient-check: ok/);
+  assert.deepEqual(linked, real);
+});
+
+test('economy check gives the same refusal of a bad report through a symlinked folder', (t) => {
+  const { dir, link } = withLinkedRepo(t);
+  const report = path.join(dir, 'report.json');
+  fs.writeFileSync(report, '{}');
+  const rel = path.join('skills', 'game-design', 'economy-check.mjs');
+  const real = run(path.join(repo, rel), [report]);
+  const linked = run(path.join(link, rel), [report]);
+  assert.equal(real.status, 2);
+  assert.match(real.stderr, /expected schemaVersion: 1/);
   assert.deepEqual(linked, real);
 });

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const RUNWAY = Object.freeze({ completedSessions: 12, elapsedDays: 3 });
 const object = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -62,7 +61,10 @@ export function assertEconomyRunway(report) {
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
   try {
     requireValue(process.argv.length === 3, 'usage: node economy-check.mjs <report.json>');
     const result = checkEconomyRunway(JSON.parse(readFileSync(process.argv[2], 'utf8')));
