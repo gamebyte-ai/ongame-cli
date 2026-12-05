@@ -164,7 +164,7 @@ Resolve `ParticleManager` and `TimelineManager` from DI and tick them in `onStep
 response: match explosion (particle
 burst), score pop-up + total-score punch, screenshake of one size that never grows (a combo makes it longer, not
 stronger), impact (zoom punch, no hit-stop on a match) on big combos, glow/sparkle, cascade multiplier animation with
-rising sfx pitch.
+rising sfx pitch. A bomb or boss hit may ripple the board with `shockwave` (`pattern:shader-effects`).
 **Every burst, firework and confetti is rich and realistic, never flat primitive particles:** stack layers
 (glow, a burst of the game's own shapes, two-faced confetti, sparkle), with depth, light, varied size and spin, and
 physical motion. Praise words (Great!, Superb!) sit tilted together with their ribbon as one banner. Call
@@ -212,6 +212,18 @@ improvise a half-version), and continue.
 - Static gradient or texture background at the very bottom of `HudLayer.Content` (one rect with a Pixi
   `FillGradient`, not strips — `pattern:gradients`), or 2–3 parallax layers. If asset generation is available,
   generate the background asset; otherwise gradient (gray-box fallback). Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juice/motion recipes (background and parallax). If it returns empty, continue with your own judgment.
+
+- **A living backdrop when the setting is the point (web games).** Every new web game gets an effect, as the
+  make-game rule says. Scene fit decides which effect and where, never whether. A game set on water, in rain or
+  under a night sky gets a moving shader backdrop instead of a flat gradient. Read
+  `knowledge_get({ key: 'pattern:shader-effects' })` first: which effect fits which scene, the phone speed limits,
+  and how to layer it under the HUD. If it returns empty, use the short version: sea → `deep-water-swell`, river →
+  `river-riffle`, rain on water → `rain-rings-on-a-pond`, night sky → `zodiacal-dust-disk`, aurora → `auroral-curtain`
+  (heavy: menus only). Fire has no shader effect: layered particles and a gradient halo.
+  Take the code from `template:shader-effects` and the one pack that holds the effect, and copy only that effect.
+  One backdrop per screen, drawn at DPR 1. Keep it behind play only if the screen holds 55 fps or more at 390×844
+  with it on; otherwise move it to the menu, a result screen or a big moment. Without WebGL2, keep the gradient.
+  If `template_get` answers gated, keep the gradient: never write a shader from memory.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
@@ -481,7 +493,7 @@ did not clearly improve, keep its old assets.
 ## Finish (gate + wiring)
 - **Is gameplay unbroken:** the `window.__game` smoke before/after the effects must give the same result;
   input works during effects (the lock is only in the code-phase cascade). Preserve 60fps — particle
-  `ParticleBudget`, avoid filters, no alloc every frame.
+  `ParticleBudget`, avoid filters except shader effects placed and checked under the make-game shader rule, no alloc every frame.
 - Fix until **`tsc --noEmit` clean** (gate).
 - **Observability (the phase's headline decision → a `generation` observation under the phase span):** BEFORE `state_advance`,
   `trace_emit({buildId, name="phase.output", payload={`

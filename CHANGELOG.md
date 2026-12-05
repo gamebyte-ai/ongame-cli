@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.121 — 2026-12-05
+
+- Every new web game gets a glsl-studies shader effect by default, including quick prototypes.
+  The maker chooses the effect from its scene, materials or biggest moment.
+- Port scene guidance into the command and polish skill. Slow effects move off the play screen;
+  gated templates and browsers without WebGL2 keep the gradient.
+
 ## 1.7.120 — 2026-12-04
 
 - The visual check can judge games drawn on a canvas. `installCanvasRecorder` in

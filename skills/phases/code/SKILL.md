@@ -138,6 +138,12 @@ zombie report. This lock guards WRITES only — reading/analysis needs no lock.
   `GameScreenView`/`GameScreenViewController` bodies with the real game, and add the Board/state, InputController, state
   machine, object pool etc. per §4. The scaffold is the frame; the game is yours.
 
+### Default shader effect (new web scaffolds)
+
+Every new web game ships one glsl-studies effect without being asked, a `prototype` too. Follow the make-game rule "Every new web game
+ships a living shader effect": `template:shader-effects` plus the one effect from `template:glsl-studies-catalog` that
+fits the game. If the response is gated, keep the gradient and report that no effect was installed.
+
 ## 3. Routing (agentic — list FIRST, then match; NOT keyword-if)
 1. Read `GAME_DESIGN.md`.
 2–5. **Load the knowledge, the genre's first:** follow `skills/game-code/SKILL.md`, "Load the genre's knowledge".
