@@ -30,7 +30,7 @@ test('scene guidance selects the effect without restoring the superseded day-sky
   }
   assert.match(polish, /Scene fit decides which effect and where, never whether/);
   assert.match(polish, /auroral-curtain/);
-  assert.match(polish, /avoid filters except a shader effect that passed Sub-phase 7's 55 fps check/);
+  assert.match(polish, /avoid filters except shader effects placed and checked under the make-game shader rule/);
 });
 
 test('the code phase points back to the default and preserves the gated fallback', () => {

@@ -396,8 +396,8 @@ from the ready-made shader effects, never a shader written from memory. Sea → 
 `river-riffle`, rain on water → `rain-rings-on-a-pond`, night sky → `zodiacal-dust-disk`, a bomb or boss hit →
 `shockwave`. Fire has no shader effect: use layered particles. Take
 the code from `template:shader-effects` and the one pack that holds the effect. Draw one backdrop per screen, at
-DPR 1, and keep it behind play only if the game holds 55 fps or more at 390×844 with it on; otherwise move it off the play screen. If `template_get` answers gated,
-keep the gradient. When `knowledge_get` is available, `pattern:shader-effects` has every scene, each effect's
+DPR 1, and keep it behind play only if the game holds 55 fps or more at 390×844 with it on; otherwise move it
+off the play screen. If `template_get` answers gated, keep the gradient. When `knowledge_get` is available, `pattern:shader-effects` has every scene, each effect's
 cost and how to layer it under the HUD.
 
 Verify the behavior the user asked for in the relevant runtime. A preview URL, clean compile or empty console

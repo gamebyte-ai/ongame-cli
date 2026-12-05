@@ -493,7 +493,7 @@ did not clearly improve, keep its old assets.
 ## Finish (gate + wiring)
 - **Is gameplay unbroken:** the `window.__game` smoke before/after the effects must give the same result;
   input works during effects (the lock is only in the code-phase cascade). Preserve 60fps — particle
-  `ParticleBudget`, avoid filters except a shader effect that passed Sub-phase 7's 55 fps check, no alloc every frame.
+  `ParticleBudget`, avoid filters except shader effects placed and checked under the make-game shader rule, no alloc every frame.
 - Fix until **`tsc --noEmit` clean** (gate).
 - **Observability (the phase's headline decision → a `generation` observation under the phase span):** BEFORE `state_advance`,
   `trace_emit({buildId, name="phase.output", payload={`
