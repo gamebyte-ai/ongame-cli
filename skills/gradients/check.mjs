@@ -25,10 +25,10 @@
  * semicolons and quoting do not change what it finds. It needs nothing but Node. A file it cannot parse is named and
  * not checked, and the run exits 2 unless it found a fade.
  */
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
-import { join, extname, relative, resolve } from 'node:path';
+import { readFileSync, readdirSync, statSync, existsSync, realpathSync } from 'node:fs';
+import { join, extname, relative } from 'node:path';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const { parse } = createRequire(import.meta.url)('./vendor/babel-parser.cjs');
 
@@ -748,4 +748,7 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
