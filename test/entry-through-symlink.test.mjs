@@ -20,7 +20,7 @@ function withLinkedRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'entry-symlink-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const link = path.join(dir, 'linked-repo');
-  // 'junction' lets Windows make a folder link without admin rights; other systems ignore the type.
+  // 'junction' should let Windows make a folder link without admin rights (a guess, not run on Windows here).
   fs.symlinkSync(repo, link, 'junction');
   return { dir, link };
 }
