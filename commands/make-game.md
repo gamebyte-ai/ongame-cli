@@ -380,6 +380,26 @@ effect or a game-over beat takes its numbers from `skills/juice/SKILL.md`. Read 
 new game or a change to a finished one. A routine action answers in one frame and stays quiet; a reward adds one
 layer per combo step.
 
+**Every new web game ships a living shader effect.** The glsl-studies effects are the default shader library: the
+maker does not have to ask for one. A quick prototype gets one too: the effect is the game's first look, not a polish
+pass, so add it while you build the first screen. In a new gamelabs game, fetch `template:shader-effects`, then pick
+one effect from `template:glsl-studies-catalog` (one template per effect) or `template:shader-effects-glsl-studies`.
+Pick it by the game's world: its setting, its materials or its biggest moment. Fetch only that effect, and keep every
+licence notice in its header. Scene fit decides which effect and where, never whether: the play backdrop when the
+setting is the point, otherwise the menu, a result screen or a big moment. Behind play, draw it at DPR 1 under a scrim
+that keeps the pieces readable, and keep it there only if the game holds 55 fps or more at 390×844; otherwise move it
+off the play screen. Without WebGL2 the game keeps its gradient. If `template_get` answers gated, keep the gradient
+and never write a shader from memory. Before calling the game done, watch the effect draw and name it in your summary.
+
+**Living effects fit the scene.** A web game set on water, in rain or under a night sky gets a moving backdrop
+from the ready-made shader effects, never a shader written from memory. Sea → `deep-water-swell`, river →
+`river-riffle`, rain on water → `rain-rings-on-a-pond`, night sky → `zodiacal-dust-disk`, a bomb or boss hit →
+`shockwave`. Fire has no shader effect: use layered particles. Take
+the code from `template:shader-effects` and the one pack that holds the effect. Draw one backdrop per screen, at
+DPR 1, and keep it behind play only if the game holds 55 fps or more at 390×844 with it on; otherwise move it off the play screen. If `template_get` answers gated,
+keep the gradient. When `knowledge_get` is available, `pattern:shader-effects` has every scene, each effect's
+cost and how to layer it under the HUD.
+
 Verify the behavior the user asked for in the relevant runtime. A preview URL, clean compile or empty console
 alone is not proof that a game works. Inspect actual rendering and interaction in a browser or the engine.
 If verification is unavailable, state what remains unverified. Do not mark a native goal complete without that

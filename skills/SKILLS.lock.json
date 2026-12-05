@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.120",
-  "generatedAt": "2026-12-04",
+  "pluginVersion": "1.7.121",
+  "generatedAt": "2026-12-05",
   "skills": {
     "analytics": {
       "sha256": "2775b34c658a81dd870bf99827142140317b9839590dbedee6a4c71aea3f32ae",
@@ -103,9 +103,9 @@
       "lines": 164
     },
     "phases/code": {
-      "sha256": "7c606d4ad50cb37f16a25681704e51032912871d9f3bb8177c79f9f5fe708e2b",
-      "bytes": 42426,
-      "lines": 430
+      "sha256": "82de440aaeb17effdff7425016c52d798dadbf5180a7fe117c9b66b9cc2823c4",
+      "bytes": 42828,
+      "lines": 436
     },
     "phases/concept": {
       "sha256": "6a6eb1f7233108ebcaed46ae2b7e7ce47a0fd5edaa6270aee580dfb927fc5119",
@@ -123,9 +123,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "ef90df91cb0d9b6d70bc3635f0647a5c10a816ccdf321199b2b41c01ec64cc0f",
-      "bytes": 52184,
-      "lines": 520
+      "sha256": "f693875dfbad16c576baf6c669ec07a80e3fbb5720e6e5651850b8c8603e0138",
+      "bytes": 53514,
+      "lines": 532
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
