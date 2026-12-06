@@ -21,10 +21,10 @@
  * re-exported under another name through a third file is not. One it cannot parse is named and the run exits 2 unless a menu
  * failed (1): an unread file is never a pass.
  */
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { FILES, MARKER, SHELL_DIR, blocksOf, parseArgs, readTemplateArg, shown } from './apply.mjs';
 
 // @babel/parser 7.29.14, MIT: see skills/gradients/vendor/README.md.
@@ -337,4 +337,7 @@ function main(argv) {
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));

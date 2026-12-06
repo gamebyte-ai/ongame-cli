@@ -17,7 +17,7 @@
  * The allowlist and caps below are a COPY of core/src/publish-guard.ts, which stays the enforcement point.
  * core/test/publish-precheck.test.mjs fails when the two drift, so edit both together.
  */
-import { lstatSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,7 +106,10 @@ function main(gameDir) {
   return problems.length === 0 ? 0 : 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
   const gameDir = process.argv[2];
   if (!gameDir) {
     console.error('usage: node precheck.mjs <gameDir>');

@@ -16,9 +16,9 @@
  * same name without MARKER is the game's own (a game may have its own partMotion.ts): the run names it and stops
  * before writing any file, so a game never ends up with half of one version.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 export const FILES = Object.freeze(['partMotion.ts', 'partRoles.ts', 'tabIconMotion.ts']);
 export const MARKER = '// ongame:menu-icons';
@@ -150,4 +150,7 @@ function main(argv) {
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exitCode = main(process.argv.slice(2));
+// This block runs only when the file is the command, not when it is imported. Node gives import.meta.url as the real
+// path but keeps argv[1] as typed, so compare real paths: through a symlinked folder the two differed and it was skipped.
+const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exitCode = main(process.argv.slice(2));
