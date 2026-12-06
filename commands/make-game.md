@@ -358,6 +358,16 @@ frame before calling it done. When `knowledge_get` is available, `pattern:celebr
 layers and checks. Light rays behind the end card fade from bright at the centre to transparent at the edge: fill
 them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code.
 
+**Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
+use this exception only for the standard `src/`, `index.html` and `dist/index.html` project layout.
+Inspect any other entry pages, output folders or SDK configuration first; if present, keep the full analytics checks.
+Run `node <pluginRoot>/skills/analytics/upgrade.mjs --local-edit {gameDir}` before the analytics work below.
+A JSON result with `status: "deferred"` means no `.ongame/analytics.json` or onGame telemetry marker exists in those two HTML files.
+Skip analytics onboarding, the audience question, the Analytics switch and the analytics upgrade/check below for this edit.
+Do not infer an audience or add telemetry. Keep the requested edit, build and real play checks.
+Any other result keeps the analytics requirements below, including existing audience, consent and privacy checks.
+Never pass `--local-edit` when publishing, enabling analytics, or fulfilling an analytics request.
+
 **Every web game reports how it is played.** Write the analytics calls from `src/telemetry.ts` (shim v2) while
 you write the code they belong to: `screen('<id>')` where each screen is shown, `const a = levelStart(n)` when a
 level begins play and `levelEnd(a, 'complete' | 'fail' | 'quit')` when it ends, `economy(...)` when currency

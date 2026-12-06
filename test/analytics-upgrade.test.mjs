@@ -736,3 +736,89 @@ test('a refused file is named with forward slashes on every OS', async () => {
   assert.equal(shownPath('C:\\games\\g', 'C:\\games\\g\\src\\views\\Main.ts', path.win32), 'src/views/Main.ts');
   assert.equal(shownPath('/games/g', '/games/g/src/views/Main.ts', path.posix), 'src/views/Main.ts');
 });
+
+
+test('local edit without analytics finishes without audience or writes', () => {
+  const dir = game();
+  const before = snapshot(dir);
+  for (const flags of [[], ['--check']]) {
+    const r = run('--local-edit', ...flags, dir);
+    assert.equal(r.status, 0, r.stdout);
+    assert.equal(summary(r).status, 'deferred');
+    assert.deepEqual(snapshot(dir), before);
+  }
+  assert.equal(run(dir).status, 3, 'ordinary onboarding still asks');
+  assert.equal(run('--check', dir).status, 1, 'publish check still fails');
+});
+
+test('local edit keeps existing analytics and built telemetry checks', () => {
+  const dir = game({ shim: SHIM_V2 });
+  assert.equal(run(dir, '--audience', 'general').status, 0);
+  assert.equal(run('--local-edit', '--check', dir).status, 0);
+  fs.unlinkSync(path.join(dir, 'public/privacy.html'));
+  assert.equal(run('--local-edit', '--check', dir).status, 1);
+  for (const file of ['index.html', 'dist/index.html']) {
+    const fresh = game();
+    fs.mkdirSync(path.dirname(path.join(fresh, file)), { recursive: true });
+    fs.writeFileSync(path.join(fresh, file), '<script>window.__ONGAME_TELEMETRY__={};</script>');
+    const before = snapshot(fresh);
+    assert.equal(run('--local-edit', fresh).status, 3);
+    assert.equal(run('--local-edit', '--check', fresh).status, 1);
+    assert.deepEqual(snapshot(fresh), before);
+  }
+});
+
+test('local edit never overrides analytics setup or hides malformed settings', () => {
+  const dir = game();
+  for (const flags of [['--audience', 'general'], ['--shim', v2File()], ['--opt-out', 'no'], ['--title', 'New']]) {
+    assert.equal(run('--local-edit', dir, ...flags).status, 2);
+  }
+  fs.mkdirSync(path.join(dir, '.ongame'));
+  fs.writeFileSync(path.join(dir, '.ongame/analytics.json'), '{');
+  assert.equal(run('--local-edit', dir).status, 2);
+});
+
+
+test('local edit defers inert v2 but preserves children and invalid records', () => {
+  const dir = game({ shim: SHIM_V2 });
+  const before = snapshot(dir);
+  assert.equal(summary(run('--local-edit', dir)).status, 'deferred');
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(run(dir, '--audience', 'children').status, 0);
+  fs.writeFileSync(path.join(dir, 'index.html'), '<script src="https://telemetry.ongame.ai/sdk.js"></script>');
+  assert.equal(run('--local-edit', dir).status, 5);
+  assert.equal(run('--local-edit', '--check', dir).status, 1);
+  fs.writeFileSync(path.join(dir, '.ongame/analytics.json'), 'null');
+  assert.equal(run('--local-edit', dir).status, 3);
+});
+
+test('local edit leaves inert older analytics artifacts alone, but plain checks stay strict', () => {
+  const dir = game(); // v1 is inert without the SDK, just like v2.
+  fs.mkdirSync(path.join(dir, 'public'));
+  fs.writeFileSync(path.join(dir, 'public/privacy.html'), '<!-- ongame:privacy v2 -->old page');
+  fs.writeFileSync(path.join(dir, 'src/main.ts'), "import { setConsent } from './telemetry'; setConsent(false);");
+  const before = snapshot(dir);
+  assert.equal(summary(run('--local-edit', dir)).status, 'deferred');
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(run('--check', dir).status, 1);
+});
+
+test('local edit refuses unsupported projects without src', () => {
+  const dir = tmp('analytics-unsupported-');
+  fs.writeFileSync(path.join(dir, 'index.html'), '<html>plain page</html>');
+  const before = snapshot(dir);
+  assert.equal(run('--local-edit', dir).status, 2);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test('the local exception precedes analytics setup and never enters publishing', () => {
+  const command = read('commands/make-game.md');
+  const start = command.indexOf('**Keep an unrelated local edit local.**');
+  assert.ok(start >= 0 && start < command.indexOf('**Every web game reports how it is played.**'));
+  const rule = command.slice(start, command.indexOf('**Every web game reports how it is played.**'));
+  for (const text of ['--local-edit', 'standard `src/`, `index.html` and `dist/index.html`',
+    'other entry pages, output folders or SDK configuration', 'the Analytics switch', 'Do not infer an audience',
+    'Never pass `--local-edit` when publishing']) assert.ok(rule.includes(text), text);
+  assert.ok(!read('commands/publish.md').includes('--local-edit'));
+  assert.ok(!read('commands/analytics.md').includes('--local-edit'));
+});

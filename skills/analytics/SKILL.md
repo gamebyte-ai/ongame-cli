@@ -8,6 +8,20 @@ description: Put onGame analytics (shim v2) into a web game, keep its privacy pa
 A web game reports play through `src/telemetry.ts` (the shim). Version 2 adds screens, taps, level attempts,
 currency and tutorial steps. The published page's `sdk.js` does the sending; the shim does nothing until then.
 
+## Unrelated local edits
+
+An existing web-game edit that neither publishes nor enables analytics may run
+`node <pluginRoot>/skills/analytics/upgrade.mjs --local-edit <gameDir>` first.
+This flag is for the standard `src/`, `index.html` and `dist/index.html` layout.
+It does not scan other entry pages, output folders or SDK configuration; inspect those first and keep the full checks if present.
+Only absent `.ongame/analytics.json` and no onGame telemetry in `index.html` or `dist/index.html` allow deferral.
+The inert shim alone does not enable sending. The result is `{status: "deferred", changed: false, reason: ...}`.
+It writes nothing. Skip analytics setup and its audience question for that edit; do not infer an audience.
+Keep the game build and play checks. Other results keep the normal requirements below.
+`--local-edit --check` uses the same boundary. Plain `--check` stays strict for publishing.
+The flag cannot be combined with `--shim`, `--audience`, `--title` or `--opt-out`.
+Never use it for publishing or an analytics request.
+
 ## The shim v2 calls
 
 | call | when |
