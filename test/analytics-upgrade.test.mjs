@@ -791,3 +791,34 @@ test('local edit defers inert v2 but preserves children and invalid records', ()
   fs.writeFileSync(path.join(dir, '.ongame/analytics.json'), 'null');
   assert.equal(run('--local-edit', dir).status, 3);
 });
+
+test('local edit leaves inert older analytics artifacts alone, but plain checks stay strict', () => {
+  const dir = game(); // v1 is inert without the SDK, just like v2.
+  fs.mkdirSync(path.join(dir, 'public'));
+  fs.writeFileSync(path.join(dir, 'public/privacy.html'), '<!-- ongame:privacy v2 -->old page');
+  fs.writeFileSync(path.join(dir, 'src/main.ts'), "import { setConsent } from './telemetry'; setConsent(false);");
+  const before = snapshot(dir);
+  assert.equal(summary(run('--local-edit', dir)).status, 'deferred');
+  assert.deepEqual(snapshot(dir), before);
+  assert.equal(run('--check', dir).status, 1);
+});
+
+test('local edit refuses unsupported projects without src', () => {
+  const dir = tmp('analytics-unsupported-');
+  fs.writeFileSync(path.join(dir, 'index.html'), '<html>plain page</html>');
+  const before = snapshot(dir);
+  assert.equal(run('--local-edit', dir).status, 2);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test('the local exception precedes analytics setup and never enters publishing', () => {
+  const command = read('commands/make-game.md');
+  const start = command.indexOf('**Keep an unrelated local edit local.**');
+  assert.ok(start >= 0 && start < command.indexOf('**Every web game reports how it is played.**'));
+  const rule = command.slice(start, command.indexOf('**Every web game reports how it is played.**'));
+  for (const text of ['--local-edit', 'standard `src/`, `index.html` and `dist/index.html`',
+    'other entry pages, output folders or SDK configuration', 'the Analytics switch', 'Do not infer an audience',
+    'Never pass `--local-edit` when publishing']) assert.ok(rule.includes(text), text);
+  assert.ok(!read('commands/publish.md').includes('--local-edit'));
+  assert.ok(!read('commands/analytics.md').includes('--local-edit'));
+});

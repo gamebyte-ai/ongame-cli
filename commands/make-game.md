@@ -358,9 +358,11 @@ frame before calling it done. When `knowledge_get` is available, `pattern:celebr
 layers and checks. Light rays behind the end card fade from bright at the centre to transparent at the edge: fill
 them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code.
 
-**Keep an unrelated local edit local.** When changing an existing game without publishing or enabling analytics,
-run `node <pluginRoot>/skills/analytics/upgrade.mjs --local-edit {gameDir}` before the analytics work below.
-A JSON result with `status: "deferred"` means no analytics settings or sending SDK exists in source or built HTML.
+**Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
+use this exception only for the standard `src/`, `index.html` and `dist/index.html` project layout.
+Inspect any other entry pages, output folders or SDK configuration first; if present, keep the full analytics checks.
+Run `node <pluginRoot>/skills/analytics/upgrade.mjs --local-edit {gameDir}` before the analytics work below.
+A JSON result with `status: "deferred"` means no `.ongame/analytics.json` or onGame telemetry marker exists in those two HTML files.
 Skip analytics onboarding, the audience question, the Analytics switch and the analytics upgrade/check below for this edit.
 Do not infer an audience or add telemetry. Keep the requested edit, build and real play checks.
 Any other result keeps the analytics requirements below, including existing audience, consent and privacy checks.

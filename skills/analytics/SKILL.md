@@ -10,8 +10,10 @@ currency and tutorial steps. The published page's `sdk.js` does the sending; the
 
 ## Unrelated local edits
 
-An existing-game edit that neither publishes nor enables analytics may run
+An existing web-game edit that neither publishes nor enables analytics may run
 `node <pluginRoot>/skills/analytics/upgrade.mjs --local-edit <gameDir>` first.
+This flag is for the standard `src/`, `index.html` and `dist/index.html` layout.
+It does not scan other entry pages, output folders or SDK configuration; inspect those first and keep the full checks if present.
 Only absent `.ongame/analytics.json` and no onGame telemetry in `index.html` or `dist/index.html` allow deferral.
 The inert shim alone does not enable sending. The result is `{status: "deferred", changed: false, reason: ...}`.
 It writes nothing. Skip analytics setup and its audience question for that edit; do not infer an audience.
