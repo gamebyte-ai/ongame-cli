@@ -6,6 +6,9 @@
  *   node upgrade.mjs <gameDir> [--shim <v2 telemetry.ts>] [--audience general|children] [--title <game title>] [--opt-out yes|no]
  *   node upgrade.mjs --check <gameDir>      # exit 0 when the shim is v2 and the privacy page is current
  *
+ * --local-edit (also with --check) defers setup without writes only when analytics settings and
+ * onGame telemetry in both index.html and dist/index.html are absent. Do not use for publishing or enabling analytics.
+ *
  * What it does, in order:
  * 1. Audience. The answer to "is this game aimed at children?" is kept in .ongame/analytics.json. Without that
  *    file and without --audience it stops with exit 3, so the caller asks the maker once and runs it again.
@@ -541,14 +544,18 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--check') opts.check = true;
+    else if (a === '--local-edit') opts.localEdit = true;
     else if (a === '--shim' || a === '--audience' || a === '--title' || a === '--opt-out') {
       const v = argv[++i];
       if (v === undefined) throw new Error(`${a} needs a value`);
       opts[a === '--opt-out' ? 'optOut' : a.slice(2)] = v;
     } else rest.push(a);
   }
-  if (rest.length !== 1) throw new Error('usage: upgrade.mjs [--check] <gameDir> [--shim <file>] [--audience general|children] [--title <t>] [--opt-out yes|no]');
+  if (rest.length !== 1) throw new Error('usage: upgrade.mjs [--check] [--local-edit] <gameDir> [--shim <file>] [--audience general|children] [--title <t>] [--opt-out yes|no]');
   opts.gameDir = rest[0];
+  if (opts.localEdit && ['shim', 'audience', 'title', 'optOut'].some((key) => opts[key] !== undefined)) {
+    throw new Error('--local-edit cannot be combined with analytics setup options');
+  }
   if (opts.audience && !(opts.audience in CONSENT_DEFAULT)) throw new Error('--audience must be general or children');
   if (opts.optOut !== undefined && opts.optOut !== 'yes' && opts.optOut !== 'no') throw new Error('--opt-out must be yes or no');
   return opts;
@@ -564,6 +571,16 @@ export function run(argv, log = console.log) {
   let settings = null;
   if (existsSync(settingsPath)) {
     try { settings = JSON.parse(readFileSync(settingsPath, 'utf8')); } catch { log('refused: .ongame/analytics.json is not valid JSON; fix or delete it'); return 2; }
+  }
+  // An unrelated local edit must not set up analytics. Existing settings or a sending SDK in either
+  // source or built output keep the ordinary checks. A shim alone sends nothing without the SDK.
+  if (opts.localEdit && !existsSync(settingsPath) &&
+      !['index.html', 'dist/index.html'].some((file) => {
+        const path = join(gameDir, file);
+        return existsSync(path) && hasTelemetry(readFileSync(path, 'utf8'));
+      })) {
+    log(JSON.stringify({ status: 'deferred', reason: 'local edit without analytics', changed: false }));
+    return 0;
   }
   const shimPath = join(gameDir, 'src', 'telemetry.ts');
   const privacyPath = join(gameDir, 'public', 'privacy.html');
