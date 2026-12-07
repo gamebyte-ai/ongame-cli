@@ -276,7 +276,8 @@ executable, such as `node` and a script. Without a shell, a Windows `.cmd` or `.
 start. A timeout kills the command's process group (on Windows, its process tree). On POSIX,
 helpers left in the group are stopped when the command exits. A helper that starts its own session
 escapes this, but its open output never holds the host. A report judged this way has status
-`preview-pass` at best, also through a function that wraps the judge or copies its answer. Only core `play_gate`,
+`preview-pass` at best, also through a function that wraps the judge, or copies or caches its answer.
+A judgment key it answered stays a preview for the rest of that process. Only core `play_gate`,
 judging with its own client, produces `pass`.
 
 The report schema is `visual-quality/v1`, with `status` (`pass`, `preview-pass`, `fail`,

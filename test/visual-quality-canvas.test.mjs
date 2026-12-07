@@ -19,8 +19,9 @@ const failure = (report, text, status = 'fail') => {
   assert.ok(report.failures.some(message => message.includes(text)), JSON.stringify(report));
 };
 
-function canvasFixture() {
-  const buildIdentity = hash('synthetic canvas build');
+// A different build name gives a different judgment key. A key a commandJudge answered stays a preview in this process.
+function canvasFixture(build = 'synthetic canvas build') {
+  const buildIdentity = hash(build);
   const region = (id, session, order, area = null) => ({id, adapter:'chromium-canvas/v1', buildIdentity,
     frames:[FRAME_A, FRAME_B], palette:[{rgb:[8,120,200], weight:1}], fonts:[], styles:[], images:[],
     mascot:null, motion:[], area, session, order});
@@ -270,15 +271,31 @@ for (const [name, wrap] of [
   ['a mapped copy', preview => async request => (await preview(request)).map(c => c)],
   ['a JSON round trip', preview => async request => JSON.parse(JSON.stringify(await preview(request)))],
 ]) test(`a wrapper that returns ${name} of a commandJudge answer still reaches only preview-pass`, async () => {
-  const control = canvasFixture();
+  const control = canvasFixture(`copy control: ${name}`);
   control.judge = wrap(matchingJudgeStub);
   assert.equal((await checkVisualQuality(control)).status, 'pass', 'control: the same wrapper around a plain judge passes');
-  const input = canvasFixture();
+  const input = canvasFixture(`copy: ${name}`);
   input.judge = wrap(commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000}));
   assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
-  const after = canvasFixture();
-  after.judge = matchingJudgeStub;
-  assert.equal((await checkVisualQuality(after)).status, 'pass', 'a later check of the same key with a plain judge is not a preview');
+});
+
+test('a wrapper that caches a commandJudge answer stays a preview on every later check', async () => {
+  const control = canvasFixture('cache control');
+  control.judge = matchingJudgeStub;
+  assert.equal((await checkVisualQuality(control)).status, 'pass', 'control: a plain judge on another key passes');
+  const preview = commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+  let cached;
+  const caching = async request => [...(cached ??= await preview(request))];
+  for (let run = 1; run <= 3; run++) {
+    const input = canvasFixture('cache');
+    input.judge = caching;
+    const report = await checkVisualQuality(input);
+    assert.equal(report.status, 'preview-pass', `check ${run}`);
+    assert.throws(() => assertVisualReport(report, input), /visual check did not pass/);
+  }
+  const later = canvasFixture('cache');
+  later.judge = matchingJudgeStub;
+  assert.equal((await checkVisualQuality(later)).status, 'preview-pass', 'a key a preview answered stays a preview in this process');
 });
 
 test('commandJudge refuses malformed setup', () => {

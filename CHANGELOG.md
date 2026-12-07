@@ -2,14 +2,15 @@
 
 ## 1.7.124 — 2026-12-07
 
-- The visual check closes three gaps found on onGame PR 1867. A runner that copies a `commandJudge` answer
-  (`[...answer]`, `.map`, a JSON round trip) still gets `preview-pass`, never `pass`. A canvas font with an empty
+- The visual check closes three gaps found on onGame PR 1867. A runner that copies or caches a `commandJudge`
+  answer (`[...answer]`, `.map`, a JSON round trip) still gets `preview-pass`, never `pass`. A judgment key a
+  `commandJudge` answered stays a preview for the rest of that process. A canvas font with an empty
   PostScript name no longer ships on its family name alone; it counts as a system font. `lockVisualReference`
   names the missing tolerance of a region called `constructor` or another `Object.prototype` key, instead of
   throwing `DataCloneError`.
 - Palette distance stays measured both ways, and the larger counts (since commit c96d06a, 2026-12-02). The rules now say
   so. No released CLI up to cli-v0.2.59 bundles this checker, so no maker holds a reference measured one way.
-- Test: `test/visual-quality-canvas.test.mjs` covers each case with a passing control.
+- Test: `test/visual-quality-canvas.test.mjs` covers each case, and a caching wrapper, with a passing control.
 
 ## 1.7.123 — 2026-12-05
 

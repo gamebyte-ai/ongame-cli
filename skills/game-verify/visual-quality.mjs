@@ -874,10 +874,11 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
   return questions;
 }
 
-// A commandJudge is a preview. So is a judge that got a commandJudge answer for its key while the check waited on it.
-// This counts answers per key, so the mark survives a wrapper that copies the answer ([...answer], .map, JSON).
-// Another check of the same key in that window also becomes a preview, never a pass.
-const previewJudges = new WeakSet(), previewAnswers = new Map();
+// A commandJudge is a preview, and so is every answer array it returned. Every judgment key it answered also stays a
+// preview for the life of this process: the key is a string, so the mark survives a wrapper that copies or caches the
+// answer ([...answer], .map, JSON). A key changes with the reference, observations and sessions, so a new build gets a
+// new key. A trusted judge for a key a preview already answered in this process also reports preview-pass, never pass.
+const previewJudges = new WeakSet(), previewAnswers = new WeakSet(), previewKeys = new Set();
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
@@ -893,11 +894,10 @@ export async function checkVisualQuality(input = {}) {
     const questions = prepareVisualQuality({reference, observations, sessions, buildIdentity}, report);
     if (failures.length) { report.status = 'fail'; return report; }
     requireValue(typeof judge === 'function', 'semantic judgment unavailable');
-    const answersBefore = previewAnswers.get(report.judgmentKey) ?? 0;
     const choices = await judge({key:report.judgmentKey, questions});
     requireValue(Array.isArray(choices) && choices.length === questions.length && choices.every(c => ['match','mismatch','unclassified'].includes(c)), 'malformed semantic judgment');
     choices.forEach((c,i) => { if (c !== 'match') failures.push(`${questions[i].id}: semantic ${c}`); });
-    const preview = previewJudges.has(judge) || (previewAnswers.get(report.judgmentKey) ?? 0) !== answersBefore;
+    const preview = previewJudges.has(judge) || previewAnswers.has(choices) || previewKeys.has(report.judgmentKey);
     report.status = choices.includes('unclassified') ? 'unverified' : failures.length ? 'fail' : preview ? 'preview-pass' : 'pass';
   } catch (error) { failures.push(error instanceof Error ? error.message : 'visual check failed with an unknown error'); }
   return report;
@@ -1013,7 +1013,7 @@ export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
     if (answer?.schema !== 'visual-judge-answer/v1' || answer.key !== key) return unclassified('judge answer has the wrong schema or key');
     if (!Array.isArray(answer.choices) || answer.choices.length !== questions.length || !answer.choices.every((c, i) => questions[i].choices.includes(c))) return unclassified('judge answer has malformed choices');
     judge.lastError = null;
-    previewAnswers.set(key, (previewAnswers.get(key) ?? 0) + 1);
+    previewAnswers.add(answer.choices); previewKeys.add(key);
     return answer.choices;
   };
   judge.lastError = null;
