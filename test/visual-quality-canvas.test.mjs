@@ -313,6 +313,23 @@ test('a second loaded copy of the checker sees the preview marks of the first', 
   assert.equal((await copy.checkVisualQuality(input)).status, 'preview-pass');
 });
 
+test('a registry of another shape under the preview name does not break the checker', async () => {
+  const name = Symbol.for('ongame.visual-quality.preview/v1'), saved = globalThis[name];
+  globalThis[name] = {keys:[]};
+  try {
+    const copy = await import(`../skills/game-verify/visual-quality.mjs?foreign=${Date.now()}`);
+    const control = canvasFixture('foreign registry control');
+    control.judge = matchingJudgeStub;
+    const report = await copy.checkVisualQuality(control);
+    assert.equal(report.status, 'pass', JSON.stringify(report));
+    assert.doesNotThrow(() => copy.assertVisualReport(report, control));
+    const input = canvasFixture('foreign registry');
+    input.judge = copy.commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+    assert.equal((await copy.checkVisualQuality(input)).status, 'preview-pass');
+    assert.deepEqual(globalThis[name], {keys:[]}, 'the foreign registry is left alone');
+  } finally { globalThis[name] = saved; }
+});
+
 test('lockVisualReference reads a tolerance for a __proto__ region only from an own key', () => {
   const {observations, sessions} = canvasFixture('proto region');
   observations[2].id = '__proto__'; sessions[1].regions = ['__proto__'];

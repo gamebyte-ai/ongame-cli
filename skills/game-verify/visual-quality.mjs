@@ -880,9 +880,13 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
 // new key. A trusted judge for a key a preview already answered in this process also reports preview-pass, never pass.
 // A wrapper that changes the key, or replays an answer for another key, thread or process, is not caught: any
 // judge function can return any choices. This mark catches mistakes; only core play_gate's own judge is trusted.
-// The marks live in one registry per JavaScript thread, so two loaded copies of this module share them.
-const previewMarks = globalThis[Symbol.for('ongame.visual-quality.preview')] ??=
-  {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
+// The marks live in one registry per JavaScript thread, so two loaded copies of this module share them. A registry of
+// another shape under the same name is left alone; this copy then keeps its own marks.
+const PREVIEW_REGISTRY = Symbol.for('ongame.visual-quality.preview/v1');
+const isPreviewMarks = m => m?.judges instanceof WeakSet && m.answers instanceof WeakSet && m.keys instanceof Set;
+globalThis[PREVIEW_REGISTRY] ??= {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
+const previewMarks = isPreviewMarks(globalThis[PREVIEW_REGISTRY]) ? globalThis[PREVIEW_REGISTRY]
+  : {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
 const {judges:previewJudges, answers:previewAnswers, keys:previewKeys} = previewMarks;
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
