@@ -878,6 +878,8 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
 // preview for the life of this process: the key is a string, so the mark survives a wrapper that copies or caches the
 // answer ([...answer], .map, JSON). A key changes with the reference, observations and sessions, so a new build gets a
 // new key. A trusted judge for a key a preview already answered in this process also reports preview-pass, never pass.
+// A wrapper that changes the key, or replays an answer for another key or in another process, is not caught: any
+// judge function can return any choices. This mark catches mistakes; only core play_gate's own judge is trusted.
 const previewJudges = new WeakSet(), previewAnswers = new WeakSet(), previewKeys = new Set();
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
@@ -998,7 +1000,8 @@ function runJudgeCommand(command, args, timeoutMs, input) {
  * exits, and running commands are stopped when the host process exits normally. A helper that starts its own session
  * escapes both; its open output never holds the host.
  * Its verdicts are previews: checkVisualQuality reports 'preview-pass' at best, also through a function that wraps
- * it and returns its answer or a copy of it, and assertVisualReport refuses it.
+ * it and returns its answer, or a copy or cache of it for the same key in this process, and assertVisualReport
+ * refuses it. A wrapper that changes the key or replays an answer elsewhere is not caught.
  */
 export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
   requireValue(typeof command === 'string' && command && Array.isArray(args) && args.every(a => typeof a === 'string'), 'invalid judge command');
