@@ -244,12 +244,14 @@ export function fontFileNames(bytes) {
 /** Split the fonts that recorded canvas text used into shipped and system fonts.
  * A used font is shipped only when Chromium loaded it as a web font, its family and PostScript name match a
  * build font file that loaded in this session, and no web font from outside the build has its family.
+ * A used font without a PostScript name is never shipped: its family name alone does not prove the file.
  * buildFonts: [{path, families, postScriptNames}]. foreignFamilies: families of web fonts from outside the build.
  * unusedFonts lists loaded build font files whose family no canvas or DOM text used.
  */
 export function classifyCanvasFonts({records, buildFonts, domFonts, foreignFamilies = []}) {
   const shipped = u => u.custom === true && !foreignFamilies.includes(u.family)
-    && buildFonts.some(f => f.families.includes(u.family) && (!u.postScriptName || f.postScriptNames.includes(u.postScriptName)));
+    && typeof u.postScriptName === 'string' && u.postScriptName !== ''
+    && buildFonts.some(f => f.families.includes(u.family) && f.postScriptNames.includes(u.postScriptName));
   const fonts = new Set(), systemFonts = new Set();
   for (const record of records) for (const u of record.used) { fonts.add(u.family); if (!shipped(u)) systemFonts.add(u.family); }
   const used = new Set([...fonts, ...domFonts]);
@@ -872,8 +874,20 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
   return questions;
 }
 
-// A commandJudge, and every answer it returns, is a preview. Tagging the answer keeps a wrapping function a preview too.
-const previewJudges = new WeakSet(), previewAnswers = new WeakSet();
+// A commandJudge is a preview, and so is every answer array it returned. Every judgment key it answered also stays a
+// preview for the life of this process: the key is a string, so the mark survives a wrapper that copies or caches the
+// answer ([...answer], .map, JSON). A key changes with the reference, observations and sessions, so a new build gets a
+// new key. A trusted judge for a key a preview already answered in this process also reports preview-pass, never pass.
+// A wrapper that changes the key, or replays an answer for another key, thread or process, is not caught: any
+// judge function can return any choices. This mark catches mistakes; only core play_gate's own judge is trusted.
+// The marks live in one registry per JavaScript thread, so two loaded copies of this module share them. A registry of
+// another shape under the same name is left alone; this copy then keeps its own marks.
+const PREVIEW_REGISTRY = Symbol.for('ongame.visual-quality.preview/v1');
+const isPreviewMarks = m => m?.judges instanceof WeakSet && m.answers instanceof WeakSet && m.keys instanceof Set;
+globalThis[PREVIEW_REGISTRY] ??= {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
+const previewMarks = isPreviewMarks(globalThis[PREVIEW_REGISTRY]) ? globalThis[PREVIEW_REGISTRY]
+  : {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
+const {judges:previewJudges, answers:previewAnswers, keys:previewKeys} = previewMarks;
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
@@ -892,7 +906,7 @@ export async function checkVisualQuality(input = {}) {
     const choices = await judge({key:report.judgmentKey, questions});
     requireValue(Array.isArray(choices) && choices.length === questions.length && choices.every(c => ['match','mismatch','unclassified'].includes(c)), 'malformed semantic judgment');
     choices.forEach((c,i) => { if (c !== 'match') failures.push(`${questions[i].id}: semantic ${c}`); });
-    const preview = previewJudges.has(judge) || previewAnswers.has(choices);
+    const preview = previewJudges.has(judge) || previewAnswers.has(choices) || previewKeys.has(report.judgmentKey);
     report.status = choices.includes('unclassified') ? 'unverified' : failures.length ? 'fail' : preview ? 'preview-pass' : 'pass';
   } catch (error) { failures.push(error instanceof Error ? error.message : 'visual check failed with an unknown error'); }
   return report;
@@ -900,6 +914,7 @@ export async function checkVisualQuality(input = {}) {
 
 export function assertVisualReport(report, {buildIdentity, reference, observations, sessions}) {
   requireValue(report?.schema === 'visual-quality/v1' && report.status === 'pass' && Array.isArray(report.failures) && report.failures.length === 0, 'visual check did not pass');
+  requireValue(!previewKeys.has(report.judgmentKey), 'visual check did not pass: a preview judged this key');
   requireValue(digest(buildIdentity) && report.buildIdentity === buildIdentity && report.referenceHash === hash(reference) && report.observationHash === hash(observations)
     && report.sessionHash === (sessions === undefined ? undefined : hash(sessions)), 'stale visual report');
   const prepared = {failures:[]};
@@ -925,7 +940,8 @@ export function lockVisualReference({observations, sessions, tolerances} = {}) {
     requireValue(!s.systemFonts.length, `${s.id}: reference session used a system font`);
     for (const a of s.art) requireValue(a.loaded, `${s.id}: reference art failed: ${a.path}`);
   }
-  const reference = {schema:'visual-reference/v1', regions:observations.map(o => ({...o, tolerance:structuredClone(tolerances[o.id])})),
+  const reference = {schema:'visual-reference/v1', regions:observations.map(o => ({...o,
+    tolerance:Object.hasOwn(tolerances, o.id) ? structuredClone(tolerances[o.id]) : undefined})),
     ...(sessions === undefined ? {} : {sessions})};
   const prepared = {failures:[]};
   prepareVisualQuality({reference, observations, sessions, buildIdentity:[...builds][0]}, prepared);
@@ -992,7 +1008,8 @@ function runJudgeCommand(command, args, timeoutMs, input) {
  * exits, and running commands are stopped when the host process exits normally. A helper that starts its own session
  * escapes both; its open output never holds the host.
  * Its verdicts are previews: checkVisualQuality reports 'preview-pass' at best, also through a function that wraps
- * it and returns its answer, and assertVisualReport refuses it.
+ * it and returns its answer, or a copy or cache of it for the same key in this process, and assertVisualReport
+ * refuses it. A wrapper that changes the key or replays an answer elsewhere is not caught.
  */
 export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
   requireValue(typeof command === 'string' && command && Array.isArray(args) && args.every(a => typeof a === 'string'), 'invalid judge command');
@@ -1007,7 +1024,7 @@ export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
     if (answer?.schema !== 'visual-judge-answer/v1' || answer.key !== key) return unclassified('judge answer has the wrong schema or key');
     if (!Array.isArray(answer.choices) || answer.choices.length !== questions.length || !answer.choices.every((c, i) => questions[i].choices.includes(c))) return unclassified('judge answer has malformed choices');
     judge.lastError = null;
-    previewAnswers.add(answer.choices);
+    previewAnswers.add(answer.choices); previewKeys.add(key);
     return answer.choices;
   };
   judge.lastError = null;

@@ -19,8 +19,9 @@ const failure = (report, text, status = 'fail') => {
   assert.ok(report.failures.some(message => message.includes(text)), JSON.stringify(report));
 };
 
-function canvasFixture() {
-  const buildIdentity = hash('synthetic canvas build');
+// A different build name gives a different judgment key. A key a commandJudge answered stays a preview in this process.
+function canvasFixture(build = 'synthetic canvas build') {
+  const buildIdentity = hash(build);
   const region = (id, session, order, area = null) => ({id, adapter:'chromium-canvas/v1', buildIdentity,
     frames:[FRAME_A, FRAME_B], palette:[{rgb:[8,120,200], weight:1}], fonts:[], styles:[], images:[],
     mascot:null, motion:[], area, session, order});
@@ -115,6 +116,9 @@ for (const [name, mutate, reason] of [
   ['mixed build identities', i => i.observations[2].buildIdentity = hash('other build'), 'reference mixes build identities'],
   ['a region without a tolerance', i => delete i.tolerances['home/shop-tab'], 'home/shop-tab: missing fixed tolerances'],
   ['a tolerance for an unknown region', i => i.tolerances.popup = {paletteDistance:1}, 'popup: tolerance for an unknown region'],
+  ['a region named after an Object.prototype key with no tolerance', i => {
+    i.observations[2].id = 'constructor'; i.sessions[1].regions = ['constructor']; delete i.tolerances['home/shop-tab'];
+  }, 'constructor: missing fixed tolerances'],
   ['a session with a system font', i => i.sessions[0].systemFonts = ['WenQuanYi Zen Hei'], 'guided: reference session used a system font'],
   ['a session with failed art', i => i.sessions[1].art[0].loaded = false, 'home: reference art failed: assets/shop.png'],
   ['a DOM region without border tolerances', i => {
@@ -262,6 +266,81 @@ test('a function that wraps a commandJudge still reaches only preview-pass', asy
   assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
 });
 
+for (const [name, wrap] of [
+  ['a spread copy', preview => async request => [...await preview(request)]],
+  ['a mapped copy', preview => async request => (await preview(request)).map(c => c)],
+  ['a JSON round trip', preview => async request => JSON.parse(JSON.stringify(await preview(request)))],
+]) test(`a wrapper that returns ${name} of a commandJudge answer still reaches only preview-pass`, async () => {
+  const control = canvasFixture(`copy control: ${name}`);
+  control.judge = wrap(matchingJudgeStub);
+  assert.equal((await checkVisualQuality(control)).status, 'pass', 'control: the same wrapper around a plain judge passes');
+  const input = canvasFixture(`copy: ${name}`);
+  input.judge = wrap(commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000}));
+  assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
+});
+
+test('a wrapper that caches a commandJudge answer stays a preview on every later check', async () => {
+  const control = canvasFixture('cache control');
+  control.judge = matchingJudgeStub;
+  assert.equal((await checkVisualQuality(control)).status, 'pass', 'control: a plain judge on another key passes');
+  const preview = commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+  let cached;
+  const caching = async request => [...(cached ??= await preview(request))];
+  for (let run = 1; run <= 3; run++) {
+    const input = canvasFixture('cache');
+    input.judge = caching;
+    const report = await checkVisualQuality(input);
+    assert.equal(report.status, 'preview-pass', `check ${run}`);
+    assert.throws(() => assertVisualReport(report, input), /visual check did not pass/);
+  }
+  const later = canvasFixture('cache');
+  later.judge = matchingJudgeStub;
+  const report = await checkVisualQuality(later);
+  assert.equal(report.status, 'preview-pass', 'a key a preview answered stays a preview in this process');
+  assert.throws(() => assertVisualReport({...report, status:'pass'}, later), /a preview judged this key/,
+    'a preview report rewritten to pass is refused');
+});
+
+test('a second loaded copy of the checker sees the preview marks of the first', async () => {
+  const copy = await import(`../skills/game-verify/visual-quality.mjs?copy=${Date.now()}`);
+  assert.notEqual(copy.commandJudge, commandJudge, 'control: this is a separate module instance');
+  const control = canvasFixture('module copy control');
+  control.judge = matchingJudgeStub;
+  assert.equal((await copy.checkVisualQuality(control)).status, 'pass', 'control: the copy passes a plain judge');
+  const input = canvasFixture('module copy');
+  const preview = commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+  input.judge = async request => [...await preview(request)];
+  assert.equal((await copy.checkVisualQuality(input)).status, 'preview-pass');
+});
+
+test('a registry of another shape under the preview name does not break the checker', async () => {
+  const name = Symbol.for('ongame.visual-quality.preview/v1'), saved = globalThis[name];
+  globalThis[name] = {keys:[]};
+  try {
+    const copy = await import(`../skills/game-verify/visual-quality.mjs?foreign=${Date.now()}`);
+    const control = canvasFixture('foreign registry control');
+    control.judge = matchingJudgeStub;
+    const report = await copy.checkVisualQuality(control);
+    assert.equal(report.status, 'pass', JSON.stringify(report));
+    assert.doesNotThrow(() => copy.assertVisualReport(report, control));
+    const input = canvasFixture('foreign registry');
+    input.judge = copy.commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+    assert.equal((await copy.checkVisualQuality(input)).status, 'preview-pass');
+    assert.deepEqual(globalThis[name], {keys:[]}, 'the foreign registry is left alone');
+  } finally { globalThis[name] = saved; }
+});
+
+test('lockVisualReference reads a tolerance for a __proto__ region only from an own key', () => {
+  const {observations, sessions} = canvasFixture('proto region');
+  observations[2].id = '__proto__'; sessions[1].regions = ['__proto__'];
+  const own = Object.fromEntries(observations.map(o => [o.id, {paletteDistance:8}]));
+  assert.ok(Object.hasOwn(own, '__proto__'), 'control: Object.fromEntries makes an own key');
+  assert.deepEqual(lockVisualReference({observations:clone(observations), sessions:clone(sessions), tolerances:own}).regions[2].tolerance, {paletteDistance:8});
+  const assigned = Object.fromEntries(observations.slice(0, 2).map(o => [o.id, {paletteDistance:8}]));
+  assigned['__proto__'] = {paletteDistance:8}; // sets the prototype, not a tolerance
+  assert.throws(() => lockVisualReference({observations, sessions, tolerances:assigned}), /__proto__: missing fixed tolerances/);
+});
+
 test('commandJudge refuses malformed setup', () => {
   assert.throws(() => commandJudge('', []), /invalid judge command/);
   assert.throws(() => commandJudge(node, 'no'), /invalid judge command/);
@@ -397,6 +476,15 @@ test('classifyCanvasFonts counts only loaded build fonts as shipped', () => {
   assert.deepEqual(result, {fonts:['Fredoka Light', 'WenQuanYi Zen Hei'], systemFonts:['Fredoka Light', 'WenQuanYi Zen Hei'], unusedFonts:[]});
   const shippedOnly = classifyCanvasFonts({records:[used('Fredoka Light', 'FredokaLight-Regular', true)], buildFonts, domFonts:[]});
   assert.deepEqual(shippedOnly, {fonts:['Fredoka Light'], systemFonts:[], unusedFonts:[]});
+});
+
+test('classifyCanvasFonts does not ship a used font whose PostScript name is empty', () => {
+  const buildFonts = [{path:'fonts/a.woff2', families:['Fredoka Light'], postScriptNames:['FredokaLight-Regular']}];
+  const used = postScriptName => ({text:'Play', font:'40px Fredoka', used:[{family:'Fredoka Light', postScriptName, custom:true}]});
+  assert.deepEqual(classifyCanvasFonts({records:[used('FredokaLight-Regular')], buildFonts, domFonts:[]}).systemFonts, [],
+    'control: the matching PostScript name ships');
+  for (const name of ['', undefined]) assert.deepEqual(classifyCanvasFonts({records:[used(name)], buildFonts, domFonts:[]}).systemFonts,
+    ['Fredoka Light'], `PostScript name ${JSON.stringify(name)}`);
 });
 
 test('classifyCanvasFonts names a loaded build font that no text used', () => {
