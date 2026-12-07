@@ -878,9 +878,12 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
 // preview for the life of this process: the key is a string, so the mark survives a wrapper that copies or caches the
 // answer ([...answer], .map, JSON). A key changes with the reference, observations and sessions, so a new build gets a
 // new key. A trusted judge for a key a preview already answered in this process also reports preview-pass, never pass.
-// A wrapper that changes the key, or replays an answer for another key or in another process, is not caught: any
+// A wrapper that changes the key, or replays an answer for another key, thread or process, is not caught: any
 // judge function can return any choices. This mark catches mistakes; only core play_gate's own judge is trusted.
-const previewJudges = new WeakSet(), previewAnswers = new WeakSet(), previewKeys = new Set();
+// The marks live in one registry per JavaScript thread, so two loaded copies of this module share them.
+const previewMarks = globalThis[Symbol.for('ongame.visual-quality.preview')] ??=
+  {judges:new WeakSet(), answers:new WeakSet(), keys:new Set()};
+const {judges:previewJudges, answers:previewAnswers, keys:previewKeys} = previewMarks;
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
@@ -907,6 +910,7 @@ export async function checkVisualQuality(input = {}) {
 
 export function assertVisualReport(report, {buildIdentity, reference, observations, sessions}) {
   requireValue(report?.schema === 'visual-quality/v1' && report.status === 'pass' && Array.isArray(report.failures) && report.failures.length === 0, 'visual check did not pass');
+  requireValue(!previewKeys.has(report.judgmentKey), 'visual check did not pass: a preview judged this key');
   requireValue(digest(buildIdentity) && report.buildIdentity === buildIdentity && report.referenceHash === hash(reference) && report.observationHash === hash(observations)
     && report.sessionHash === (sessions === undefined ? undefined : hash(sessions)), 'stale visual report');
   const prepared = {failures:[]};

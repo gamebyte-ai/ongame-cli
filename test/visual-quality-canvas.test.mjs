@@ -295,7 +295,33 @@ test('a wrapper that caches a commandJudge answer stays a preview on every later
   }
   const later = canvasFixture('cache');
   later.judge = matchingJudgeStub;
-  assert.equal((await checkVisualQuality(later)).status, 'preview-pass', 'a key a preview answered stays a preview in this process');
+  const report = await checkVisualQuality(later);
+  assert.equal(report.status, 'preview-pass', 'a key a preview answered stays a preview in this process');
+  assert.throws(() => assertVisualReport({...report, status:'pass'}, later), /a preview judged this key/,
+    'a preview report rewritten to pass is refused');
+});
+
+test('a second loaded copy of the checker sees the preview marks of the first', async () => {
+  const copy = await import(`../skills/game-verify/visual-quality.mjs?copy=${Date.now()}`);
+  assert.notEqual(copy.commandJudge, commandJudge, 'control: this is a separate module instance');
+  const control = canvasFixture('module copy control');
+  control.judge = matchingJudgeStub;
+  assert.equal((await copy.checkVisualQuality(control)).status, 'pass', 'control: the copy passes a plain judge');
+  const input = canvasFixture('module copy');
+  const preview = commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000});
+  input.judge = async request => [...await preview(request)];
+  assert.equal((await copy.checkVisualQuality(input)).status, 'preview-pass');
+});
+
+test('lockVisualReference reads a tolerance for a __proto__ region only from an own key', () => {
+  const {observations, sessions} = canvasFixture('proto region');
+  observations[2].id = '__proto__'; sessions[1].regions = ['__proto__'];
+  const own = Object.fromEntries(observations.map(o => [o.id, {paletteDistance:8}]));
+  assert.ok(Object.hasOwn(own, '__proto__'), 'control: Object.fromEntries makes an own key');
+  assert.deepEqual(lockVisualReference({observations:clone(observations), sessions:clone(sessions), tolerances:own}).regions[2].tolerance, {paletteDistance:8});
+  const assigned = Object.fromEntries(observations.slice(0, 2).map(o => [o.id, {paletteDistance:8}]));
+  assigned['__proto__'] = {paletteDistance:8}; // sets the prototype, not a tolerance
+  assert.throws(() => lockVisualReference({observations, sessions, tolerances:assigned}), /__proto__: missing fixed tolerances/);
 });
 
 test('commandJudge refuses malformed setup', () => {

@@ -277,8 +277,9 @@ start. A timeout kills the command's process group (on Windows, its process tree
 helpers left in the group are stopped when the command exits. A helper that starts its own session
 escapes this, but its open output never holds the host. A report judged this way has status
 `preview-pass` at best, also through a function that wraps the judge, or copies or caches its answer.
-A judgment key it answered stays a preview for the rest of that process. The mark does not catch a
-wrapper that changes the key, or replays an answer for another key or in another process: any judge
+A judgment key it answered stays a preview for the rest of that JavaScript thread, and `assertVisualReport`
+refuses a report for it. The mark does not catch a wrapper that changes the key, or replays an answer for
+another key, thread or process: any judge
 function can return any choices. Only core `play_gate`,
 judging with its own client, produces `pass`.
 

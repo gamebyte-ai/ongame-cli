@@ -4,8 +4,9 @@
 
 - The visual check closes three gaps found on onGame PR 1867. A runner that copies or caches a `commandJudge`
   answer (`[...answer]`, `.map`, a JSON round trip) still gets `preview-pass`, never `pass`. A judgment key a
-  `commandJudge` answered stays a preview for the rest of that process. A wrapper that changes the key, or
-  replays an answer for another key or in another process, is not caught; the rules now say so. A canvas font with an empty
+  `commandJudge` answered stays a preview for the rest of that JavaScript thread, also across two loaded copies
+  of the checker, and `assertVisualReport` refuses a report for it. A wrapper that changes the key, or replays an
+  answer for another key, thread or process, is not caught; the rules now say so. A canvas font with an empty
   PostScript name no longer ships on its family name alone; it counts as a system font. `lockVisualReference`
   names the missing tolerance of a region called `constructor` or another `Object.prototype` key, instead of
   throwing `DataCloneError`.
