@@ -115,6 +115,9 @@ for (const [name, mutate, reason] of [
   ['mixed build identities', i => i.observations[2].buildIdentity = hash('other build'), 'reference mixes build identities'],
   ['a region without a tolerance', i => delete i.tolerances['home/shop-tab'], 'home/shop-tab: missing fixed tolerances'],
   ['a tolerance for an unknown region', i => i.tolerances.popup = {paletteDistance:1}, 'popup: tolerance for an unknown region'],
+  ['a region named after an Object.prototype key with no tolerance', i => {
+    i.observations[2].id = 'constructor'; i.sessions[1].regions = ['constructor']; delete i.tolerances['home/shop-tab'];
+  }, 'constructor: missing fixed tolerances'],
   ['a session with a system font', i => i.sessions[0].systemFonts = ['WenQuanYi Zen Hei'], 'guided: reference session used a system font'],
   ['a session with failed art', i => i.sessions[1].art[0].loaded = false, 'home: reference art failed: assets/shop.png'],
   ['a DOM region without border tolerances', i => {
@@ -262,6 +265,22 @@ test('a function that wraps a commandJudge still reaches only preview-pass', asy
   assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
 });
 
+for (const [name, wrap] of [
+  ['a spread copy', preview => async request => [...await preview(request)]],
+  ['a mapped copy', preview => async request => (await preview(request)).map(c => c)],
+  ['a JSON round trip', preview => async request => JSON.parse(JSON.stringify(await preview(request)))],
+]) test(`a wrapper that returns ${name} of a commandJudge answer still reaches only preview-pass`, async () => {
+  const control = canvasFixture();
+  control.judge = wrap(matchingJudgeStub);
+  assert.equal((await checkVisualQuality(control)).status, 'pass', 'control: the same wrapper around a plain judge passes');
+  const input = canvasFixture();
+  input.judge = wrap(commandJudge(node, ['-e', answerScript('')], {timeoutMs:20000}));
+  assert.equal((await checkVisualQuality(input)).status, 'preview-pass');
+  const after = canvasFixture();
+  after.judge = matchingJudgeStub;
+  assert.equal((await checkVisualQuality(after)).status, 'pass', 'a later check of the same key with a plain judge is not a preview');
+});
+
 test('commandJudge refuses malformed setup', () => {
   assert.throws(() => commandJudge('', []), /invalid judge command/);
   assert.throws(() => commandJudge(node, 'no'), /invalid judge command/);
@@ -397,6 +416,15 @@ test('classifyCanvasFonts counts only loaded build fonts as shipped', () => {
   assert.deepEqual(result, {fonts:['Fredoka Light', 'WenQuanYi Zen Hei'], systemFonts:['Fredoka Light', 'WenQuanYi Zen Hei'], unusedFonts:[]});
   const shippedOnly = classifyCanvasFonts({records:[used('Fredoka Light', 'FredokaLight-Regular', true)], buildFonts, domFonts:[]});
   assert.deepEqual(shippedOnly, {fonts:['Fredoka Light'], systemFonts:[], unusedFonts:[]});
+});
+
+test('classifyCanvasFonts does not ship a used font whose PostScript name is empty', () => {
+  const buildFonts = [{path:'fonts/a.woff2', families:['Fredoka Light'], postScriptNames:['FredokaLight-Regular']}];
+  const used = postScriptName => ({text:'Play', font:'40px Fredoka', used:[{family:'Fredoka Light', postScriptName, custom:true}]});
+  assert.deepEqual(classifyCanvasFonts({records:[used('FredokaLight-Regular')], buildFonts, domFonts:[]}).systemFonts, [],
+    'control: the matching PostScript name ships');
+  for (const name of ['', undefined]) assert.deepEqual(classifyCanvasFonts({records:[used(name)], buildFonts, domFonts:[]}).systemFonts,
+    ['Fredoka Light'], `PostScript name ${JSON.stringify(name)}`);
 });
 
 test('classifyCanvasFonts names a loaded build font that no text used', () => {

@@ -244,12 +244,14 @@ export function fontFileNames(bytes) {
 /** Split the fonts that recorded canvas text used into shipped and system fonts.
  * A used font is shipped only when Chromium loaded it as a web font, its family and PostScript name match a
  * build font file that loaded in this session, and no web font from outside the build has its family.
+ * A used font without a PostScript name is never shipped: its family name alone does not prove the file.
  * buildFonts: [{path, families, postScriptNames}]. foreignFamilies: families of web fonts from outside the build.
  * unusedFonts lists loaded build font files whose family no canvas or DOM text used.
  */
 export function classifyCanvasFonts({records, buildFonts, domFonts, foreignFamilies = []}) {
   const shipped = u => u.custom === true && !foreignFamilies.includes(u.family)
-    && buildFonts.some(f => f.families.includes(u.family) && (!u.postScriptName || f.postScriptNames.includes(u.postScriptName)));
+    && typeof u.postScriptName === 'string' && u.postScriptName !== ''
+    && buildFonts.some(f => f.families.includes(u.family) && f.postScriptNames.includes(u.postScriptName));
   const fonts = new Set(), systemFonts = new Set();
   for (const record of records) for (const u of record.used) { fonts.add(u.family); if (!shipped(u)) systemFonts.add(u.family); }
   const used = new Set([...fonts, ...domFonts]);
@@ -872,8 +874,10 @@ function prepareVisualQuality({reference, observations, sessions, buildIdentity}
   return questions;
 }
 
-// A commandJudge, and every answer it returns, is a preview. Tagging the answer keeps a wrapping function a preview too.
-const previewJudges = new WeakSet(), previewAnswers = new WeakSet();
+// A commandJudge is a preview. So is a judge that got a commandJudge answer for its key while the check waited on it.
+// This counts answers per key, so the mark survives a wrapper that copies the answer ([...answer], .map, JSON).
+// Another check of the same key in that window also becomes a preview, never a pass.
+const previewJudges = new WeakSet(), previewAnswers = new Map();
 
 /** judge({key, questions:[{id, choices, referenceFrames, frames, question}]}) -> ['match'|'mismatch'|'unclassified', ...]
  * The trusted host batches/caches through Jev ask_choices, keyed by key. No judge => unverified.
@@ -889,10 +893,11 @@ export async function checkVisualQuality(input = {}) {
     const questions = prepareVisualQuality({reference, observations, sessions, buildIdentity}, report);
     if (failures.length) { report.status = 'fail'; return report; }
     requireValue(typeof judge === 'function', 'semantic judgment unavailable');
+    const answersBefore = previewAnswers.get(report.judgmentKey) ?? 0;
     const choices = await judge({key:report.judgmentKey, questions});
     requireValue(Array.isArray(choices) && choices.length === questions.length && choices.every(c => ['match','mismatch','unclassified'].includes(c)), 'malformed semantic judgment');
     choices.forEach((c,i) => { if (c !== 'match') failures.push(`${questions[i].id}: semantic ${c}`); });
-    const preview = previewJudges.has(judge) || previewAnswers.has(choices);
+    const preview = previewJudges.has(judge) || (previewAnswers.get(report.judgmentKey) ?? 0) !== answersBefore;
     report.status = choices.includes('unclassified') ? 'unverified' : failures.length ? 'fail' : preview ? 'preview-pass' : 'pass';
   } catch (error) { failures.push(error instanceof Error ? error.message : 'visual check failed with an unknown error'); }
   return report;
@@ -925,7 +930,8 @@ export function lockVisualReference({observations, sessions, tolerances} = {}) {
     requireValue(!s.systemFonts.length, `${s.id}: reference session used a system font`);
     for (const a of s.art) requireValue(a.loaded, `${s.id}: reference art failed: ${a.path}`);
   }
-  const reference = {schema:'visual-reference/v1', regions:observations.map(o => ({...o, tolerance:structuredClone(tolerances[o.id])})),
+  const reference = {schema:'visual-reference/v1', regions:observations.map(o => ({...o,
+    tolerance:Object.hasOwn(tolerances, o.id) ? structuredClone(tolerances[o.id]) : undefined})),
     ...(sessions === undefined ? {} : {sessions})};
   const prepared = {failures:[]};
   prepareVisualQuality({reference, observations, sessions, buildIdentity:[...builds][0]}, prepared);
@@ -992,7 +998,7 @@ function runJudgeCommand(command, args, timeoutMs, input) {
  * exits, and running commands are stopped when the host process exits normally. A helper that starts its own session
  * escapes both; its open output never holds the host.
  * Its verdicts are previews: checkVisualQuality reports 'preview-pass' at best, also through a function that wraps
- * it and returns its answer, and assertVisualReport refuses it.
+ * it and returns its answer or a copy of it, and assertVisualReport refuses it.
  */
 export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
   requireValue(typeof command === 'string' && command && Array.isArray(args) && args.every(a => typeof a === 'string'), 'invalid judge command');
@@ -1007,7 +1013,7 @@ export function commandJudge(command, args = [], {timeoutMs = 120000} = {}) {
     if (answer?.schema !== 'visual-judge-answer/v1' || answer.key !== key) return unclassified('judge answer has the wrong schema or key');
     if (!Array.isArray(answer.choices) || answer.choices.length !== questions.length || !answer.choices.every((c, i) => questions[i].choices.includes(c))) return unclassified('judge answer has malformed choices');
     judge.lastError = null;
-    previewAnswers.add(answer.choices);
+    previewAnswers.set(key, (previewAnswers.get(key) ?? 0) + 1);
     return answer.choices;
   };
   judge.lastError = null;

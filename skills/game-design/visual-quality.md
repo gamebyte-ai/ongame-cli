@@ -194,7 +194,8 @@ const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl})
   with `opacity: 0`, is not visible.
 - `sessionEvidence` returns `{id, script, regions, fonts, systemFonts, art}`. `fonts` lists the
   font families that canvas text used. `systemFonts` lists the ones that did not come from a build
-  font file with the same family and PostScript name. `art` lists each image and font file the
+  font file with the same family and PostScript name. A font with no PostScript name counts as a
+  system font. `art` lists each image and font file the
   page or a worker requested, known by its extension, its request type or its response type. Its
   `loaded` is true only when the request succeeded and the file decodes in a clean page.
 - The font probe uses the canvas's language: the context's own `lang`, else the nearest `lang`
@@ -240,7 +241,8 @@ for an unknown region, a session with system fonts and a session with failed art
 whether the build was approved. Core collects the reference captures. The reviewer of the game's
 review card, who did not write the change, compares them with the concept art.
 
-Palette distance is the weighted mean nearest RGB-bin distance, in 0–255 channel units;
+Palette distance is the weighted mean nearest RGB-bin distance, in 0–255 channel units. It is measured
+both ways, current to reference and reference to current, and the larger counts, so a missing color fails;
 border tolerances are CSS pixels. Percentage and elliptical radii currently block as
 unsupported rather than being misread as pixels. Set tolerances from the game's reference before editing,
 not from the changed output. The host owns the expected region inventory and approval.
@@ -274,7 +276,7 @@ executable, such as `node` and a script. Without a shell, a Windows `.cmd` or `.
 start. A timeout kills the command's process group (on Windows, its process tree). On POSIX,
 helpers left in the group are stopped when the command exits. A helper that starts its own session
 escapes this, but its open output never holds the host. A report judged this way has status
-`preview-pass` at best, also through a function that wraps the judge. Only core `play_gate`,
+`preview-pass` at best, also through a function that wraps the judge or copies its answer. Only core `play_gate`,
 judging with its own client, produces `pass`.
 
 The report schema is `visual-quality/v1`, with `status` (`pass`, `preview-pass`, `fail`,
