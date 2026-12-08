@@ -21,7 +21,8 @@ export const meta = {
 const a = typeof args === 'string' ? JSON.parse(args) : (args ?? {});
 const plan = a.plan;
 const phases = a.phases;
-const buildId = a.buildId; // cloud-side addressing — state_*/trace_emit/brain_* nesting (server-side phase span)
+// An empty or blank id is no id: every place below tests for its absence the same way.
+const buildId = typeof a.buildId === 'string' && a.buildId.trim() ? a.buildId : undefined; // cloud-side addressing — state_*/trace_emit/brain_* nesting (server-side phase span)
 const gameDir = a.gameDir; // local-side addressing — filesystem write / preview / materialize
 const pluginRoot = a.pluginRoot; // ${CLAUDE_PLUGIN_ROOT} — for the skill's absolute path
 const completed = a.completed ?? [];
@@ -83,6 +84,9 @@ log(`Phases to run: ${toRun.join(' → ') || '(empty — all completed)'}`);
  * Shared context every role (splitter, builder, critic) needs. Kept in one place because three roles reading three
  * slightly different versions of the same facts is exactly how a build ends up with two truths about itself.
  */
+const templateCase = (phaseKey) =>
+  plan.entry === 'continue' && phaseKey === 'code' && (plan.path === 'concept-to-game' || plan.path === 'concept-only');
+
 const phaseContext = (phaseKey) =>
   `Phase: ${phaseKey}. Concept: "${plan.concept}". Path: ${plan.path}. ` +
   // A phase agent that does not know it is working on an EXISTING game behaves like it is starting one: the code
@@ -108,18 +112,23 @@ const phaseContext = (phaseKey) =>
       // A template Desktop opened is code, but not the maker's game: the first code build of a concept-to-game or
       // concept-only continuation builds the game on it. Only the code phase acts on this, and a marker file lets a
       // later build tell a game built on the template from the template. Other paths keep the smallest-surface rule.
-      (phaseKey === 'code' && (plan.path === 'concept-to-game' || plan.path === 'concept-only')
+      (templateCase(phaseKey)
         ? `TEMPLATE CASE: if the only game code in gameDir is a template Desktop opened and this game's own code ` +
           `has not been built yet, the code phase does not scaffold and does not make a minimal edit to the ` +
           `template. It builds the game on that template, keeping its source and save identity, from ` +
           `docs/GAME_DESIGN.md when it exists, otherwise from docs/CONCEPT.md and docs/RESEARCH.md. It wires in ` +
           `the cut assets docs/ASSETS.md lists in place of the template's art; with no such list it keeps that art. ` +
           // The marker must name the build that wrote it; without a buildId no build can tell its own from another's.
+          // It is written once, after the phase passes, so a split or failed phase never leaves one behind.
           (buildId
-            ? `Then it writes docs/TEMPLATE.md naming buildId ${buildId} and the template. When docs/TEMPLATE.md ` +
-              `exists and does not name buildId ${buildId}, the game was already built on the template: keep the ` +
-              `smallest-surface rule. `
-            : '')
+            ? `Do not write docs/TEMPLATE.md during this phase: the runner has it written once, after the phase ` +
+              `passes. When docs/TEMPLATE.md exists and does not name buildId ${buildId}, the game was already built ` +
+              `on the template: keep the smallest-surface rule. `
+            : '') +
+          // A game built before the marker existed, or by a build with no buildId, has none. Its code still shows it.
+          `With no docs/TEMPLATE.md, the game was already built when its code already uses the cut assets ` +
+          `docs/ASSETS.md lists or plays this game's concept rather than the template's own game: keep the ` +
+          `smallest-surface rule then too. `
         : '')
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
@@ -693,6 +702,17 @@ for (const phaseKey of toRun) {
     }
     round += 1;
     log(`${phaseKey}: critic round ${round} — reworking ${pending.map((t) => t.id).join(', ')}`);
+  }
+
+  // The template marker, written once by one agent after the code phase passed. Builders do not write it: a split
+  // phase would write it several times, and a phase that never passes would leave it behind for the next build.
+  if (templateCase(phaseKey) && buildId && gameDir && (passed || criticRounds === 0)) {
+    await agent(
+      `The code phase of build ${buildId} has passed in gameDir ${gameDir}. If this build built the game on a ` +
+        `template Desktop opened, and docs/TEMPLATE.md does not exist yet, write docs/TEMPLATE.md naming buildId ` +
+        `${buildId} and the template. Otherwise write nothing. Change no other file.`,
+      { label: `marker:${phaseKey}`, phase: 'Build', ...modelOpt('critic') }
+    );
   }
 
   // The blocked check below reads `reports` only: each task's structured report from the latest round that task ran

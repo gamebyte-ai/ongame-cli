@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.130 — 2026-12-08
+
+- An empty `buildId` counts as no `buildId` in every line of the build runner's prompts.
+- `docs/TEMPLATE.md` is written once, by one agent, after the code phase passes. Builders no longer write it, so a
+  split or failed code phase leaves no marker for the next build.
+- A game built on a template with no `docs/TEMPLATE.md` counts as built when its code uses the cut assets or plays
+  its own concept. A later code build keeps the smallest-surface rule.
+- `test/continuation-prompt.test.mjs` checks each of these cases.
+
 ## 1.7.129 — 2026-12-08
 
 - Only the code phase gets the template case now. Research, concept, assets, levels and docs agents no longer read
