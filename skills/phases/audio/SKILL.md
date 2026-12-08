@@ -42,14 +42,23 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
 | `cascade` | chain/combo (rising pitch) | sfx | no |
 | `win` | win stinger | sfx | no |
 | `lose` | lose stinger | sfx | no |
-| `music` | background music / ambient | music | **yes** |
+| `<object>-pick`, `<object>-place` | each interactive object, picked up and put down | sfx | no |
+| `step` | walking (match the ground) | sfx | no |
+| `move` | an object moving on its own | sfx | no |
+| `level-transition` | moving between levels (door, gate, swoosh) | sfx | no |
+| `music-menu` | menu and result screens | music | **yes** |
+| `music-play` | during play | music | **yes** |
 
 - **UI**: at minimum `ui-click`; if the design has hover/focus feedback, `ui-hover`.
 - **Gameplay**: map to the design's core verb — `select`, `match`, `cascade`, and
   `win`/`lose` stinger for the win/lose screens. (In a non-match-3 genre, `match`→
   the game's "score/reward" moment, `cascade`→corresponds to the combo; the role name is fixed, the text per genre.)
-- **Ambient/music**: add the `music` row only when the design has a music slot (background music, an ambient
-  track). A game without one gets no music row. The `music` row is made with `music: true` (Step 3), 3–60 s.
+- **Objects and movement**: follow `skills/game-design/sound.md`. Every interactive object gets at least 2 rows
+  of its own (pick up and put down, or start and finish). Walking, object movement and level transitions get rows.
+- **Music**: by default add both `music-menu` and `music-play`, made with `music: true` (Step 3), 30–60 s each.
+  Leave them out only when the design says the game has no music.
+- **Coverage**: write `audio/coverage.json` and run `sound-coverage.mjs` as `skills/game-design/sound.md` says.
+  Report the uncovered count before and after.
 - **Every `text` fits the game and feels good.** Name the game's material and mood (glass gems clink, wooden
   blocks knock, jelly squishes). Aim for soft, tactile, satisfying, ASMR-like sounds: pops, taps, slides, chimes.
   No 8-bit: no square-wave beeps or chiptune, unless the game's style is retro or pixel.
@@ -67,8 +76,10 @@ The client has **no `FORGE_URL` and no token** — sound is generated through th
   job). `description?` is an optional short library label (else `text` is used). `gameId?` tags this sound for
   the current game — pass it so it's later findable in one call via `asset_library_list({ gameId })`, same field
   as `forge_request`/`forge_batch` in the assets phase.
-- For the `music` row, call **`sound_request({ text, music: true, durationSeconds?, gameId? })`**: one background
-  track per game, not one per screen. `text` names the game's mood, instruments and tempo.
+- For each music row, call **`sound_request({ text, music: true, durationSeconds?, gameId? })`**: one track
+  for the menu and one for play. Build `text` from the game's theme, setting and pace: the world, 2 or 3
+  instruments that belong to it, the tempo in BPM and the mood. The menu track is calmer; the play track
+  follows the core loop's pace. End `text` with "steady energy from start to end, no intro, no fade-out".
 - It returns a **small ref manifest plus a `download` slot**: `{ assets:[{ kind, fileRef | bytesBase64, ... }],
   download:{ url, token } }` — ref entries carry a sealed `fileRef` instead of bytes (context stays tiny; the
   URL/key never reaches the client). Pass BOTH (`assets` + `download`) to `assets_materialize` — the download
@@ -109,8 +120,10 @@ Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabr
   `this.audioService.playSfx('match')`, on cascade `playSfx('cascade')`, on selection
   `playSfx('select')`. **On buttons** bind to the UI event: `playSfx('ui-click')` (if hover exists,
   `playSfx('ui-hover')`).
-- **Music loop** — start `this.audioService.playMusic('music', { loop: true })` when entering the play state; call
-  `this.audioService.stopMusic()` when returning to gameover/menu.
+- **Music loops** — AudioService plays one music track at a time. On the menu and result screens play
+  `this.audioService.playMusic('music-menu', { loop: true, fadeInMs: 600 })`. When play starts, call
+  `this.audioService.stopMusic({ fadeOutMs: 400 })`, then `playMusic('music-play', { loop: true, fadeInMs: 400 })`.
+  Switch back the same way when play ends.
 - **win/lose stinger** — at the state machine's **gameover transition**: if won `playSfx('win')`, if lost
   `playSfx('lose')`. Call `knowledge_get({ key: "pattern:audio-sound-design" })` for fade and stinger timing. If it
   returns empty, continue with your own judgment.
@@ -146,6 +159,7 @@ toggle works. The toggle state is persistent via `storageService` (SettingsBindi
   materialized `.mp3` under `assets/forge/` (via `assets_materialize`'s returned `{ paths }`); the
   `load()` calls reference those resolved paths, not a guessed `audio/<id>.mp3`.
 - Even when sound generation is unavailable, the game opens and plays (silent) — gray-box parity.
+- `sound-coverage.mjs` prints `0 uncovered`, or the report names each sound still missing and why.
 - **`trace_emit` the headline `phase.output`** (ONE per phase — the audio phase's main decision; nests as a `generation` observation under the phase span, so the eval can read context→artifact→why). Emit it **after** the build is tsc-clean + the manifest is written, **before** `state_advance`:
   ```
   trace_emit(buildId, name="phase.output", payload={

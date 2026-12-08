@@ -8,6 +8,9 @@ single assets, effects and additions to an already finished game.
   animates. Check the rendered build against its locked references before completion.
 - [Guided start and unlocks](onboarding.md): apply the mandatory opening-play and progression
   rules and run their checks.
+- [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
+  movement and level transitions have sounds, and menu and play each have a looping track. Run the
+  coverage count.
 
 Rival images, animations and screens are direct references and image-to-image inputs.
 Take their systems and adapt them to this game; a request to copy a system means adaptation,
