@@ -11,6 +11,8 @@ rules, levels, layout or economy. It is a working artifact, not a phase or an ap
 a change that touches none of those, such as a sound, a credit or a typo.
 
 Write the answers to `docs/GAME_DESIGN.md` in the game directory before the first level or game-rule code.
+In a `concept-to-game` build, decide the answers before that code, but write the file in the `docs` phase,
+after the first level plays. When the maker asked to see the docs first, the file already exists: use it.
 Each number in it says where it came from: measured, set by the user, or a guess with a range. Carry the file
 into later work and re-runs, and update it when a rule changes. Show the user its summary with the build.
 

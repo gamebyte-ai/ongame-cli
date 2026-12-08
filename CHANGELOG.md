@@ -9,6 +9,9 @@
   and `docs/GAME_DESIGN.md` from the built game when they do not exist yet, and updates them otherwise. The assets
   case keys on the `concept` phase and a game with no code of its own, not on `entry`, so a first build after a
   template Desktop opened still cuts assets without wiring code.
+- The game-design skill now says what `/make-game` says: in `concept-to-game`, decide the rule answers before
+  code and write `docs/GAME_DESIGN.md` in the `docs` phase. The code phase's `phase.output` trace cites the file
+  its routing step read.
 - `test/concept-to-game-order-text.test.mjs` checks each of these lines.
 
 ## 1.7.126 — 2026-12-08

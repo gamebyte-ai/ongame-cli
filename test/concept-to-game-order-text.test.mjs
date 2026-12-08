@@ -120,3 +120,13 @@ test('the docs phase of a concept-to-game continuation writes both docs from the
   assert.ok(block.includes('with no\n   `docs/GAME_DESIGN.md` yet'), 'a reviewed design doc is not rewritten');
   assert.ok(block.includes('When `docs/GAME_DESIGN.md` already exists, update it and `docs/STRATEGY.md` for what changed'));
 });
+
+test('the game-design skill and make-game agree on when concept-to-game writes the design doc', () => {
+  const skill = read('skills/game-design/SKILL.md');
+  const make = read('commands/make-game.md');
+  assert.ok(skill.includes('In a `concept-to-game` build, decide the answers before that code, but write the file in the `docs` phase'));
+  assert.ok(make.includes('In `concept-to-game`, decide the answers before\nthat code and write the file in the `docs` phase'));
+  const code = read('skills/phases/code/SKILL.md');
+  const trace = code.slice(code.indexOf('name="phase.output"'), code.indexOf('Deterministic sub-score'));
+  assert.ok(!trace.includes('the GAME_DESIGN.md'), 'the trace cites the file routing step 1 read');
+});

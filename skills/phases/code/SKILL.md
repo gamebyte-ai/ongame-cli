@@ -376,11 +376,11 @@ missed → user steered to X" delta is the most valuable signal we get.
 - **`trace_emit` the headline `phase.output`** (ONE per phase — the code phase's main decision; nests as a `generation` observation under the phase span, so the eval can read context→artifact→why). Emit it **after** the build is tsc-clean, **before** `state_advance`:
   ```
   trace_emit(buildId, name="phase.output", payload={
-    input:    <the CONTEXT this phase consumed — the brain_recall lesson text(s)/signals (mechanic, genre, query), the knowledge_get key(s) used (framework + matched genre:* / pattern:*), and the GAME_DESIGN.md mechanic/genre this code targets>,
+    input:    <the CONTEXT this phase consumed — the brain_recall lesson text(s)/signals (mechanic, genre, query), the knowledge_get key(s) used (framework + matched genre:* / pattern:*), and the mechanic/genre this code targets, citing the file routing step 1 read (GAME_DESIGN.md, or CONCEPT.md/RESEARCH.md)>,
     output:   <the ARTIFACT produced — the src/ files written (Board/state, View, Controller, App, InputController, state machine, object pool if any), file count, main units, and the tsc-clean verification result>,
     metadata: {
       decision: <the MAIN architecture/mechanic choice this code made — e.g. the chosen genre composition (genre:* vs framework+pattern fallback), the state-machine + Board/View/Controller split, object-pool vs no-pool, input-lock strategy>,
-      why:      <the RATIONALE, explicitly citing what drove it — name the brain_recall lesson(s) applied (or "recall empty → static knowledge only"), the knowledge pattern(s) composed (framework/genre:*/pattern:*), and the GAME_DESIGN.md user-intent/mechanic the choice serves>
+      why:      <the RATIONALE, explicitly citing what drove it — name the brain_recall lesson(s) applied (or "recall empty → static knowledge only"), the knowledge pattern(s) composed (framework/genre:*/pattern:*), and the user-intent/mechanic the choice serves, from the file routing step 1 read>
     }
   })
   ```
