@@ -7,7 +7,8 @@
   no fade-out so it loops, and switches tracks with a short fade. Before, music was one optional track per game.
 - New sound coverage rule (`skills/game-design/sound.md`): every interactive object has at least 2 sounds of its
   own, walking, movement and level transitions have sounds, and `skills/game-design/sound-coverage.mjs <gameDir>`
-  counts what has none from `audio/coverage.json` and `audio/manifest.json`. `make-game` and the game rules link it.
+  counts what has none from `audio/coverage.json` and `audio/manifest.json`. `make-game` and the game rules link it, and
+  `game-verify` runs the count before a game is done.
 - Test: `test/sound-coverage.test.mjs` covers a full pass, each gap and the command's exit codes;
   `test/music-row-rule.test.mjs` checks the menu and play tracks.
 

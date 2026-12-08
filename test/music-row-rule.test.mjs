@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
 
 test('the audio phase adds a menu track and a play track by default', () => {
   const text = read('skills/phases/audio/SKILL.md');
@@ -20,8 +20,8 @@ test('Step 3 builds each track from the theme and asks for a loopable track', ()
   const step = text.indexOf('## 3. Generation via the `sound_request` tool');
   const line = text.indexOf('call **`sound_request({ text, music: true, durationSeconds?, gameId? })`**');
   assert.ok(step > -1 && line > step && line < text.indexOf('## 4. Materialize'));
-  const part = text.slice(line, line + 500);
-  for (const needle of ['one track\n  for the menu and one for play', 'theme, setting and pace', 'no intro, no fade-out']) {
+  const part = text.slice(line, line + 400);
+  for (const needle of ['one track for the menu and one for play', 'theme, setting and pace', 'no intro, no fade-out']) {
     assert.ok(part.includes(needle), needle);
   }
 });

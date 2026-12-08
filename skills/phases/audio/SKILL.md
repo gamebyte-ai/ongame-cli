@@ -58,7 +58,6 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
 - **Music**: by default add both `music-menu` and `music-play`, made with `music: true` (Step 3), 30–60 s each.
   Leave them out only when the design says the game has no music.
 - **Coverage**: write `audio/coverage.json` and run `sound-coverage.mjs` as `skills/game-design/sound.md` says.
-  Report the uncovered count before and after.
 - **Every `text` fits the game and feels good.** Name the game's material and mood (glass gems clink, wooden
   blocks knock, jelly squishes). Aim for soft, tactile, satisfying, ASMR-like sounds: pops, taps, slides, chimes.
   No 8-bit: no square-wave beeps or chiptune, unless the game's style is retro or pixel.
@@ -77,9 +76,8 @@ The client has **no `FORGE_URL` and no token** — sound is generated through th
   the current game — pass it so it's later findable in one call via `asset_library_list({ gameId })`, same field
   as `forge_request`/`forge_batch` in the assets phase.
 - For each music row, call **`sound_request({ text, music: true, durationSeconds?, gameId? })`**: one track
-  for the menu and one for play. Build `text` from the game's theme, setting and pace: the world, 2 or 3
-  instruments that belong to it, the tempo in BPM and the mood. The menu track is calmer; the play track
-  follows the core loop's pace. End `text` with "steady energy from start to end, no intro, no fade-out".
+  for the menu and one for play. Build `text` from the game's theme, setting and pace as `sound.md` section 4
+  says. End `text` with "steady energy from start to end, no intro, no fade-out". Send both calls in parallel.
 - It returns a **small ref manifest plus a `download` slot**: `{ assets:[{ kind, fileRef | bytesBase64, ... }],
   download:{ url, token } }` — ref entries carry a sealed `fileRef` instead of bytes (context stays tiny; the
   URL/key never reaches the client). Pass BOTH (`assets` + `download`) to `assets_materialize` — the download

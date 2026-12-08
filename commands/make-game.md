@@ -348,10 +348,8 @@ tones and filtered noise with smooth envelopes. Listen to each sound and replace
 console. When `knowledge_get` is available, `pattern:audio-sound-design` has the full list and checks.
 
 **Every object and every move has a sound, and menu and play have their own music.** Follow
-`skills/game-design/sound.md`. Each interactive object gets at least 2 sounds of its own, such as pick up
-and put down. Walking, object movement and level transitions get sounds. By default the game gets 2 looping
-tracks built from its theme: a calm menu track and a play track at the core loop's pace. Count the objects and
-actions without a sound with `skills/game-design/sound-coverage.mjs` and make the missing ones.
+`skills/game-design/sound.md`: at least 2 sounds per interactive object, sounds for walking, movement and level
+transitions, and 2 looping tracks built from the game's theme.
 
 **Wins look rich and rewards look like the game.** Celebrations, explosions, fireworks and confetti use rich,
 realistic particle effects: several layers (glow, burst, confetti, sparkle), depth, light, varied shapes and

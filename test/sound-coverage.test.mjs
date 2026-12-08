@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { checkSoundCoverage } from '../skills/game-design/sound-coverage.mjs';
 
-const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
 const rows = (...ids) => ids.map((id) => ({ id }));
 const full = {
   objects: [{ name: 'burger', sounds: ['burger-pick', 'burger-place'] }],
@@ -71,4 +71,5 @@ test('make-game, the game rules and the audio phase carry the rule', () => {
     assert.ok(rule.includes(needle), needle);
   }
   assert.ok(read('skills/phases/audio/SKILL.md').includes('`skills/game-design/sound.md`'));
+  assert.ok(read('skills/game-verify/SKILL.md').includes('`skills/game-design/sound-coverage.mjs <gameDir>`'));
 });

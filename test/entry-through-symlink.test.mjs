@@ -81,6 +81,7 @@ for (const [rel, status, out] of [
   [['skills', 'menu-icons', 'check.mjs'], 2, /usage: node check\.mjs/],
   [['skills', 'menu-icons', 'apply.mjs'], 2, /usage: node apply\.mjs/],
   [['skills', 'game-design', 'economy-check.mjs'], 2, /usage: node economy-check\.mjs/],
+  [['skills', 'game-design', 'sound-coverage.mjs'], 2, /usage: node sound-coverage\.mjs/],
   [['skills', 'game-services', 'install.mjs'], 1, /refused: usage: install\.mjs/],
   [['skills', 'analytics', 'upgrade.mjs'], 2, /usage: upgrade\.mjs/],
 ]) {
