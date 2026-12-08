@@ -75,9 +75,10 @@ The client has **no `FORGE_URL` and no token** — sound is generated through th
   job). `description?` is an optional short library label (else `text` is used). `gameId?` tags this sound for
   the current game — pass it so it's later findable in one call via `asset_library_list({ gameId })`, same field
   as `forge_request`/`forge_batch` in the assets phase.
-- For each music row, call **`sound_request({ text, music: true, durationSeconds?, gameId? })`**: one track
-  for the menu and one for play. Build `text` from the game's theme, setting and pace as `sound.md` section 4
-  says. End `text` with "steady energy from start to end, no intro, no fade-out". Send both calls in parallel.
+- For each music row, call **`sound_request({ text, music: true, loop: true, durationSeconds?, gameId? })`**: one
+  track for the menu and one for play. Build `text` from the game's theme, setting and pace as `sound.md` section 4
+  says. End `text` with "steady energy from start to end, no intro, no fade-out". If a track's `meta.loop` comes back
+  `false`, ask for it once more and keep the second track. Send both calls in parallel.
 - It returns a **small ref manifest plus a `download` slot**: `{ assets:[{ kind, fileRef | bytesBase64, ... }],
   download:{ url, token } }` — ref entries carry a sealed `fileRef` instead of bytes (context stays tiny; the
   URL/key never reaches the client). Pass BOTH (`assets` + `download`) to `assets_materialize` — the download

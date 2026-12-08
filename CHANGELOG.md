@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.126 — 2026-12-08
+
+- The audio phase asks for the menu and play music with `loop: true`, so forge makes each track repeat without a
+  seam (ongame PR 1935). A track that comes back with `meta.loop` false is asked for once more.
+
 ## 1.7.125 — 2026-12-08
 
 - Every game gets 2 looping music tracks by default: one for the menu and result screens, one for play. The audio
