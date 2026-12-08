@@ -2,10 +2,10 @@
 
 ## 1.7.128 — 2026-12-08
 
-- A continuation whose only game code is a template Desktop opened now builds the game on that template. The
-  build runner's no-code exception covers this case: keep the template's source and save identity, build from the
-  docs, and wire in the cut assets. It no longer tells the roles to make the smallest edit to the template. Other
-  continuations keep the smallest-surface rule.
+- A `concept-to-game` continuation whose only game code is a template Desktop opened now builds the game on that
+  template. The build runner tells the code phase to keep the template's source and save identity, build from the
+  docs, and wire in the cut assets listed in `docs/ASSETS.md`. It no longer tells it to make the smallest edit to
+  the template. Other continuations keep the smallest-surface rule.
 - `test/continuation-prompt.test.mjs` runs the build runner and checks the prompt for each case.
 
 ## 1.7.127 — 2026-12-08

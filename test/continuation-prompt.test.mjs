@@ -1,5 +1,6 @@
 // Runs the real build workflow with stubbed globals and reads the prompts each role receives. A concept-to-game
 // continuation on a template Desktop opened must build the game on that template, not make a minimal edit to it.
+// Other continuations keep the smallest-surface rule and never get that instruction.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,27 +27,30 @@ async function prompts(plan, phases) {
   return captured;
 }
 
-const TEMPLATE = 'The same holds when the only game code is a template Desktop opened: do not scaffold, build the game on that template';
+const TEMPLATE = 'TEMPLATE CASE: if the only game code in gameDir is a template Desktop opened';
 
-test('every role of a concept-to-game continuation is told to build the game on a Desktop template', async () => {
+test('every role of a concept-to-game continuation gets the template case for the code phase', async () => {
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game', continues: 'b_c' };
   const all = await prompts(plan, ['code', 'levels', 'docs']);
   assert.ok(all.length >= 3);
   for (const p of all) {
-    const i = p.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
-    const j = p.indexOf(TEMPLATE);
-    assert.ok(i > -1 && j > i, 'the template case sits inside the no-code exception');
-    assert.ok(p.includes('not a minimal edit to it, and wire in the cut assets listed in docs/ASSETS.md'));
-    assert.ok(p.indexOf('build from docs/GAME_DESIGN.md when it exists') > j, 'the docs fallback covers the template case');
+    const scaffold = p.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
+    const fallback = p.indexOf('In that case only, build from docs/GAME_DESIGN.md when it exists');
+    const template = p.indexOf(TEMPLATE);
+    assert.ok(scaffold > -1 && fallback > scaffold && template > fallback, 'the doc fallback stays with the scaffold case');
+    assert.ok(p.includes('the code phase does not scaffold and does not make a minimal edit to the template'));
+    assert.ok(p.includes('the cut assets docs/ASSETS.md lists in place of the template\'s art; with no such list it keeps that art'));
   }
 });
 
-test('the cut-asset wiring is not a rule for every continuation', async () => {
-  const all = await prompts({ concept: 'farm', path: 'production', entry: 'continue', intent: 'add a shop' }, ['code']);
-  for (const p of all) {
-    assert.ok(p.includes('Change the smallest surface that satisfies the intent'));
-    const end = p.indexOf('buildId: b_test');
-    assert.ok(!/Wire in the cut assets/.test(p.slice(0, end)), 'no unscoped wiring sentence');
+test('other continuations keep the smallest-surface rule without the template case', async () => {
+  for (const path of ['production', 'prototype']) {
+    const all = await prompts({ concept: 'farm', path, entry: 'continue', intent: 'add a shop' }, ['code', 'docs']);
+    for (const p of all) {
+      assert.ok(p.includes('Change the smallest surface that satisfies the intent'));
+      assert.ok(!p.includes(TEMPLATE), path);
+      assert.ok(!/wire in the cut assets/i.test(p), path);
+    }
   }
 });
 
