@@ -89,7 +89,8 @@ const phaseContext = (phaseKey) =>
   // phase scaffolds the baseplate over the user's project, other phases author from scratch what is already
   // there. The plan carries the fact; it has to reach the agent that acts on it.
   // One continuation has no code to protect: the first code build of a concept-to-game continuation. That game has
-  // research and concept docs and the cut assets only, so the agent must still bootstrap the engine. The runner cannot see gameDir; the agent
+  // research and concept docs and the cut assets only, so the agent must still bootstrap the engine, or build the game
+  // on a template Desktop opened instead of making a minimal edit to it. The runner cannot see gameDir; the agent
   // reads it and decides.
   (plan.entry === 'continue'
     ? `THIS IS A CONTINUATION of a game that ALREADY EXISTS in gameDir (intent: ${plan.intent ?? 'unspecified'}` +
@@ -101,19 +102,13 @@ const phaseContext = (phaseKey) =>
       `project.godot), as in a concept-to-game continuation whose first build made only research and concept docs ` +
       `and cut assets, the code phase DOES ` +
       `scaffold the engine first, then builds on the existing docs and assets without overwriting them. ` +
+      `The same holds when the only game code is a template Desktop opened: do not scaffold, build the game on ` +
+      `that template, keeping its source and save identity, not a minimal edit to it, and wire in the cut ` +
+      `assets listed in docs/ASSETS.md in place of its art. ` +
       `In that case only, build from docs/GAME_DESIGN.md when it exists (a maker who saw the docs first, or a docs-only game). ` +
       `Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md and the assets in docs/ASSETS.md: in a ` +
       `concept-to-game continuation the docs phase writes the game docs from the built game after the first ` +
-      `level plays. ` +
-      // A template Desktop opened is code, but not the maker's game: the first code build of a concept-to-game
-      // continuation builds the game on it instead of making the smallest edit to it.
-      (plan.path === 'concept-to-game'
-        ? `SECOND EXCEPTION: if the only game code in gameDir is a template Desktop opened and this game's code ` +
-          `phase has not run yet, do NOT scaffold and do NOT make a minimal edit to the template. Build the game ` +
-          `on that template: keep its source and save identity, build from docs/GAME_DESIGN.md when it exists, ` +
-          `otherwise from docs/CONCEPT.md and docs/RESEARCH.md, and wire in the cut assets listed in ` +
-          `docs/ASSETS.md in place of the template's art. `
-        : '')
+      `level plays. `
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
   `gameDir: ${gameDir ?? '(orchestrator did not pass it — local file/preview tools need it)'}. ` +

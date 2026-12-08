@@ -73,7 +73,7 @@ test('the code skill scaffolds a continuation that has no game code yet', () => 
 test('the continuation prompt describes what the first concept-to-game build left', () => {
   const build = read('workflows/build.js');
   const j = build.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
-  const block = build.slice(j, j + 900);
+  const block = build.slice(j, j + 1300);
   assert.ok(block.includes('first build made only research and concept docs'));
   assert.ok(block.includes('the docs phase writes the game docs from the built'));
   assert.ok(!block.includes('concept-to-game review'));
