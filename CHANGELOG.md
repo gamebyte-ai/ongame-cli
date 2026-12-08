@@ -6,8 +6,9 @@
   routing and `dimension` choice read `docs/CONCEPT.md`, `docs/RESEARCH.md` and the built code until
   `docs/GAME_DESIGN.md` exists. The code skill and the continuation prompt use `docs/GAME_DESIGN.md` when it is
   there, so a maker who saw the docs first keeps them. The `docs` phase of a continuation writes `docs/STRATEGY.md`
-  and `docs/GAME_DESIGN.md` from the built game. The assets case keys on the `concept` phase, not on `entry`, so a
-  first build after a template Desktop opened still cuts assets without wiring code.
+  and `docs/GAME_DESIGN.md` from the built game when they do not exist yet, and updates them otherwise. The assets
+  case keys on the `concept` phase and a game with no code of its own, not on `entry`, so a first build after a
+  template Desktop opened still cuts assets without wiring code.
 - `test/concept-to-game-order-text.test.mjs` checks each of these lines.
 
 ## 1.7.126 — 2026-12-08

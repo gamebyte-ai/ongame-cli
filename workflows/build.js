@@ -101,7 +101,7 @@ const phaseContext = (phaseKey) =>
       `project.godot), as in a concept-to-game continuation whose first build made only research and concept docs ` +
       `and cut assets, the code phase DOES ` +
       `scaffold the engine first, then builds on the existing docs and assets without overwriting them. ` +
-      `Build from docs/GAME_DESIGN.md when it exists (a maker who saw the docs first, or a docs-only game). ` +
+      `In that case only, build from docs/GAME_DESIGN.md when it exists (a maker who saw the docs first, or a docs-only game). ` +
       `Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md and the assets in docs/ASSETS.md: in a ` +
       `concept-to-game continuation the docs phase writes the game docs from the built game after the first ` +
       `level plays. `

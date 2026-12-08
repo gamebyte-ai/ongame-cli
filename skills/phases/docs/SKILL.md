@@ -15,11 +15,12 @@ description: Light GDD — an anchor document so the agent doesn't get lost duri
 > `/make-game` for the full reasoning.
 
 2–3a. **Write the light GDD:** follow `skills/game-concept/SKILL.md`, "Light design doc". It writes `docs/GAME_DESIGN.md`.
-   **In a `concept-to-game` continuation** (plan `path` is `concept-to-game`, the game already has code), this phase
-   runs after the first level plays. Write `docs/STRATEGY.md` first (`skills/strategy/SKILL.md`), then
+   **In a `concept-to-game` continuation** (plan `path` is `concept-to-game`, the game already has code) with no
+   `docs/GAME_DESIGN.md` yet, this phase runs after the first level plays. Write `docs/STRATEGY.md` first (`skills/strategy/SKILL.md`), then
    `docs/GAME_DESIGN.md`, both from the built game: its code, levels and assets, and the strategy and game-rule
    decisions made before its game-rule code. Describe what the game does now, not the plan. Where the code and
    `docs/CONCEPT.md` differ, the code wins; name the difference in the doc. Cite the code and level files as the `input`.
+   When `docs/GAME_DESIGN.md` already exists, update it and `docs/STRATEGY.md` for what changed; do not rewrite them.
 4. **`trace_emit` the headline `phase.output`** (ONE per phase — the docs phase's main decision; nests as a `generation` observation under the phase span, so the eval can read context→artifact→why). Emit it **after** `GAME_DESIGN.md` is written, **before** `state_advance`:
    ```
    trace_emit(buildId, name="phase.output", payload={

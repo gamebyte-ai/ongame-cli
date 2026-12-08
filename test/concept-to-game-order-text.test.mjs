@@ -21,10 +21,9 @@ test('the assets skill has a concept-to-game case that cuts from the concept scr
   assert.ok(block.includes('there is no stop after assets'));
   assert.ok(block.includes('A\ncontinuation then runs code, levels and docs'));
   assert.ok(!/maker's review|before\s+the\s+review/.test(block), 'no review stop after assets');
-  assert.ok(block.includes('the path is `concept-to-game` AND the build\'s phases include `concept`'));
-  assert.ok(block.includes('the first build, whatever\nits `entry`.'));
+  assert.ok(block.includes("the path is `concept-to-game`, the build's phases include `concept` AND `gameDir` has no game code\nof its own yet (a template Desktop opened does not count)"));
   assert.ok(block.includes('A template Desktop opened may already be\nin `gameDir`; this case still applies'));
-  assert.ok(block.includes('An assets run in a build without `concept`\nfollows the normal steps, §6 wiring included.'));
+  assert.ok(block.includes('Any other assets run follows the normal\nsteps, §6 wiring included.'));
   assert.ok(block.includes('the docs phase writes it after the first level plays'));
   assert.ok(block.includes("cut the assets from the concept screens recorded in `docs/CONCEPT.md`"));
   assert.ok(block.includes("knowledge_get({ key: 'pattern:concept-cut' })"));
@@ -92,7 +91,7 @@ test('the continuation prompt uses an existing design doc and names the fallback
   const build = read('workflows/build.js');
   const j = build.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
   const block = build.slice(j, j + 1200);
-  assert.ok(block.includes('Build from docs/GAME_DESIGN.md when it exists'));
+  assert.ok(block.includes('In that case only, build from docs/GAME_DESIGN.md when it exists'));
   assert.ok(block.includes('Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md'));
   assert.ok(!block.includes('There is no docs/GAME_DESIGN.md yet'), 'no unconditional claim for other paths');
 });
@@ -118,4 +117,6 @@ test('the docs phase of a concept-to-game continuation writes both docs from the
   assert.ok(block.includes('Write `docs/STRATEGY.md` first'));
   assert.ok(block.includes('`docs/GAME_DESIGN.md`, both from the built game'));
   assert.ok(block.includes('the code wins'));
+  assert.ok(block.includes('with no\n   `docs/GAME_DESIGN.md` yet'), 'a reviewed design doc is not rewritten');
+  assert.ok(block.includes('When `docs/GAME_DESIGN.md` already exists, update it and `docs/STRATEGY.md` for what changed'));
 });
