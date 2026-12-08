@@ -104,7 +104,16 @@ const phaseContext = (phaseKey) =>
       `In that case only, build from docs/GAME_DESIGN.md when it exists (a maker who saw the docs first, or a docs-only game). ` +
       `Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md and the assets in docs/ASSETS.md: in a ` +
       `concept-to-game continuation the docs phase writes the game docs from the built game after the first ` +
-      `level plays. `
+      `level plays. ` +
+      // A template Desktop opened is code, but not the maker's game: the first code build of a concept-to-game
+      // continuation builds the game on it instead of making the smallest edit to it.
+      (plan.path === 'concept-to-game'
+        ? `SECOND EXCEPTION: if the only game code in gameDir is a template Desktop opened and this game's code ` +
+          `phase has not run yet, do NOT scaffold and do NOT make a minimal edit to the template. Build the game ` +
+          `on that template: keep its source and save identity, build from docs/GAME_DESIGN.md when it exists, ` +
+          `otherwise from docs/CONCEPT.md and docs/RESEARCH.md, and wire in the cut assets listed in ` +
+          `docs/ASSETS.md in place of the template's art. `
+        : '')
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
   `gameDir: ${gameDir ?? '(orchestrator did not pass it — local file/preview tools need it)'}. ` +

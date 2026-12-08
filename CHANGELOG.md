@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.128 — 2026-12-08
+
+- A `concept-to-game` continuation that finds only a template Desktop opened in the game folder now builds the
+  game on that template. The build runner tells the code, levels and docs roles to keep the template's source and
+  save identity, build from the docs, and wire in the cut assets. It no longer tells them to make the smallest
+  edit to the template. Other continuations keep the smallest-surface rule.
+- `test/continuation-prompt.test.mjs` runs the build runner and checks the prompt for each case.
+
 ## 1.7.127 — 2026-12-08
 
 - Each phase of a `concept-to-game` build now reads a file that exists when it runs. `levels` and the code skill's
