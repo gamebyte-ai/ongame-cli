@@ -105,14 +105,18 @@ const phaseContext = (phaseKey) =>
       `Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md and the assets in docs/ASSETS.md: in a ` +
       `concept-to-game continuation the docs phase writes the game docs from the built game after the first ` +
       `level plays. ` +
-      // A template Desktop opened is code, but not the maker's game: the first code build of a concept-to-game
-      // continuation builds the game on it. Other paths keep the smallest-surface rule for a template game.
-      (plan.path === 'concept-to-game'
+      // A template Desktop opened is code, but not the maker's game: the first code build of a concept-to-game or
+      // concept-only continuation builds the game on it. Only the code phase acts on this, and a marker file lets a
+      // later build tell a game built on the template from the template. Other paths keep the smallest-surface rule.
+      (phaseKey === 'code' && (plan.path === 'concept-to-game' || plan.path === 'concept-only')
         ? `TEMPLATE CASE: if the only game code in gameDir is a template Desktop opened and this game's own code ` +
           `has not been built yet, the code phase does not scaffold and does not make a minimal edit to the ` +
           `template. It builds the game on that template, keeping its source and save identity, from ` +
           `docs/GAME_DESIGN.md when it exists, otherwise from docs/CONCEPT.md and docs/RESEARCH.md. It wires in ` +
-          `the cut assets docs/ASSETS.md lists in place of the template's art; with no such list it keeps that art. `
+          `the cut assets docs/ASSETS.md lists in place of the template's art; with no such list it keeps that art. ` +
+          `Then it writes docs/TEMPLATE.md naming buildId ${buildId ?? '(absent)'} and the template. ` +
+          `When docs/TEMPLATE.md names another build, the game was already built on the template: ` +
+          `keep the smallest-surface rule. `
         : '')
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +

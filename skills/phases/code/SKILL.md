@@ -69,7 +69,9 @@ zombie report. This lock guards WRITES only — reading/analysis needs no lock.
 > build. Copy `docs/` and `assets/` aside before `scaffold_materialize` and put back any file it changed. Then wire in the assets listed in `docs/ASSETS.md` instead of placeholder shapes, and build from
 > `docs/GAME_DESIGN.md` when it exists (a maker who asked to see the docs first). Otherwise build from
 > `docs/CONCEPT.md` and `docs/RESEARCH.md`: the `docs` phase writes `docs/GAME_DESIGN.md` after the first level plays. When a template Desktop opened is already there, skip this section, build on that template
-> and wire in the same assets.
+> and wire in the same assets. The same holds for a `concept-only` game continued to code. Then write
+> `docs/TEMPLATE.md` naming this `buildId` and the template. A later build that finds it naming another build keeps
+> the smallest-surface rule: the template is now this game's code.
 
 > **SKIP THIS ENTIRE SECTION when the plan says `entry: 'continue'` and the game already has code** (the mid-entry door — the user asked for a
 > feature, a fix, more content on a game that already exists). `scaffold_materialize` COPIES the baseplate into

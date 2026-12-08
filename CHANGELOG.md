@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.129 — 2026-12-08
+
+- Only the code phase gets the template case now. Research, concept, assets, levels and docs agents no longer read
+  an instruction to build the game on a template.
+- A `concept-only` game continued to code on a template Desktop opened gets the same template case.
+- The code phase writes `docs/TEMPLATE.md` naming its `buildId` after it builds the game on a template. A later
+  build that finds the file naming another build keeps the smallest-surface rule instead of rebuilding.
+- `test/continuation-prompt.test.mjs` checks each of these cases.
+
 ## 1.7.128 — 2026-12-08
 
 - A `concept-to-game` continuation whose only game code is a template Desktop opened now builds the game on that

@@ -1,6 +1,6 @@
 // Runs the real build workflow with stubbed globals and reads the prompts each role receives. A concept-to-game
-// continuation on a template Desktop opened must build the game on that template, not make a minimal edit to it.
-// Other continuations keep the smallest-surface rule and never get that instruction.
+// or concept-only continuation's code phase on a template Desktop opened must build the game on that template, not
+// make a minimal edit to it. Other phases, other paths and later builds keep the smallest-surface rule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,11 +29,14 @@ async function prompts(plan, phases) {
 
 const TEMPLATE = 'TEMPLATE CASE: if the only game code in gameDir is a template Desktop opened';
 
-test('every role of a concept-to-game continuation gets the template case for the code phase', async () => {
+const phaseOf = (p) => p.match(/Phase: (\w+)\./)?.[1];
+
+test('every role of the code phase of a concept-to-game continuation gets the template case', async () => {
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game', continues: 'b_c' };
   const all = await prompts(plan, ['code', 'levels', 'docs']);
-  assert.ok(all.length >= 3);
-  for (const p of all) {
+  const code = all.filter((p) => phaseOf(p) === 'code');
+  assert.ok(code.length >= 3, 'splitter, builder and critic of the code phase');
+  for (const p of code) {
     const scaffold = p.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
     const fallback = p.indexOf('In that case only, build from docs/GAME_DESIGN.md when it exists');
     const template = p.indexOf(TEMPLATE);
@@ -41,6 +44,33 @@ test('every role of a concept-to-game continuation gets the template case for th
     assert.ok(p.includes('the code phase does not scaffold and does not make a minimal edit to the template'));
     assert.ok(p.includes('the cut assets docs/ASSETS.md lists in place of the template\'s art; with no such list it keeps that art'));
   }
+  // Case 2: the levels and docs phases run after the code was built on the template; they must not take that branch.
+  const later = all.filter((p) => phaseOf(p) !== 'code');
+  assert.ok(later.length >= 2);
+  for (const p of later) assert.ok(!p.includes(TEMPLATE), phaseOf(p));
+});
+
+test('the template case names a marker so a later build can tell a game built on the template', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'add a shop', continues: 'b_1' };
+  for (const p of (await prompts(plan, ['code'])).filter((x) => phaseOf(x) === 'code')) {
+    assert.ok(p.includes('writes docs/TEMPLATE.md naming buildId b_test'), 'the build that builds on the template marks it');
+    assert.ok(p.includes('When docs/TEMPLATE.md names another build, the game was already built on the template'));
+    assert.ok(p.includes('keep the smallest-surface rule'));
+  }
+});
+
+test('a first concept-to-game build registered as a continuation gets no template case', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game' };
+  const all = await prompts(plan, ['research', 'concept', 'assets']);
+  assert.ok(all.length >= 9);
+  for (const p of all) assert.ok(!p.includes(TEMPLATE), phaseOf(p));
+});
+
+test('a concept-only game continued to code on a template gets the template case', async () => {
+  const plan = { concept: 'farm', path: 'concept-only', entry: 'continue', intent: 'build the game' };
+  const code = (await prompts(plan, ['code'])).filter((p) => phaseOf(p) === 'code');
+  assert.ok(code.length >= 3);
+  for (const p of code) assert.ok(p.includes(TEMPLATE));
 });
 
 test('other continuations keep the smallest-surface rule without the template case', async () => {

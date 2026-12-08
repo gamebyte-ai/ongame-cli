@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.128",
+  "pluginVersion": "1.7.129",
   "generatedAt": "2026-12-08",
   "skills": {
     "analytics": {
@@ -103,9 +103,9 @@
       "lines": 164
     },
     "phases/code": {
-      "sha256": "2d7227a086c5a532cdfdb24a1771cf6978a146eff7b0393136fa32794a95c4c6",
-      "bytes": 43454,
-      "lines": 441
+      "sha256": "7e4f006397fdc443b05345bd14a087e317a9cde0b53bedafb34780049f04e524",
+      "bytes": 43708,
+      "lines": 443
     },
     "phases/concept": {
       "sha256": "6a6eb1f7233108ebcaed46ae2b7e7ce47a0fd5edaa6270aee580dfb927fc5119",
