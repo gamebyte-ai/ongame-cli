@@ -8,10 +8,10 @@ import { readFileSync } from 'node:fs';
 const SRC = readFileSync(new URL('../workflows/build.js', import.meta.url), 'utf8')
   .replace(/^export const meta[\s\S]*?};\s*/m, '');
 
-async function prompts(plan, phases) {
+async function prompts(plan, phases, extra = {}) {
   const captured = [];
   const stub = {
-    args: { plan, phases, buildId: 'b_test', gameDir: '/tmp/g', pluginRoot: '/tmp/p', criticRounds: 1, split: 'auto' },
+    args: { plan, phases, buildId: 'b_test', gameDir: '/tmp/g', pluginRoot: '/tmp/p', criticRounds: 1, split: 'auto', ...extra },
     agent: async (prompt, opts) => {
       captured.push(prompt);
       if (opts?.schema || String(opts?.label).startsWith('split')) {
@@ -30,6 +30,7 @@ async function prompts(plan, phases) {
 const TEMPLATE = 'TEMPLATE CASE: if the only game code in gameDir is a template Desktop opened';
 
 const phaseOf = (p) => p.match(/Phase: (\w+)\./)?.[1];
+const codePrompts = async (plan) => (await prompts(plan, ['code'])).filter((p) => phaseOf(p) === 'code');
 
 test('every role of the code phase of a concept-to-game continuation gets the template case', async () => {
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game', continues: 'b_c' };
@@ -52,10 +53,21 @@ test('every role of the code phase of a concept-to-game continuation gets the te
 
 test('the template case names a marker so a later build can tell a game built on the template', async () => {
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'add a shop', continues: 'b_1' };
-  for (const p of (await prompts(plan, ['code'])).filter((x) => phaseOf(x) === 'code')) {
+  for (const p of await codePrompts(plan)) {
     assert.ok(p.includes('writes docs/TEMPLATE.md naming buildId b_test'), 'the build that builds on the template marks it');
     assert.ok(p.includes('When docs/TEMPLATE.md names another build, the game was already built on the template'));
     assert.ok(p.includes('keep the smallest-surface rule'));
+  }
+});
+
+test('without a buildId the marker alone tells a later build the game was built', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'add a shop' };
+  const code = (await prompts(plan, ['code'], { buildId: undefined })).filter((p) => phaseOf(p) === 'code');
+  assert.ok(code.length >= 3);
+  for (const p of code) {
+    assert.ok(p.includes('writes docs/TEMPLATE.md naming the template.'));
+    assert.ok(p.includes('When docs/TEMPLATE.md existed before this build'));
+    assert.ok(!p.includes('undefined') && !p.includes('naming buildId'));
   }
 });
 
@@ -68,7 +80,7 @@ test('a first concept-to-game build registered as a continuation gets no templat
 
 test('a concept-only game continued to code on a template gets the template case', async () => {
   const plan = { concept: 'farm', path: 'concept-only', entry: 'continue', intent: 'build the game' };
-  const code = (await prompts(plan, ['code'])).filter((p) => phaseOf(p) === 'code');
+  const code = await codePrompts(plan);
   assert.ok(code.length >= 3);
   for (const p of code) assert.ok(p.includes(TEMPLATE));
 });
