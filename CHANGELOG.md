@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.127 — 2026-12-08
+
+- New skill `character-cloth`: a rigged GLB character gets a cape, apron or skirt that swings in its walk or run,
+  on a machine with a CUDA GPU. It points to `knowledge_get pattern:character-cloth` and
+  `template_get template:character-cloth`, and carries no code or settings of its own.
+
 ## 1.7.126 — 2026-12-08
 
 - The audio phase asks for the menu and play music with `loop: true`, so forge makes each track repeat without a
