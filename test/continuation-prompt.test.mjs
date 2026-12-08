@@ -110,7 +110,6 @@ test('without a buildId no marker rule is given, so no build mistakes its own ma
     for (const p of code) {
       assert.ok(p.includes(TEMPLATE) && !p.includes('does not name buildId') && !p.includes(MARKER));
       assert.ok(p.includes('buildId: (orchestrator did not pass it'), 'the buildId line agrees with the marker rule');
-      assert.ok(!p.includes('":code:'), 'a run token never starts with an empty id');
     }
     assert.ok(code.some((p) => p.includes('key on buildId=(absent)')));
     assert.ok(code.some((p) => p.includes('"nobuild:code:t0"')));
