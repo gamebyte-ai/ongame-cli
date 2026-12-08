@@ -37,7 +37,16 @@ node <pluginRoot>/skills/game-design/sound-coverage.mjs <gameDir>
 ```
 
 It prints `PASS sound coverage: 0 uncovered` or lists each object with fewer than 2 sounds, each
-action with no sound and each missing music track. A silent row (generation failed) counts as missing.
+action with no sound and each missing music track.
+
+- A sound counts only when its manifest row has a materialized `path` and is not silent. Before
+  generation every sound is missing: that is the "before" count.
+- An object sound counts as its own only when no other object, action or music slot uses it.
+- Music slots need `kind: "music"` rows. Object and action sounds need other rows.
+- An action may list several ids, for example footsteps per ground: `"sound": ["step-grass", "step-wood"]`.
+  Each one must be made.
+- `actions` may not be empty. A game with no walking, moving objects or levels still lists its
+  start or restart.
 Make the missing sounds and run it again. Report the uncovered count before and after.
 
 ## 4. Menu music and play music

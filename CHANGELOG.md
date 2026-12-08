@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.126 — 2026-12-08
+
+- The sound coverage count (`skills/game-design/sound-coverage.mjs`) closes 10 gaps found by a case hunt. A sound
+  counts only when its manifest row has a materialized `path` and is not silent, so a plan-stage manifest no longer
+  passes. A row with no string id is ignored, and an action or music slot with no id is a gap. A duplicate manifest
+  id or a `silent` that is not `true` or `false` is refused. An object sound shared with another object, an action
+  or a music slot is not counted as the object's own. An empty `actions` list is refused. An action may list
+  several ids, such as footsteps per ground. Music slots need `kind: "music"` rows; other sounds need other rows.
+- Test: `test/sound-coverage.test.mjs` adds one case for each gap.
+
 ## 1.7.125 — 2026-12-08
 
 - Every game gets 2 looping music tracks by default: one for the menu and result screens, one for play. The audio

@@ -14,30 +14,58 @@ const named = (list, label) => {
   return list;
 };
 
+// An action may name one sound id or a list of them (footsteps per ground). Anything but a string is no id.
+const ids = (value) => (Array.isArray(value) ? value : [value]).filter((id) => typeof id === 'string');
+
 /**
- * `coverage` is audio/coverage.json: { objects: [{ name, sounds: [id] }], actions: [{ name, sound: id }],
- * music: { menu: id, play: id } | { none: reason } }. `manifest` is audio/manifest.json: [{ id, silent? }].
- * A sound counts only when its id is a manifest row that is not silent.
+ * `coverage` is audio/coverage.json: { objects: [{ name, sounds: [id] }], actions: [{ name, sound: id | [id] }],
+ * music: { menu: id, play: id } | { none: reason } }. `manifest` is audio/manifest.json: [{ id, kind, path, silent? }].
+ * A sound counts only when its id is a manifest row with a materialized path that is not silent. Music slots need
+ * kind 'music' rows; object and action sounds need other rows. An object sound counts as its own only when no other
+ * object, action or music slot uses it.
  */
 export function checkSoundCoverage(coverage, manifest) {
   requireValue(object(coverage), 'coverage: expected an object');
   requireValue(Array.isArray(manifest), 'manifest: expected an array of rows');
-  const made = new Set(manifest.filter((row) => object(row) && !row.silent).map((row) => row.id));
+  const made = new Map(); // id -> true for a music row, false for any other sound
+  const seen = new Set();
+  manifest.forEach((row, i) => {
+    if (!object(row) || typeof row.id !== 'string') return;
+    requireValue(!seen.has(row.id), `manifest: duplicate id ${row.id}`);
+    seen.add(row.id);
+    requireValue(row.silent === undefined || typeof row.silent === 'boolean', `manifest[${i}].silent: expected true or false`);
+    if (!row.silent && typeof row.path === 'string' && row.path.trim()) made.set(row.id, row.kind === 'music');
+  });
+  const isSfx = (id) => made.get(id) === false;
+  const isMusic = (id) => made.get(id) === true;
+
   const objects = named(coverage.objects, 'objects');
   const actions = named(coverage.actions, 'actions');
   requireValue(objects.length > 0, 'objects: list every object the player touches or moves');
-
-  const thinObjects = objects
-    .map((o) => ({ name: o.name, have: new Set((Array.isArray(o.sounds) ? o.sounds : []).filter((id) => made.has(id))).size }))
-    .filter((o) => o.have < MIN_OBJECT_SOUNDS)
-    .map((o) => `${o.name} has ${o.have} of ${MIN_OBJECT_SOUNDS} sounds`);
-  const silentActions = actions.filter((a) => !made.has(a.sound)).map((a) => `${a.name} has no sound`);
-
+  requireValue(actions.length > 0, 'actions: list every action: walking, objects that move, level transitions');
   const music = coverage.music;
   requireValue(object(music), 'music: expected { menu, play } or { none: reason }');
+
+  const uses = new Map();
+  const use = (list) => new Set(list).forEach((id) => uses.set(id, (uses.get(id) ?? 0) + 1));
+  objects.forEach((o) => use(ids(o.sounds)));
+  actions.forEach((a) => use(ids(a.sound)));
+  use(ids([music.menu, music.play]));
+
+  const thinObjects = objects
+    .map((o) => ({ name: o.name, have: [...new Set(ids(o.sounds))].filter((id) => isSfx(id) && uses.get(id) === 1).length }))
+    .filter((o) => o.have < MIN_OBJECT_SOUNDS)
+    .map((o) => `${o.name} has ${o.have} of ${MIN_OBJECT_SOUNDS} sounds`);
+  const silentActions = actions.flatMap((a) => {
+    const listed = ids(a.sound);
+    const missing = listed.filter((id) => !isSfx(id));
+    if (missing.length === listed.length) return [`${a.name} has no sound`];
+    return missing.length ? [`${a.name} misses ${missing.join(', ')}`] : [];
+  });
+
   const noMusic = typeof music.none === 'string' && music.none.trim();
-  const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !made.has(music[slot])).map((slot) => `no ${slot} music`);
-  if (!noMusic && made.has(music.menu) && music.menu === music.play) missingMusic.push('menu and play use the same track');
+  const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !isMusic(music[slot])).map((slot) => `no ${slot} music`);
+  if (!noMusic && isMusic(music.menu) && music.menu === music.play) missingMusic.push('menu and play use the same track');
 
   const problems = [...thinObjects, ...silentActions, ...missingMusic];
   return {

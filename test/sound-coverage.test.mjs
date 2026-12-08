@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { checkSoundCoverage } from '../skills/game-design/sound-coverage.mjs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\s+/g, ' ');
-const rows = (...ids) => ids.map((id) => ({ id }));
+// A made row has a materialized path; music rows are kind 'music', every other sound is kind 'sfx'.
+const rows = (...ids) => ids.map((id) => ({ id, kind: id.startsWith('music') ? 'music' : 'sfx', path: `assets/forge/sound-${id}.mp3` }));
 const full = {
   objects: [{ name: 'burger', sounds: ['burger-pick', 'burger-place'] }],
   actions: [{ name: 'walk', sound: 'step' }, { name: 'level transition', sound: 'door' }],
@@ -32,8 +33,8 @@ test('an object with one sound, a silent action and a missing track are each cou
 });
 
 test('one sound listed twice still counts once, and one track for both screens fails', () => {
-  const twice = { ...full, objects: [{ name: 'crate', sounds: ['knock', 'knock'] }], music: { menu: 'm', play: 'm' } };
-  const r = checkSoundCoverage(twice, rows('knock', 'step', 'door', 'm'));
+  const twice = { ...full, objects: [{ name: 'crate', sounds: ['knock', 'knock'] }], music: { menu: 'music-m', play: 'music-m' } };
+  const r = checkSoundCoverage(twice, rows('knock', 'step', 'door', 'music-m'));
   assert.deepEqual(r.problems, ['crate has 1 of 2 sounds', 'menu and play use the same track']);
 });
 
@@ -41,6 +42,48 @@ test('music may be left out only with a stated reason', () => {
   assert.equal(checkSoundCoverage({ ...full, music: { none: 'the design is silent by choice' } }, allRows).ok, true);
   assert.equal(checkSoundCoverage({ ...full, music: { none: ' ' } }, allRows).uncovered, 2);
   assert.throws(() => checkSoundCoverage({ ...full, objects: [] }, allRows), /list every object/);
+});
+
+test('a row without a string id is ignored, and an action or music slot with no id is a gap', () => {
+  const noIds = { ...full, actions: [{ name: 'walk' }, { name: 'level transition', sound: 'door' }], music: {} };
+  const r = checkSoundCoverage(noIds, [...allRows, { role: 'x', kind: 'sfx', path: 'a.mp3' }]);
+  assert.deepEqual(r.problems, ['walk has no sound', 'no menu music', 'no play music']);
+});
+
+test('a planned row with no path, or a silent row, is not made', () => {
+  const planned = allRows.map(({ path, ...row }) => (row.id === 'step' ? row : { ...row, path }));
+  assert.deepEqual(checkSoundCoverage(full, planned).problems, ['walk has no sound']);
+});
+
+test('the manifest refuses a duplicate id and a silent flag that is not true or false', () => {
+  assert.throws(() => checkSoundCoverage(full, [...allRows, { id: 'step', silent: true }]), /duplicate id step/);
+  assert.throws(() => checkSoundCoverage(full, [...allRows.slice(1), { ...allRows[0], silent: 'false' }]),
+    /silent: expected true or false/);
+});
+
+test('a sound shared with another object, an action or music is not an object sound of its own', () => {
+  const shared = { ...full, objects: [{ name: 'crate', sounds: ['knock', 'clink'] }, { name: 'jar', sounds: ['knock', 'clink'] },
+    { name: 'door', sounds: ['step', 'music-menu'] }] };
+  const r = checkSoundCoverage(shared, rows('knock', 'clink', 'step', 'door', 'music-menu', 'music-play'));
+  assert.deepEqual(r.problems, ['crate has 0 of 2 sounds', 'jar has 0 of 2 sounds', 'door has 0 of 2 sounds']);
+});
+
+test('an empty action list is refused like an empty object list', () => {
+  assert.throws(() => checkSoundCoverage({ ...full, actions: [] }, allRows), /list every action/);
+});
+
+test('an action may list several sounds, and each one must be made', () => {
+  const grounds = { ...full, actions: [{ name: 'walk', sound: ['step-grass', 'step-wood'] }] };
+  assert.equal(checkSoundCoverage(grounds, [...allRows, ...rows('step-grass', 'step-wood')]).ok, true);
+  assert.deepEqual(checkSoundCoverage(grounds, [...allRows, ...rows('step-grass')]).problems, ['walk misses step-wood']);
+  assert.deepEqual(checkSoundCoverage({ ...full, actions: [{ name: 'walk', sound: [] }] }, allRows).problems, ['walk has no sound']);
+});
+
+test('music slots need music rows, and object and action sounds need sfx rows', () => {
+  const swapped = { objects: [{ name: 'burger', sounds: ['burger-pick', 'music-play'] }], actions: [{ name: 'walk', sound: 'music-menu' }],
+    music: { menu: 'step', play: 'door' } };
+  assert.deepEqual(checkSoundCoverage(swapped, allRows).problems,
+    ['burger has 1 of 2 sounds', 'walk has no sound', 'no menu music', 'no play music']);
 });
 
 test('the command reads the game folder and exits 1 on a gap', () => {
