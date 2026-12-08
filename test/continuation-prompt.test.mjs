@@ -49,7 +49,7 @@ test('other continuations keep the smallest-surface rule without the template ca
     for (const p of all) {
       assert.ok(p.includes('Change the smallest surface that satisfies the intent'));
       assert.ok(!p.includes(TEMPLATE), path);
-      assert.ok(!/wire in the cut assets/i.test(p), path);
+      assert.ok(!/wires? in the cut assets/i.test(p), path);
     }
   }
 });
