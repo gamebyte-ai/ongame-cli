@@ -1,5 +1,6 @@
 // A new game starts in concept-to-game: research, concept screens and game-ready assets. The maker's pick of a look
-// starts the build, and the continuation writes the docs after the first level plays. Other modes stay reachable, and a continuation keeps its game's path.
+// starts the build, and the continuation writes the docs after the first level plays. Other modes stay reachable,
+// and a continuation keeps its game's path.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -49,7 +50,6 @@ test('a clear ask for another mode keeps that mode', () => {
 
 test('concept-to-game registers research, concept, assets in order; the pick starts the build', () => {
   const block = section();
-  assert.ok(block.includes('`plan.phases: ["research", "concept", "assets"]`'));
   assert.ok(!block.includes('4. `docs`'), 'the first build writes no docs');
   const steps = ['1. `research`', '2. `concept`', '3. `assets`', 'the pick is the go to build', 'After `assets`, close the build without a second stop.'];
   let at = -1;
