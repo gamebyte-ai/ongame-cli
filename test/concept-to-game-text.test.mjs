@@ -63,6 +63,25 @@ test('the continuation registers code, levels, docs and writes the docs after th
   const block = section();
   assert.ok(block.includes('`path: "concept-to-game"` and `phases: ["code", "levels", "docs"]`'));
   assert.ok(block.includes('Write the docs after the first level plays, from what you built, not from the plan.'));
+  assert.ok(block.includes('Leave out `levels` for a game with no level\nsequence'));
+  assert.ok(block.includes('The code starts from `docs/RESEARCH.md`, `docs/CONCEPT.md` and the cut assets in `docs/ASSETS.md`.'));
+  assert.ok(block.includes('`docs/STRATEGY.md` and `docs/GAME_DESIGN.md` in `docs`, after the first level plays, from what you built.'));
+});
+
+test('a maker who asks to see the docs first gets them in the first build', () => {
+  const block = section();
+  assert.ok(block.includes('A maker who asked to see the docs first\ngets `docs` as the first build\'s last phase and that stop'));
+  assert.ok(!block.includes('assets or docs before any code keeps that stop'));
+});
+
+test('a template Desktop opened does not change the first build', () => {
+  assert.ok(section().includes('That holds when a template Desktop opened is already in the folder.'));
+});
+
+test('the strategy and design-doc rules say when concept-to-game writes their files', () => {
+  const text = read('commands/make-game.md');
+  assert.ok(text.includes('In `concept-to-game` both files are written in the `docs` phase, after the first level plays.'));
+  assert.ok(text.includes('In `concept-to-game`, decide the answers before\nthat code and write the file in the `docs` phase:'));
 });
 
 test('a continuation keeps its game\'s path', () => {

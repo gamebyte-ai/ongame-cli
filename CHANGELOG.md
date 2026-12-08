@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.126 — 2026-12-08
+
+- The skills and the build runner now describe the same `concept-to-game` order as `/make-game`. The assets skill
+  runs in the first build with no stop after it. The code skill and the continuation prompt build from
+  `docs/CONCEPT.md`, `docs/RESEARCH.md` and the cut assets. The intake reference drops the old review stop.
+- `/make-game` keeps the strategy and game-rule decisions before code and writes `docs/STRATEGY.md` and
+  `docs/GAME_DESIGN.md` in the `docs` phase. A game with no level sequence leaves out `levels`. A maker who asks
+  to see the docs first gets `docs` in the first build. A template Desktop opened does not change the first build.
+- `test/concept-to-game-order-text.test.mjs` and `test/concept-to-game-text.test.mjs` check each of these lines.
+
 ## 1.7.125 — 2026-12-08
 
 - A new game made with `concept-to-game` writes its docs after its first level plays, from what was built. The

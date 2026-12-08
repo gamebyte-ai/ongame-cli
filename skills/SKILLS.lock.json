@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.125",
+  "pluginVersion": "1.7.126",
   "generatedAt": "2026-12-08",
   "skills": {
     "analytics": {
@@ -63,9 +63,9 @@
       "lines": 74
     },
     "intake": {
-      "sha256": "00ea4e847b55fe32d413eed060abe189eceb4fbda85de54e3cfff97d53a57900",
-      "bytes": 18477,
-      "lines": 230
+      "sha256": "26777b0945857cc43c5be81b977bcdc2151b0c4cc29afd290ef3f51b5d22168e",
+      "bytes": 18547,
+      "lines": 231
     },
     "juice": {
       "sha256": "8495af7cbb0b13998b2683ee445b58973e9d394908768bb5b54cc9a636359ab0",
@@ -93,9 +93,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "13d018ae54cf6755743698a73e7b57df20da73968ef06fc9be065b72caa095f3",
-      "bytes": 45518,
-      "lines": 582
+      "sha256": "e16bdd65de392b68bacc50e0e32eaac025cdf800366f2f56e69aa177c723fc74",
+      "bytes": 45703,
+      "lines": 584
     },
     "phases/audio": {
       "sha256": "e60eaeb6ff53e7cf12f823e7c8c7af1bbec1a4522a89092a04775edcc4c3835e",
@@ -103,9 +103,9 @@
       "lines": 164
     },
     "phases/code": {
-      "sha256": "82de440aaeb17effdff7425016c52d798dadbf5180a7fe117c9b66b9cc2823c4",
-      "bytes": 42828,
-      "lines": 436
+      "sha256": "28b6532d444ff2e2546ae055f05374c1a44ce0e920dd664a2509134bca86838f",
+      "bytes": 43238,
+      "lines": 439
     },
     "phases/concept": {
       "sha256": "6a6eb1f7233108ebcaed46ae2b7e7ce47a0fd5edaa6270aee580dfb927fc5119",

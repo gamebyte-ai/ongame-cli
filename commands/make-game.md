@@ -139,13 +139,19 @@ The maker's pick of a look is the mode's one stop, and the pick is the go to bui
 In `concept`, show the concept screens and ask the maker to pick a look or change it. Ask with `ask_user` when you
 have it, with each look's screen as its option's picture. Say in the question that a pick starts the build. When
 they ask for a change, redo the look and ask again. Write no game code before the pick.
-After `assets`, close the build without a second stop. This build has no game to play yet, so call `play_gate` with
-`skip: {reason}` before `build.done`. Then, in the same turn, register the code work as a continuation of this game:
+After `assets`, close the build without a second stop. This build wrote no game code, so call `play_gate` with
+`skip: {reason}` before `build.done`. That holds when a template Desktop opened is already in the folder.
+Then, in the same turn, register the code work as a continuation of this game:
 same `gameId`, `entry: "continue"`, the `intent` you judge, `continues` set to this `buildId`,
-`path: "concept-to-game"` and `phases: ["code", "levels", "docs"]`. Go on to the code; do not ask the maker again
+`path: "concept-to-game"` and `phases: ["code", "levels", "docs"]`. Leave out `levels` for a game with no level
+sequence, such as an idle game or an endless runner. Go on to the code; do not ask the maker again
 whether to build. Write the docs after the first level plays, from what you built, not from the plan.
-A maker who asked to see the assets or docs before any code keeps that stop. A maker who said not to stop for
-reviews asked for another mode; judge which.
+The code starts from `docs/RESEARCH.md`, `docs/CONCEPT.md` and the cut assets in `docs/ASSETS.md`.
+Make the strategy and game-rule decisions below before the first game-rule code, as always. Write them to
+`docs/STRATEGY.md` and `docs/GAME_DESIGN.md` in `docs`, after the first level plays, from what you built.
+A maker who asked to see the assets before any code keeps that stop. A maker who asked to see the docs first
+gets `docs` as the first build's last phase and that stop; the continuation then leaves out `docs`.
+A maker who said not to stop for reviews asked for another mode; judge which.
 
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.
@@ -294,6 +300,7 @@ launch ads, follows `skills/strategy/SKILL.md` first. It is on by default, not a
 List `skills/strategy/genres/` and `skills/strategy/studios/`, read every file whose `match` fits the game or a
 reference it names, and always read `skills/strategy/principles.md`. Decide each lesson for this game (apply,
 adapt or not used, with where or why) and write the table to `docs/STRATEGY.md` before `docs/GAME_DESIGN.md`.
+In `concept-to-game` both files are written in the `docs` phase, after the first level plays.
 The user's request wins over any lesson. Carry `docs/STRATEGY.md` into later work and re-runs. Where those
 files are not on disk, apply the same five lessons: a purchase needs a loss to restore (a fail state); new
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
@@ -306,7 +313,8 @@ big boards in parts; copy a proven core and win on the curve, economy and ads.
 Every new game, and every change to a game's rules, levels, layout or economy, follows
 `skills/game-design/SKILL.md` — or, where that file is not on disk, the same rules as stated here. It is on by
 default, not a phase or an approval gate. Write the answers to `docs/GAME_DESIGN.md` before the first level or
-game-rule code, and carry it into later work and re-runs:
+game-rule code, and carry it into later work and re-runs. In `concept-to-game`, decide the answers before
+that code and write the file in the `docs` phase:
 1. **Capacity:** every container (jar, tube, slot, tray, queue) has a written capacity, shown on screen, and
    a rule for a piece that arrives when it is full.
 2. **Waiting and blocked:** every state a piece can be in, and the exact condition that moves it in and out.

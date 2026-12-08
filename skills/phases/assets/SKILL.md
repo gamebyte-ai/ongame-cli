@@ -12,7 +12,7 @@ prints ALL the visuals required by GAME_DESIGN.md with **real generated assets**
 game code. Output: a game that renders with real textures instead of gray-box and speaks a
 single language.
 
-**`concept-to-game` is the exception:** there this phase runs before `docs` and `code`, so it cuts the
+**`concept-to-game` is the exception:** there this phase runs before `code` and `docs`, so it cuts the
 concept screens into assets and wires nothing. Read "Concept-to-game" below first.
 
 > You are an **asset-direction** expert. The task is not to print individual visuals one by
@@ -23,14 +23,16 @@ concept screens into assets and wires nothing. Read "Concept-to-game" below firs
 
 Follow `skills/asset-anchor/SKILL.md` before ANY `forge_request`/`forge_batch`.
 
-## Concept-to-game: you run BEFORE `docs` and `code`
+## Concept-to-game: you run BEFORE `code` and `docs`
 
-Read the mode first: `state_get(buildId)` → `plan.path`. In `concept-to-game` the order is research, concept,
-assets, docs, then the maker's review, then code in a continuation (`/make-game`, "A new game starts with a concept
-review"). This case applies when the path is `concept-to-game` AND `gameDir` has no game code yet: the build before
-the review. It has no `docs/GAME_DESIGN.md` either. The concept screens are the picture the maker will review, so
-the assets come from them. These replace the matching steps below. After the review the game has code, so an
-assets run in a continuation follows the normal steps, §6 wiring included.
+Read the mode first: `state_get(buildId)` → `plan.path`. In `concept-to-game` the first build runs research,
+concept and assets. The maker's pick of a look in `concept` starts the build; there is no stop after assets. A
+continuation then runs code, levels and docs (`/make-game`, "A new game starts with a concept review"). This case
+applies when the path is `concept-to-game` AND the plan's `entry` is `new`: the first build. That build has no
+`docs/GAME_DESIGN.md`; the docs phase writes it after the first level plays. The picked concept screens are the
+look, so the assets come from them. These replace the matching steps below. A template Desktop opened may already be
+in `gameDir`; this case still applies, and you leave its source as it is. An assets run in a continuation follows
+the normal steps, §6 wiring included.
 
 1. **Source:** cut the assets from the concept screens recorded in `docs/CONCEPT.md`. Read
    `knowledge_get({ key: 'pattern:concept-cut' })` for how. Do not ask "from the concept or from the design doc"
@@ -41,7 +43,7 @@ assets run in a continuation follows the normal steps, §6 wiring included.
    the `paths` it returns.
 4. **No code wiring.** Skip §6. Do not create `src/`, `public/assets/` or `src/assets.ts`, and do not scaffold.
    Instead write `docs/ASSETS.md`: one row per asset with its manifest `id`, kind, the concept screen it was cut
-   from and its returned path. The code work after the review wires these files in.
+   from and its returned path. The continuation's code phase wires these files in.
 5. **Verify (§7):** skip `npx tsc --noEmit` and `preview_start`; there is no game to run. Open each written file
    and check it is real (`placeholder: false`) and matches its screen. `assets_ok` is 1 when every manifest row has
    a real path in `docs/ASSETS.md`; its comment says tsc was not run because no code exists yet.

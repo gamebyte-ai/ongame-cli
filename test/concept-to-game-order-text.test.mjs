@@ -1,6 +1,6 @@
-// In concept-to-game the assets phase runs before docs and code, and the first code build after the review is a
-// continuation with no game code yet. The assets skill must cut from the concept screens without wiring code, and a
-// continuation must still scaffold when the game has no code.
+// In concept-to-game the first build runs research, concept and assets; the pick of a look starts the build. A
+// continuation runs code, levels and docs, and its first code build has no game code yet. The assets skill must cut
+// from the concept screens without wiring code, and a continuation must still scaffold when the game has no code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'
 
 const assetsCase = () => {
   const text = read('skills/phases/assets/SKILL.md');
-  const i = text.indexOf('## Concept-to-game: you run BEFORE `docs` and `code`');
+  const i = text.indexOf('## Concept-to-game: you run BEFORE `code` and `docs`');
   const j = text.indexOf('> **GRAYBOX-FIRST — you run AFTER `code`**');
   assert.ok(i > -1 && i < j, 'the concept-to-game case sits before the graybox-first note');
   return { text, block: text.slice(i, j) };
@@ -17,10 +17,14 @@ const assetsCase = () => {
 
 test('the assets skill has a concept-to-game case that cuts from the concept screens', () => {
   const { block } = assetsCase();
-  assert.ok(block.includes("In `concept-to-game` the order is research, concept,\nassets, docs"));
-  assert.ok(block.includes('the path is `concept-to-game` AND `gameDir` has no game code yet'));
-  assert.ok(block.includes('an\nassets run in a continuation follows the normal steps, §6 wiring included.'));
-  assert.ok(block.includes('It has no `docs/GAME_DESIGN.md` either.'));
+  assert.ok(block.includes("In `concept-to-game` the first build runs research,\nconcept and assets."));
+  assert.ok(block.includes('there is no stop after assets'));
+  assert.ok(block.includes('A\ncontinuation then runs code, levels and docs'));
+  assert.ok(!/maker's review|before\s+the\s+review/.test(block), 'no review stop after assets');
+  assert.ok(block.includes('the path is `concept-to-game` AND the plan\'s `entry` is `new`'));
+  assert.ok(block.includes('A template Desktop opened may already be\nin `gameDir`; this case still applies'));
+  assert.ok(block.includes('An assets run in a continuation follows\nthe normal steps, §6 wiring included.'));
+  assert.ok(block.includes('the docs phase writes it after the first level plays'));
   assert.ok(block.includes("cut the assets from the concept screens recorded in `docs/CONCEPT.md`"));
   assert.ok(block.includes("knowledge_get({ key: 'pattern:concept-cut' })"));
   assert.ok(block.includes('not from `docs/GAME_DESIGN.md` (§1b)'));
@@ -59,5 +63,25 @@ test('the code skill scaffolds a continuation that has no game code yet', () => 
   assert.ok(block.includes('**A continuation with NO game code yet DOES scaffold.**'));
   assert.ok(block.includes("SKIP THIS ENTIRE SECTION when the plan says `entry: 'continue'` and the game already has code"));
   assert.ok(block.includes('wire in the assets listed in `docs/ASSETS.md`'));
+  assert.ok(block.includes('build from\n> `docs/CONCEPT.md` and `docs/RESEARCH.md`. There is no `docs/GAME_DESIGN.md` yet'));
+  assert.ok(block.includes('When a template Desktop opened is already there, skip this section'));
+  assert.ok(!block.includes('build from\n> `docs/GAME_DESIGN.md`'), 'the first code build does not need a design doc');
   assert.ok(block.indexOf('DOES scaffold') < block.indexOf('SKIP THIS ENTIRE SECTION'), 'the exception is read first');
+});
+
+test('the continuation prompt describes what the first concept-to-game build left', () => {
+  const build = read('workflows/build.js');
+  const j = build.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
+  const block = build.slice(j, j + 900);
+  assert.ok(block.includes('first build made only research and concept docs'));
+  assert.ok(block.includes('the docs phase writes the game docs from the built'));
+  assert.ok(!block.includes('concept-to-game review'));
+});
+
+test('the intake reference describes the new concept-to-game order', () => {
+  const intake = read('skills/intake/SKILL.md');
+  const line = intake.slice(intake.indexOf('- **concept-to-game**'), intake.indexOf('- **concept-only**'));
+  assert.ok(line.includes('let the maker pick a look (the pick starts the build)'));
+  assert.ok(line.includes('write the docs after the first level plays'));
+  assert.ok(!line.includes("stop for the maker's review"));
 });

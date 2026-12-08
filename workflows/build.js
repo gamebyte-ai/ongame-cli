@@ -88,8 +88,8 @@ const phaseContext = (phaseKey) =>
   // A phase agent that does not know it is working on an EXISTING game behaves like it is starting one: the code
   // phase scaffolds the baseplate over the user's project, other phases author from scratch what is already
   // there. The plan carries the fact; it has to reach the agent that acts on it.
-  // One continuation has no code to protect: the first code build after a concept-to-game review. That game has
-  // docs and assets only, so the agent must still bootstrap the engine. The runner cannot see gameDir; the agent
+  // One continuation has no code to protect: the first code build of a concept-to-game continuation. That game has
+  // research and concept docs and the cut assets only, so the agent must still bootstrap the engine. The runner cannot see gameDir; the agent
   // reads it and decides.
   (plan.entry === 'continue'
     ? `THIS IS A CONTINUATION of a game that ALREADY EXISTS in gameDir (intent: ${plan.intent ?? 'unspecified'}` +
@@ -98,8 +98,11 @@ const phaseContext = (phaseKey) =>
       `work WITH its structure and conventions. Change the smallest surface that satisfies the intent; anything ` +
       `you did not need to touch, leave exactly as it is. ` +
       `ONE EXCEPTION: if gameDir has no game code yet (no engine project: no package.json, src/, Assets/ or ` +
-      `project.godot), as after a concept-to-game review that made only docs and assets, the code phase DOES ` +
-      `scaffold the engine first, then builds on the existing docs and assets without overwriting them. `
+      `project.godot), as in a concept-to-game continuation whose first build made only research and concept docs ` +
+      `and cut assets, the code phase DOES ` +
+      `scaffold the engine first, then builds from docs/CONCEPT.md and the assets in docs/ASSETS.md without ` +
+      `overwriting them. There is no docs/GAME_DESIGN.md yet: the docs phase writes the game docs from the built ` +
+      `game after the first level plays. `
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
   `gameDir: ${gameDir ?? '(orchestrator did not pass it — local file/preview tools need it)'}. ` +

@@ -126,7 +126,8 @@ calibrate to it). This skill is the runtime recipe.
 
 ## The five output MODES (judge which one)
 - **concept-to-game** — the default for a NEW game with no clear signal for another mode: research the genre, make
-  concept screens, cut them into game-ready assets, write the docs, then stop for the maker's review before any code
+  concept screens, let the maker pick a look (the pick starts the build), cut them into game-ready assets, then
+  build the code and levels and write the docs after the first level plays
   (`/make-game`, "A new game starts with a concept review").
 - **concept-only** — docs only, no build (lightest).
 - **prototype** — validate a mechanic FAST; graybox playable, loop-correctness first (AIStudio territory).
