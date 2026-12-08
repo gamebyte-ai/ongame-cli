@@ -79,6 +79,25 @@ test('an action may list several sounds, and each one must be made', () => {
   assert.deepEqual(checkSoundCoverage({ ...full, actions: [{ name: 'walk', sound: [] }] }, allRows).problems, ['walk has no sound']);
 });
 
+test('a sound list with an entry that is not an id is refused, not read as fewer sounds', () => {
+  const act = (sound) => ({ ...full, actions: [{ name: 'walk', sound }] });
+  assert.throws(() => checkSoundCoverage(act(['step', null]), allRows), /actions\[0\]\.sound\[1\]: expected a sound id/);
+  assert.throws(() => checkSoundCoverage(act(['step', 42]), allRows), /actions\[0\]\.sound\[1\]/);
+  const obj = (sounds) => ({ ...full, objects: [{ name: 'burger', sounds }] });
+  assert.throws(() => checkSoundCoverage(obj('burger-pick'), allRows), /objects\[0\]\.sounds: expected an array/);
+  assert.throws(() => checkSoundCoverage(obj(['burger-pick', 'burger-place', 7]), allRows), /objects\[0\]\.sounds\[2\]/);
+});
+
+test('an action names each missing sound once', () => {
+  const grounds = { ...full, actions: [{ name: 'walk', sound: ['step', 'step-wood', 'step-wood'] }] };
+  assert.deepEqual(checkSoundCoverage(grounds, allRows).problems, ['walk misses step-wood']);
+});
+
+test('a leftover menu or play id under music none shares nothing with an object', () => {
+  const waived = { ...full, objects: [{ name: 'door', sounds: ['knock', 'clink'] }], music: { none: 'silent puzzle', menu: 'knock' } };
+  assert.equal(checkSoundCoverage(waived, rows('knock', 'clink', 'step', 'door')).ok, true);
+});
+
 test('music slots need music rows, and object and action sounds need sfx rows', () => {
   const swapped = { objects: [{ name: 'burger', sounds: ['burger-pick', 'music-play'] }], actions: [{ name: 'walk', sound: 'music-menu' }],
     music: { menu: 'step', play: 'door' } };

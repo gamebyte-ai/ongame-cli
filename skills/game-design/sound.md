@@ -44,7 +44,9 @@ action with no sound and each missing music track.
 - An object sound counts as its own only when no other object, action or music slot uses it.
 - Music slots need `kind: "music"` rows. Object and action sounds need other rows.
 - An action may list several ids, for example footsteps per ground: `"sound": ["step-grass", "step-wood"]`.
-  Each one must be made.
+  Each one must be made. A list entry that is not an id, such as `null`, stops the check with an error.
+- An object's `sounds` is always a list of ids, never a single string.
+- Under `"music": { "none": "<reason>" }` any leftover `menu` or `play` id is ignored.
 - `actions` may not be empty. A game with no walking, moving objects or levels still lists its
   start or restart.
 Make the missing sounds and run it again. Report the uncovered count before and after.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.127 — 2026-12-08
+
+- The sound coverage count closes 6 more case-hunt gaps. A sound list entry that is not an id, such as `null` or a
+  number, and an object `sounds` that is not a list now stop the check with an error. Before, such an entry was
+  dropped and the action passed. An action names each missing id once. Under `"music": { "none": "<reason>" }` a
+  leftover `menu` or `play` id no longer counts as shared with an object.
+- Test: `test/sound-coverage.test.mjs` adds 3 cases for these gaps.
+
 ## 1.7.126 — 2026-12-08
 
 - The sound coverage count (`skills/game-design/sound-coverage.mjs`) closes 10 gaps found by a case hunt. A sound

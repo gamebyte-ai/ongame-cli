@@ -14,9 +14,17 @@ const named = (list, label) => {
   return list;
 };
 
-// An action may name one sound id or a list of them (footsteps per ground). Anything but a string is no id.
-const ids = (value) => (Array.isArray(value) ? value : [value]).filter((id) => typeof id === 'string');
-const uniq = (value) => [...new Set(ids(value))];
+const id = (x) => typeof x === 'string' && x.trim() !== '';
+// A list of sound ids: each entry must be an id, so a null or a number is a malformed list, not a quiet gap.
+const idList = (list, label) => {
+  requireValue(Array.isArray(list), `${label}: expected an array of sound ids`);
+  list.forEach((entry, i) => requireValue(id(entry), `${label}[${i}]: expected a sound id`));
+  return [...new Set(list)];
+};
+// An object lists its sounds; a missing list is 0 sounds. An action names one id or a list (footsteps per ground);
+// no id at all is a gap.
+const objectSounds = (o, i) => (o.sounds === undefined ? [] : idList(o.sounds, `objects[${i}].sounds`));
+const actionSounds = (a, i) => (Array.isArray(a.sound) ? idList(a.sound, `actions[${i}].sound`) : id(a.sound) ? [a.sound] : []);
 
 /**
  * `coverage` is audio/coverage.json: { objects: [{ name, sounds: [id] }], actions: [{ name, sound: id | [id] }],
@@ -46,24 +54,27 @@ export function checkSoundCoverage(coverage, manifest) {
   const tracks = coverage.music;
   requireValue(object(tracks), 'music: expected { menu, play } or { none: reason }');
 
+  const noMusic = id(tracks.none);
+  const objectIds = objects.map(objectSounds);
+  const actionIds = actions.map(actionSounds);
   const uses = new Map();
-  const use = (list) => list.forEach((id) => uses.set(id, (uses.get(id) ?? 0) + 1));
-  objects.forEach((o) => use(uniq(o.sounds)));
-  actions.forEach((a) => use(uniq(a.sound)));
-  use(uniq([tracks.menu, tracks.play]));
+  const use = (list) => list.forEach((x) => uses.set(x, (uses.get(x) ?? 0) + 1));
+  objectIds.forEach(use);
+  actionIds.forEach(use);
+  // Music waived with a reason has no slot in use, so a leftover menu or play id shares nothing.
+  if (!noMusic) use([...new Set([tracks.menu, tracks.play].filter(id))]);
 
   const thinObjects = objects
-    .map((o) => ({ name: o.name, have: uniq(o.sounds).filter((id) => sfx.has(id) && uses.get(id) === 1).length }))
+    .map((o, i) => ({ name: o.name, have: objectIds[i].filter((x) => sfx.has(x) && uses.get(x) === 1).length }))
     .filter((o) => o.have < MIN_OBJECT_SOUNDS)
     .map((o) => `${o.name} has ${o.have} of ${MIN_OBJECT_SOUNDS} sounds`);
-  const silentActions = actions.flatMap((a) => {
-    const listed = ids(a.sound);
-    const missing = listed.filter((id) => !sfx.has(id));
+  const silentActions = actions.flatMap((a, i) => {
+    const listed = actionIds[i];
+    const missing = listed.filter((x) => !sfx.has(x));
     if (missing.length === listed.length) return [`${a.name} has no sound`];
     return missing.length ? [`${a.name} misses ${missing.join(', ')}`] : [];
   });
 
-  const noMusic = typeof tracks.none === 'string' && tracks.none.trim();
   const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !music.has(tracks[slot])).map((slot) => `no ${slot} music`);
   if (!noMusic && music.has(tracks.menu) && tracks.menu === tracks.play) missingMusic.push('menu and play use the same track');
 
