@@ -6,7 +6,7 @@
   an instruction to build the game on a template.
 - A `concept-only` game continued to code on a template Desktop opened gets the same template case.
 - The code phase writes `docs/TEMPLATE.md` naming its `buildId` after it builds the game on a template. A later
-  build that finds the file naming another build keeps the smallest-surface rule instead of rebuilding.
+  build that finds the file not naming its own `buildId` keeps the smallest-surface rule instead of rebuilding.
 - `test/continuation-prompt.test.mjs` checks each of these cases.
 
 ## 1.7.128 — 2026-12-08

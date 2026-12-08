@@ -55,20 +55,16 @@ test('the template case names a marker so a later build can tell a game built on
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'add a shop', continues: 'b_1' };
   for (const p of await codePrompts(plan)) {
     assert.ok(p.includes('writes docs/TEMPLATE.md naming buildId b_test'), 'the build that builds on the template marks it');
-    assert.ok(p.includes('When docs/TEMPLATE.md names another build, the game was already built on the template'));
+    assert.ok(p.includes('When docs/TEMPLATE.md exists and does not name buildId b_test, the game was already built on the template'));
     assert.ok(p.includes('keep the smallest-surface rule'));
   }
 });
 
-test('without a buildId the marker alone tells a later build the game was built', async () => {
+test('without a buildId no marker rule is given, so no build mistakes its own marker for another\'s', async () => {
   const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'add a shop' };
   const code = (await prompts(plan, ['code'], { buildId: undefined })).filter((p) => phaseOf(p) === 'code');
   assert.ok(code.length >= 3);
-  for (const p of code) {
-    assert.ok(p.includes('writes docs/TEMPLATE.md naming the template.'));
-    assert.ok(p.includes('When docs/TEMPLATE.md existed before this build'));
-    assert.ok(!p.includes('undefined') && !p.includes('naming buildId'));
-  }
+  for (const p of code) assert.ok(p.includes(TEMPLATE) && !p.includes('docs/TEMPLATE.md'));
 });
 
 test('a first concept-to-game build registered as a continuation gets no template case', async () => {

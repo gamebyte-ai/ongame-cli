@@ -114,13 +114,12 @@ const phaseContext = (phaseKey) =>
           `template. It builds the game on that template, keeping its source and save identity, from ` +
           `docs/GAME_DESIGN.md when it exists, otherwise from docs/CONCEPT.md and docs/RESEARCH.md. It wires in ` +
           `the cut assets docs/ASSETS.md lists in place of the template's art; with no such list it keeps that art. ` +
-          // Without a buildId the marker cannot tell this build from a later one, so its presence alone decides.
+          // The marker must name the build that wrote it; without a buildId no build can tell its own from another's.
           (buildId
-            ? `Then it writes docs/TEMPLATE.md naming buildId ${buildId} and the template. ` +
-              `When docs/TEMPLATE.md names another build, the game was already built on the template: `
-            : `Then it writes docs/TEMPLATE.md naming the template. ` +
-              `When docs/TEMPLATE.md existed before this build, the game was already built on the template: `) +
-          `keep the smallest-surface rule. `
+            ? `Then it writes docs/TEMPLATE.md naming buildId ${buildId} and the template. When docs/TEMPLATE.md ` +
+              `exists and does not name buildId ${buildId}, the game was already built on the template: keep the ` +
+              `smallest-surface rule. `
+            : '')
         : '')
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
