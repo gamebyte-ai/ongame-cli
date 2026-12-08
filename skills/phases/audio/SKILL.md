@@ -100,7 +100,8 @@ ToolSearch by the bare name `assets_materialize`; `download` = the freshest soun
 **Zip** the returned `paths` back to your non-silent `id` list (index-by-index) to build the
 `id → assetPath` map, and use **those returned paths** when wiring load — do NOT assume a path named
 after the `id`. Write the manifest (with the silent flags + the resolved `path` per piece) to
-`gameDir/audio/manifest.json`.
+`gameDir/audio/manifest.json`. Each made row has its `path`; `silent` is `true` or `false`, never a string.
+The coverage check counts a row without a `path` as missing and refuses any other `silent` value.
 
 Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabrication):
 

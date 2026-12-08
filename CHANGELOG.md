@@ -8,6 +8,7 @@
   id or a `silent` that is not `true` or `false` is refused. An object sound shared with another object, an action
   or a music slot is not counted as the object's own. An empty `actions` list is refused. An action may list
   several ids, such as footsteps per ground. Music slots need `kind: "music"` rows; other sounds need other rows.
+  The audio phase now says each made row has its `path` and `silent` is `true` or `false`.
 - Test: `test/sound-coverage.test.mjs` adds one case for each gap.
 
 ## 1.7.125 — 2026-12-08

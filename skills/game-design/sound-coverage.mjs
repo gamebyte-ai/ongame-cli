@@ -16,6 +16,7 @@ const named = (list, label) => {
 
 // An action may name one sound id or a list of them (footsteps per ground). Anything but a string is no id.
 const ids = (value) => (Array.isArray(value) ? value : [value]).filter((id) => typeof id === 'string');
+const uniq = (value) => [...new Set(ids(value))];
 
 /**
  * `coverage` is audio/coverage.json: { objects: [{ name, sounds: [id] }], actions: [{ name, sound: id | [id] }],
@@ -27,45 +28,44 @@ const ids = (value) => (Array.isArray(value) ? value : [value]).filter((id) => t
 export function checkSoundCoverage(coverage, manifest) {
   requireValue(object(coverage), 'coverage: expected an object');
   requireValue(Array.isArray(manifest), 'manifest: expected an array of rows');
-  const made = new Map(); // id -> true for a music row, false for any other sound
+  const sfx = new Set();
+  const music = new Set();
   const seen = new Set();
   manifest.forEach((row, i) => {
     if (!object(row) || typeof row.id !== 'string') return;
     requireValue(!seen.has(row.id), `manifest: duplicate id ${row.id}`);
     seen.add(row.id);
     requireValue(row.silent === undefined || typeof row.silent === 'boolean', `manifest[${i}].silent: expected true or false`);
-    if (!row.silent && typeof row.path === 'string' && row.path.trim()) made.set(row.id, row.kind === 'music');
+    if (!row.silent && typeof row.path === 'string' && row.path.trim()) (row.kind === 'music' ? music : sfx).add(row.id);
   });
-  const isSfx = (id) => made.get(id) === false;
-  const isMusic = (id) => made.get(id) === true;
 
   const objects = named(coverage.objects, 'objects');
   const actions = named(coverage.actions, 'actions');
   requireValue(objects.length > 0, 'objects: list every object the player touches or moves');
   requireValue(actions.length > 0, 'actions: list every action: walking, objects that move, level transitions');
-  const music = coverage.music;
-  requireValue(object(music), 'music: expected { menu, play } or { none: reason }');
+  const tracks = coverage.music;
+  requireValue(object(tracks), 'music: expected { menu, play } or { none: reason }');
 
   const uses = new Map();
-  const use = (list) => new Set(list).forEach((id) => uses.set(id, (uses.get(id) ?? 0) + 1));
-  objects.forEach((o) => use(ids(o.sounds)));
-  actions.forEach((a) => use(ids(a.sound)));
-  use(ids([music.menu, music.play]));
+  const use = (list) => list.forEach((id) => uses.set(id, (uses.get(id) ?? 0) + 1));
+  objects.forEach((o) => use(uniq(o.sounds)));
+  actions.forEach((a) => use(uniq(a.sound)));
+  use(uniq([tracks.menu, tracks.play]));
 
   const thinObjects = objects
-    .map((o) => ({ name: o.name, have: [...new Set(ids(o.sounds))].filter((id) => isSfx(id) && uses.get(id) === 1).length }))
+    .map((o) => ({ name: o.name, have: uniq(o.sounds).filter((id) => sfx.has(id) && uses.get(id) === 1).length }))
     .filter((o) => o.have < MIN_OBJECT_SOUNDS)
     .map((o) => `${o.name} has ${o.have} of ${MIN_OBJECT_SOUNDS} sounds`);
   const silentActions = actions.flatMap((a) => {
     const listed = ids(a.sound);
-    const missing = listed.filter((id) => !isSfx(id));
+    const missing = listed.filter((id) => !sfx.has(id));
     if (missing.length === listed.length) return [`${a.name} has no sound`];
     return missing.length ? [`${a.name} misses ${missing.join(', ')}`] : [];
   });
 
-  const noMusic = typeof music.none === 'string' && music.none.trim();
-  const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !isMusic(music[slot])).map((slot) => `no ${slot} music`);
-  if (!noMusic && isMusic(music.menu) && music.menu === music.play) missingMusic.push('menu and play use the same track');
+  const noMusic = typeof tracks.none === 'string' && tracks.none.trim();
+  const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !music.has(tracks[slot])).map((slot) => `no ${slot} music`);
+  if (!noMusic && music.has(tracks.menu) && tracks.menu === tracks.play) missingMusic.push('menu and play use the same track');
 
   const problems = [...thinObjects, ...silentActions, ...missingMusic];
   return {
