@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.125 — 2026-12-08
+
+- A new game made with `concept-to-game` writes its docs after its first level plays, from what was built. The
+  first build registers `research`, `concept` and `assets`. The maker's pick of a look is the one stop and starts
+  the build. The continuation registers `code`, `levels` and `docs`. Research tells the maker to play a template
+  Desktop already opened. Ported from onGame PR 1920 (merge 6f5c4041).
+
 ## 1.7.124 — 2026-12-07
 
 - The visual check closes three gaps found on onGame PR 1867. A runner that copies or caches a `commandJudge`

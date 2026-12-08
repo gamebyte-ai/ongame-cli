@@ -128,19 +128,24 @@ The flag `--no-concept` in the request turns this default off. Drop the flag fro
 from the request alone, without this section's default.
 
 `concept-to-game` registers `plan.target: "production"` and
-`plan.phases: ["research", "concept", "assets", "docs"]`, in that order:
-1. `research`: research the genre and write `docs/RESEARCH.md`.
+`plan.phases: ["research", "concept", "assets"]`, in that order:
+1. `research`: research the genre and write `docs/RESEARCH.md`. If Desktop already opened a playable template here,
+   tell the maker in one sentence to play it while you research. Never scaffold a template just for this wait.
 2. `concept`: make the concept screens, a main menu and 2-3 in-game moments in one visual language.
 3. `assets`: cut those screens into game-ready assets. Read `knowledge_get({ key: 'pattern:concept-cut' })` for how,
    then write the cut assets to the game with `assets_materialize` and use their returned paths.
-4. `docs`: write the game's docs from the concept screens and the assets.
 
-Then close the build and stop for the maker's review before any code. Show the screens, the assets and the docs, and
-ask whether to build, change something or stop. This one stop is the mode's point. It is not a phase approval gate.
-If this build produced only review artifacts, call `play_gate` with `skip: {reason}` before `build.done`; the earlier template play is a separate check. Write no custom game
-code before the maker answers. When they say to build, register the code work as a continuation of this game: same
-`gameId`, `entry: "continue"`, the `intent` you judge, `continues` set to this `buildId`, and `path: "concept-to-game"`.
-A maker who said not to stop for reviews asked for another mode; judge which.
+The maker's pick of a look is the mode's one stop, and the pick is the go to build. It is not a phase approval gate.
+In `concept`, show the concept screens and ask the maker to pick a look or change it. Ask with `ask_user` when you
+have it, with each look's screen as its option's picture. Say in the question that a pick starts the build. When
+they ask for a change, redo the look and ask again. Write no game code before the pick.
+After `assets`, close the build without a second stop. This build has no game to play yet, so call `play_gate` with
+`skip: {reason}` before `build.done`. Then, in the same turn, register the code work as a continuation of this game:
+same `gameId`, `entry: "continue"`, the `intent` you judge, `continues` set to this `buildId`,
+`path: "concept-to-game"` and `phases: ["code", "levels", "docs"]`. Go on to the code; do not ask the maker again
+whether to build. Write the docs after the first level plays, from what you built, not from the plan.
+A maker who asked to see the assets or docs before any code keeps that stop. A maker who said not to stop for
+reviews asked for another mode; judge which.
 
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.

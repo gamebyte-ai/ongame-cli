@@ -1,5 +1,5 @@
-// A new game starts in concept-to-game: research, concept screens, game-ready assets, docs, then the maker's review
-// before any code. Other modes stay reachable, and a continuation keeps its game's path.
+// A new game starts in concept-to-game: research, concept screens and game-ready assets. The maker's pick of a look
+// starts the build, and the continuation writes the docs after the first level plays. Other modes stay reachable, and a continuation keeps its game's path.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ test('the --no-concept flag turns the default off and leaves the flag out of the
 test('concept-to-game registers target production with its phases', () => {
   // The text names the target, so the agent does not judge one for this mode.
   const block = section();
-  assert.ok(block.includes('`concept-to-game` registers `plan.target: "production"` and\n`plan.phases: ["research", "concept", "assets", "docs"]`'));
+  assert.ok(block.includes('`concept-to-game` registers `plan.target: "production"` and\n`plan.phases: ["research", "concept", "assets"]`'));
 });
 
 test('the plugin version and the changelog name the release that adds --no-concept', () => {
@@ -47,15 +47,22 @@ test('a clear ask for another mode keeps that mode', () => {
   for (const mode of ['`prototype`', '`production`', '`playable-ad`', '`concept-only`']) assert.ok(block.includes(mode), mode);
 });
 
-test('concept-to-game registers research, concept, assets, docs in order and stops before code', () => {
+test('concept-to-game registers research, concept, assets in order; the pick starts the build', () => {
   const block = section();
-  assert.ok(block.includes('`plan.phases: ["research", "concept", "assets", "docs"]`'));
-  const steps = ['1. `research`', '2. `concept`', '3. `assets`', '4. `docs`', 'stop for the maker\'s review before any code'];
+  assert.ok(block.includes('`plan.phases: ["research", "concept", "assets"]`'));
+  assert.ok(!block.includes('4. `docs`'), 'the first build writes no docs');
+  const steps = ['1. `research`', '2. `concept`', '3. `assets`', 'the pick is the go to build', 'After `assets`, close the build without a second stop.'];
   let at = -1;
   for (const s of steps) { const k = block.indexOf(s); assert.ok(k > at, s); at = k; }
-  assert.ok(block.includes('Write no custom game\ncode before the maker answers.'));
+  assert.ok(block.includes('Write no game code before the pick.'));
   assert.ok(block.includes('`skip: {reason}`'));
   assert.ok(block.includes('pattern:concept-cut') && block.indexOf("pattern:concept-cut") < block.indexOf('`assets_materialize`'), 'cut the screens before materializing');
+});
+
+test('the continuation registers code, levels, docs and writes the docs after the first level plays', () => {
+  const block = section();
+  assert.ok(block.includes('`path: "concept-to-game"` and `phases: ["code", "levels", "docs"]`'));
+  assert.ok(block.includes('Write the docs after the first level plays, from what you built, not from the plan.'));
 });
 
 test('a continuation keeps its game\'s path', () => {
