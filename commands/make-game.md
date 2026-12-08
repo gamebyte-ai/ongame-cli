@@ -347,6 +347,10 @@ no square-wave beeps or chiptune, unless the game's style is retro or pixel. In 
 tones and filtered noise with smooth envelopes. Listen to each sound and replace any that sounds like an old
 console. When `knowledge_get` is available, `pattern:audio-sound-design` has the full list and checks.
 
+**Every object and every move has a sound, and menu and play have their own music.** Follow
+`skills/game-design/sound.md`: at least 2 sounds per interactive object, sounds for walking, movement and level
+transitions, and 2 looping tracks built from the game's theme.
+
 **Wins look rich and rewards look like the game.** Celebrations, explosions, fireworks and confetti use rich,
 realistic particle effects: several layers (glow, burst, confetti, sparkle), depth, light, varied shapes and
 physical motion (gravity, drag, spin, flip, fade). Never flat primitive particles, such as one layer of same-size

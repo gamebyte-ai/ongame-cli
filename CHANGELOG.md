@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.125 — 2026-12-08
+
+- Every game gets 2 looping music tracks by default: one for the menu and result screens, one for play. The audio
+  phase builds each track's text from the game's theme, setting and pace, asks for steady energy with no intro and
+  no fade-out so it loops, and switches tracks with a short fade. Before, music was one optional track per game.
+- New sound coverage rule (`skills/game-design/sound.md`): every interactive object has at least 2 sounds of its
+  own, walking, movement and level transitions have sounds, and `skills/game-design/sound-coverage.mjs <gameDir>`
+  counts what has none from `audio/coverage.json` and `audio/manifest.json`. `make-game` and the game rules link it, and
+  `game-verify` runs the count before a game is done.
+- Test: `test/sound-coverage.test.mjs` covers a full pass, each gap and the command's exit codes;
+  `test/music-row-rule.test.mjs` checks the menu and play tracks.
+
 ## 1.7.124 — 2026-12-07
 
 - The visual check closes three gaps found on onGame PR 1867. A runner that copies or caches a `commandJudge`

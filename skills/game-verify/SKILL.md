@@ -26,6 +26,8 @@ node <this skill's dir>/live-diff.mjs <gameDir>/dist <liveUrl>   # 0 = all byte-
 - **A new or changed coin economy passes the runway check.** Run its normal economy tests, including
   `assertEconomyRunway` from `skills/game-design/economy-check.mjs` (see `economy.md` beside it). Missing simulation
   coverage is unverified, not a pass. Report the first shortage and checked horizon in sessions, minutes and days.
+- **A game with sound passes the sound coverage count.** Run `skills/game-design/sound-coverage.mjs <gameDir>`
+  (rules in `sound.md` beside it). Report the uncovered count; a game with a gap is not done.
 
 ## 2. Prove it on the build, with a scripted player
 
