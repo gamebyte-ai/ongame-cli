@@ -25,7 +25,9 @@ change the curve with measured reasons; that is not hand-tuning.)
 
 
 2. **Determine the mechanic:** read the core loop/mechanic from `GAME_DESIGN.md` (e.g. "match-3",
-   "tower-defense", "endless-runner"). This becomes the `mechanic` argument.
+   "tower-defense", "endless-runner"). This becomes the `mechanic` argument. When `GAME_DESIGN.md` does not exist
+   yet (a `concept-to-game` continuation, where `docs` runs after the first level plays), read it from
+   `docs/CONCEPT.md`, `docs/RESEARCH.md` and the built code, and cite those files as the `input`.
 
 3–4. **Generate the curve and write it as the game's config:** follow `skills/difficulty-curve/SKILL.md`, steps 3 and 4.
 
@@ -45,7 +47,7 @@ change the curve with measured reasons; that is not hand-tuning.)
 6. **Emit the phase's headline decision (observability) — BEFORE `state_advance`:**
    ```
    trace_emit({ buildId, name: "phase.output", payload: {
-     input:  "<the CONTEXT this phase consumed: the brain_recall retention signal(s) used (e.g. 'D7 lake learning: match-3 drops at L2'), the mechanic read from GAME_DESIGN.md, and the targetLevels/intent (prototype vs production)>",
+     input:  "<the CONTEXT this phase consumed: the brain_recall retention signal(s) used (e.g. 'D7 lake learning: match-3 drops at L2'), the mechanic read from GAME_DESIGN.md (or CONCEPT.md/RESEARCH.md/the built code when it does not exist yet), and the targetLevels/intent (prototype vs production)>",
      output: "<the ARTIFACT produced: src/levels.config.json with N levels (difficulty 0..1), the relief/spike level indices, level-0 ease+reward values, and the code refactor that drives the flow from the config; tsc clean>",
      metadata: {
        decision: "<the MAIN choice: the difficultyProfile selected (d1 / d7 / d30) and targetLevels>",

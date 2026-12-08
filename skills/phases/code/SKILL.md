@@ -67,8 +67,8 @@ zombie report. This lock guards WRITES only — reading/analysis needs no lock.
 > build of a `concept-to-game` continuation: the game has only `docs/RESEARCH.md`, `docs/CONCEPT.md`,
 > `docs/ART_DIRECTION.md`, `docs/ASSETS.md` and the cut assets. Run this section as on a new
 > build. Copy `docs/` and `assets/` aside before `scaffold_materialize` and put back any file it changed. Then wire in the assets listed in `docs/ASSETS.md` instead of placeholder shapes, and build from
-> `docs/CONCEPT.md` and `docs/RESEARCH.md`. There is no `docs/GAME_DESIGN.md` yet; the `docs` phase writes it after
-> the first level plays. When a template Desktop opened is already there, skip this section, build on that template
+> `docs/GAME_DESIGN.md` when it exists (a maker who asked to see the docs first). Otherwise build from
+> `docs/CONCEPT.md` and `docs/RESEARCH.md`: the `docs` phase writes `docs/GAME_DESIGN.md` after the first level plays. When a template Desktop opened is already there, skip this section, build on that template
 > and wire in the same assets.
 
 > **SKIP THIS ENTIRE SECTION when the plan says `entry: 'continue'` and the game already has code** (the mid-entry door — the user asked for a
@@ -112,7 +112,8 @@ zombie report. This lock guards WRITES only — reading/analysis needs no lock.
 - **`scaffold_materialize(gameDir=<gameDir>, gameName=<the game's display name>, engine=<"gamelabs"|"unity">, dimension=<"2d"|"3d">)`**
   (find by bare name `scaffold_materialize` via ToolSearch). `engine` defaults to `"gamelabs"`, so a Unity build must
   pass `engine="unity"` explicitly. **On gamelabs, pass `dimension` every time — you decide it from
-  `GAME_DESIGN.md`.** `"2d"` is the frame for a game drawn only in the 2D HUD: it leaves three.js out, about 40%
+  `GAME_DESIGN.md`, or, when it does not exist yet, from `docs/CONCEPT.md`, `docs/RESEARCH.md` and the concept
+  screens.** `"2d"` is the frame for a game drawn only in the 2D HUD: it leaves three.js out, about 40%
   less JavaScript for the player to download. A 2D game stays `"2d"` when it uses the engine's ready-made main
   screen, settings popup, UI components or on-screen controls. `"3d"` is the frame for a game with a 3D world.
   Left out, it is `"3d"`.
@@ -148,7 +149,8 @@ ships a living shader effect": `template:shader-effects` plus the one effect fro
 fits the game. If the response is gated, keep the gradient and report that no effect was installed.
 
 ## 3. Routing (agentic — list FIRST, then match; NOT keyword-if)
-1. Read `GAME_DESIGN.md` (in a `concept-to-game` continuation before `docs`, `docs/CONCEPT.md` and `docs/RESEARCH.md`).
+1. Read `GAME_DESIGN.md`. When it does not exist yet (a `concept-to-game` continuation before `docs`), read
+   `docs/CONCEPT.md` and `docs/RESEARCH.md`.
 2–5. **Load the knowledge, the genre's first:** follow `skills/game-code/SKILL.md`, "Load the genre's knowledge".
 6. Fetch the matched/selected `pattern:*`s (at minimum: app-setup, game-loop, input). Also fetch
    `pattern:code-craft`, and run its four checks before you hand the code over.

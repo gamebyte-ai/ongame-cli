@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.127 — 2026-12-08
+
+- Each phase of a `concept-to-game` build now reads a file that exists when it runs. `levels` and the code skill's
+  routing and `dimension` choice read `docs/CONCEPT.md`, `docs/RESEARCH.md` and the built code until
+  `docs/GAME_DESIGN.md` exists. The code skill and the continuation prompt use `docs/GAME_DESIGN.md` when it is
+  there, so a maker who saw the docs first keeps them. The `docs` phase of a continuation writes `docs/STRATEGY.md`
+  and `docs/GAME_DESIGN.md` from the built game. The assets case keys on the `concept` phase, not on `entry`, so a
+  first build after a template Desktop opened still cuts assets without wiring code.
+- `test/concept-to-game-order-text.test.mjs` checks each of these lines.
+
 ## 1.7.126 — 2026-12-08
 
 - The skills and the build runner now describe the same `concept-to-game` order as `/make-game`. The assets skill

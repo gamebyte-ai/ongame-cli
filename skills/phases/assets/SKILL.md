@@ -28,11 +28,12 @@ Follow `skills/asset-anchor/SKILL.md` before ANY `forge_request`/`forge_batch`.
 Read the mode first: `state_get(buildId)` → `plan.path`. In `concept-to-game` the first build runs research,
 concept and assets. The maker's pick of a look in `concept` starts the build; there is no stop after assets. A
 continuation then runs code, levels and docs (`/make-game`, "A new game starts with a concept review"). This case
-applies when the path is `concept-to-game` AND the plan's `entry` is `new`: the first build. That build has no
+applies when the path is `concept-to-game` AND the build's phases include `concept`: the first build, whatever
+its `entry` (a template Desktop opened first can make it `continue`). That build has no
 `docs/GAME_DESIGN.md`; the docs phase writes it after the first level plays. The picked concept screens are the
 look, so the assets come from them. These replace the matching steps below. A template Desktop opened may already be
-in `gameDir`; this case still applies, and you leave its source as it is. An assets run in a continuation follows
-the normal steps, §6 wiring included.
+in `gameDir`; this case still applies, and you leave its source as it is. An assets run in a build without `concept`
+follows the normal steps, §6 wiring included.
 
 1. **Source:** cut the assets from the concept screens recorded in `docs/CONCEPT.md`. Read
    `knowledge_get({ key: 'pattern:concept-cut' })` for how. Do not ask "from the concept or from the design doc"

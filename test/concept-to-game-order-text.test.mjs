@@ -21,9 +21,10 @@ test('the assets skill has a concept-to-game case that cuts from the concept scr
   assert.ok(block.includes('there is no stop after assets'));
   assert.ok(block.includes('A\ncontinuation then runs code, levels and docs'));
   assert.ok(!/maker's review|before\s+the\s+review/.test(block), 'no review stop after assets');
-  assert.ok(block.includes('the path is `concept-to-game` AND the plan\'s `entry` is `new`'));
+  assert.ok(block.includes('the path is `concept-to-game` AND the build\'s phases include `concept`'));
+  assert.ok(block.includes('whatever\nits `entry` (a template Desktop opened first can make it `continue`)'));
   assert.ok(block.includes('A template Desktop opened may already be\nin `gameDir`; this case still applies'));
-  assert.ok(block.includes('An assets run in a continuation follows\nthe normal steps, §6 wiring included.'));
+  assert.ok(block.includes('An assets run in a build without `concept`\nfollows the normal steps, §6 wiring included.'));
   assert.ok(block.includes('the docs phase writes it after the first level plays'));
   assert.ok(block.includes("cut the assets from the concept screens recorded in `docs/CONCEPT.md`"));
   assert.ok(block.includes("knowledge_get({ key: 'pattern:concept-cut' })"));
@@ -63,9 +64,10 @@ test('the code skill scaffolds a continuation that has no game code yet', () => 
   assert.ok(block.includes('**A continuation with NO game code yet DOES scaffold.**'));
   assert.ok(block.includes("SKIP THIS ENTIRE SECTION when the plan says `entry: 'continue'` and the game already has code"));
   assert.ok(block.includes('wire in the assets listed in `docs/ASSETS.md`'));
-  assert.ok(block.includes('build from\n> `docs/CONCEPT.md` and `docs/RESEARCH.md`. There is no `docs/GAME_DESIGN.md` yet'));
+  assert.ok(block.includes('build from\n> `docs/GAME_DESIGN.md` when it exists (a maker who asked to see the docs first).'));
+  assert.ok(block.includes('Otherwise build from\n> `docs/CONCEPT.md` and `docs/RESEARCH.md`'));
+  assert.ok(!block.includes('There is no `docs/GAME_DESIGN.md` yet'), 'a design doc the maker approved is not pushed aside');
   assert.ok(block.includes('When a template Desktop opened is already there, skip this section'));
-  assert.ok(!block.includes('build from\n> `docs/GAME_DESIGN.md`'), 'the first code build does not need a design doc');
   assert.ok(block.indexOf('DOES scaffold') < block.indexOf('SKIP THIS ENTIRE SECTION'), 'the exception is read first');
 });
 
@@ -84,4 +86,36 @@ test('the intake reference describes the new concept-to-game order', () => {
   assert.ok(line.includes('let the maker pick a look (the pick starts the build)'));
   assert.ok(line.includes('write the docs after the first level plays'));
   assert.ok(!line.includes("stop for the maker's review"));
+});
+
+test('the continuation prompt uses an existing design doc and names the fallback only when it is missing', () => {
+  const build = read('workflows/build.js');
+  const j = build.indexOf('ONE EXCEPTION: if gameDir has no game code yet');
+  const block = build.slice(j, j + 1200);
+  assert.ok(block.includes('Build from docs/GAME_DESIGN.md when it exists'));
+  assert.ok(block.includes('Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md'));
+  assert.ok(!block.includes('There is no docs/GAME_DESIGN.md yet'), 'no unconditional claim for other paths');
+});
+
+test('the code skill picks the scaffold dimension and routing input without a design doc', () => {
+  const code = read('skills/phases/code/SKILL.md');
+  assert.ok(code.includes('`GAME_DESIGN.md`, or, when it does not exist yet, from `docs/CONCEPT.md`, `docs/RESEARCH.md` and the concept\n  screens.'));
+  assert.ok(code.includes('1. Read `GAME_DESIGN.md`. When it does not exist yet (a `concept-to-game` continuation before `docs`), read\n   `docs/CONCEPT.md` and `docs/RESEARCH.md`.'));
+});
+
+test('the levels phase reads the mechanic without a design doc in a concept-to-game continuation', () => {
+  const levels = read('skills/phases/levels/SKILL.md');
+  const step = levels.slice(levels.indexOf('2. **Determine the mechanic:**'), levels.indexOf('3–4.'));
+  assert.ok(step.includes('When `GAME_DESIGN.md` does not exist\n   yet (a `concept-to-game` continuation'));
+  assert.ok(step.includes('`docs/CONCEPT.md`, `docs/RESEARCH.md` and the built code'));
+});
+
+test('the docs phase of a concept-to-game continuation writes both docs from the built game', () => {
+  const docs = read('skills/phases/docs/SKILL.md');
+  const i = docs.indexOf('**In a `concept-to-game` continuation**');
+  assert.ok(i > -1 && i < docs.indexOf('4. **`trace_emit`'));
+  const block = docs.slice(i, docs.indexOf('4. **`trace_emit`'));
+  assert.ok(block.includes('Write `docs/STRATEGY.md` first'));
+  assert.ok(block.includes('`docs/GAME_DESIGN.md`, both from the built game'));
+  assert.ok(block.includes('the code wins'));
 });

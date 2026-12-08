@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.126",
+  "pluginVersion": "1.7.127",
   "generatedAt": "2026-12-08",
   "skills": {
     "analytics": {
@@ -93,9 +93,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "e16bdd65de392b68bacc50e0e32eaac025cdf800366f2f56e69aa177c723fc74",
-      "bytes": 45703,
-      "lines": 584
+      "sha256": "824abacf654133e20c31315e837ac5175eccea2f8ab4e0a1167e57f6b62471ef",
+      "bytes": 45802,
+      "lines": 585
     },
     "phases/audio": {
       "sha256": "e60eaeb6ff53e7cf12f823e7c8c7af1bbec1a4522a89092a04775edcc4c3835e",
@@ -103,9 +103,9 @@
       "lines": 164
     },
     "phases/code": {
-      "sha256": "28b6532d444ff2e2546ae055f05374c1a44ce0e920dd664a2509134bca86838f",
-      "bytes": 43238,
-      "lines": 439
+      "sha256": "2d7227a086c5a532cdfdb24a1771cf6978a146eff7b0393136fa32794a95c4c6",
+      "bytes": 43454,
+      "lines": 441
     },
     "phases/concept": {
       "sha256": "6a6eb1f7233108ebcaed46ae2b7e7ce47a0fd5edaa6270aee580dfb927fc5119",
@@ -113,14 +113,14 @@
       "lines": 75
     },
     "phases/docs": {
-      "sha256": "7c79bdd07931d3b98b8e9c3f4f540df3eace817c1f685be72ddf1e0e3d8c7595",
-      "bytes": 5806,
-      "lines": 32
+      "sha256": "6d4babdcfba5b8ea55f428d06c91e377d1eead75557ba4eee978ccf52c964122",
+      "bytes": 6371,
+      "lines": 37
     },
     "phases/levels": {
-      "sha256": "784cbeb31eeb476bee843293923a2439fb8ae62727f8bad5e0f35af7059f5652",
-      "bytes": 8565,
-      "lines": 72
+      "sha256": "43a902b7720198b6e4a8ea666b79b39d951fffba8fe4716a5cdb7d8f0b053bf0",
+      "bytes": 8873,
+      "lines": 74
     },
     "phases/polish": {
       "sha256": "21d47273958058b612f5a07f9cd99f70b1a9d6b0a3ddba48c3399763f61c2ad3",
