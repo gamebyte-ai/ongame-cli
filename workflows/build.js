@@ -22,7 +22,7 @@ const a = typeof args === 'string' ? JSON.parse(args) : (args ?? {});
 const plan = a.plan;
 const phases = a.phases;
 // An empty or blank id is no id: every place below tests for its absence the same way.
-const buildId = typeof a.buildId === 'string' && a.buildId.trim() ? a.buildId : undefined; // cloud-side addressing — state_*/trace_emit/brain_* nesting (server-side phase span)
+const buildId = a.buildId == null || String(a.buildId).trim() === '' ? undefined : String(a.buildId); // cloud-side addressing — state_*/trace_emit/brain_* nesting (server-side phase span)
 const gameDir = a.gameDir; // local-side addressing — filesystem write / preview / materialize
 const pluginRoot = a.pluginRoot; // ${CLAUDE_PLUGIN_ROOT} — for the skill's absolute path
 const completed = a.completed ?? [];
@@ -86,6 +86,8 @@ log(`Phases to run: ${toRun.join(' → ') || '(empty — all completed)'}`);
  */
 const templateCase = (phaseKey) =>
   plan.entry === 'continue' && phaseKey === 'code' && (plan.path === 'concept-to-game' || plan.path === 'concept-only');
+// The runner can have the marker written only with both ids; the builders' prompt and the write test the same thing.
+const runnerWritesMarker = Boolean(buildId && gameDir);
 
 const phaseContext = (phaseKey) =>
   `Phase: ${phaseKey}. Concept: "${plan.concept}". Path: ${plan.path}. ` +
@@ -120,7 +122,7 @@ const phaseContext = (phaseKey) =>
           `the cut assets docs/ASSETS.md lists in place of the template's art; with no such list it keeps that art. ` +
           // The marker must name the build that wrote it; without a buildId no build can tell its own from another's.
           // It is written once, after the phase passes, so a split or failed phase never leaves one behind.
-          (buildId
+          (runnerWritesMarker
             ? `Do not write docs/TEMPLATE.md during this phase: the runner has it written once, after the phase ` +
               `passes. When docs/TEMPLATE.md exists and does not name buildId ${buildId}, the game was already built ` +
               `on the template: keep the smallest-surface rule. `
@@ -704,17 +706,6 @@ for (const phaseKey of toRun) {
     log(`${phaseKey}: critic round ${round} — reworking ${pending.map((t) => t.id).join(', ')}`);
   }
 
-  // The template marker, written once by one agent after the code phase passed. Builders do not write it: a split
-  // phase would write it several times, and a phase that never passes would leave it behind for the next build.
-  if (templateCase(phaseKey) && buildId && gameDir && (passed || criticRounds === 0)) {
-    await agent(
-      `The code phase of build ${buildId} has passed in gameDir ${gameDir}. If this build built the game on a ` +
-        `template Desktop opened, and docs/TEMPLATE.md does not exist yet, write docs/TEMPLATE.md naming buildId ` +
-        `${buildId} and the template. Otherwise write nothing. Change no other file.`,
-      { label: `marker:${phaseKey}`, phase: 'Build', ...modelOpt('critic') }
-    );
-  }
-
   // The blocked check below reads `reports` only: each task's structured report from the latest round that task ran
   // in, and its `ok` field. `out` and `final` are display text: for a reader, and `final` for the blocked notice's
   // detail. The blocked decision never reads them, so a builder or critic that writes the word "blocked" cannot mark
@@ -727,6 +718,20 @@ for (const phaseKey of toRun) {
   const latest = new Map();
   for (const r of rounds) for (const o of r.outs) latest.set(o.task, o);
   const finalOuts = [...latest.values()];
+
+  // The template marker, written once by one agent after the code phase passed. Builders do not write it: a split
+  // phase would write it several times, and a phase that never passes would leave it behind for the next build.
+  // Every builder must have reported ok: with no critic, that is the only sign the phase was built.
+  if (templateCase(phaseKey) && runnerWritesMarker && (passed || criticRounds === 0) &&
+      finalOuts.every((o) => o.report?.ok === true)) {
+    await agent(
+      `The code phase of build ${buildId} has passed in gameDir ${gameDir}. If this build built the game on a ` +
+        `template Desktop opened, and docs/TEMPLATE.md does not exist yet, write docs/TEMPLATE.md naming buildId ` +
+        `${buildId} and the template. Otherwise write nothing. Change no other file.`,
+      { label: `marker:${phaseKey}`, phase: 'Build', ...modelOpt('critic') }
+    );
+  }
+
   results.push({
     phase: phaseKey,
     out: rounds.flatMap((r) => r.outs.map((o) => `[${o.task}] ${o.out}`)).join('\n'),

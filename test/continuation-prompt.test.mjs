@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 const SRC = readFileSync(new URL('../workflows/build.js', import.meta.url), 'utf8')
   .replace(/^export const meta[\s\S]*?};\s*/m, '');
 
-async function prompts(plan, phases, extra = {}, { tasks = 1, pass = true, labels = [] } = {}) {
+async function prompts(plan, phases, extra = {}, { tasks = 1, pass = true, ok = true, labels = [] } = {}) {
   const captured = [];
   const stub = {
     args: { plan, phases, buildId: 'b_test', gameDir: '/tmp/g', pluginRoot: '/tmp/p', criticRounds: 1, split: 'auto', ...extra },
@@ -19,11 +19,11 @@ async function prompts(plan, phases, extra = {}, { tasks = 1, pass = true, label
         return pass ? { pass: true, findings: [], unmeasured: [] }
           : { pass: false, findings: [{ severity: 'blocker', text: 'no', taskId: 't0' }], unmeasured: [] };
       }
-      if (opts?.schema || String(opts?.label).startsWith('split')) {
+      if (String(opts?.label).startsWith('split')) {
         const list = Array.from({ length: tasks }, (_, i) => ({ id: `t${i}`, label: 't', brief: 't', owns: [`src/t${i}`] }));
         return { tasks: list, acceptance: ['x'], evidence: [] };
       }
-      return JSON.stringify({ phase: 'x', ok: true, artifacts: [] });
+      return JSON.stringify({ phase: 'x', ok, artifacts: [] });
     },
     parallel: async (fns) => Promise.all(fns.map((f) => f())),
     phase: () => {}, log: () => {},
@@ -90,6 +90,32 @@ test('a code phase the critic never passes writes no marker', async () => {
   await prompts(plan, ['code'], {}, { tasks: 2, pass: false, labels });
   assert.ok(labels.filter((l) => l.startsWith('critic')).length === 2, labels.join(','));
   assert.ok(!labels.some((l) => l.startsWith('marker')), labels.join(','));
+});
+
+test('without a critic the marker is written only when every builder reported ok', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game' };
+  const blocked = [];
+  await prompts(plan, ['code'], { criticRounds: 0 }, { tasks: 2, ok: false, labels: blocked });
+  assert.ok(!blocked.some((l) => l.startsWith('marker')), blocked.join(','));
+  const built = [];
+  await prompts(plan, ['code'], { criticRounds: 0 }, { tasks: 2, labels: built });
+  assert.equal(built.filter((l) => l.startsWith('marker')).length, 1, built.join(','));
+});
+
+test('with no gameDir builders are not promised a marker the runner cannot write', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game' };
+  const labels = [];
+  const code = (await prompts(plan, ['code'], { gameDir: undefined }, { labels })).filter((p) => phaseOf(p) === 'code');
+  for (const p of code) assert.ok(!p.includes('Do not write docs/TEMPLATE.md') && p.includes(NO_MARKER));
+  assert.ok(!labels.some((l) => l.startsWith('marker')));
+});
+
+test('a numeric buildId is still a buildId', async () => {
+  const plan = { concept: 'farm', path: 'concept-to-game', entry: 'continue', intent: 'build the game' };
+  const labels = [];
+  const all = await prompts(plan, ['code'], { buildId: 12345 }, { labels });
+  for (const p of all.filter((x) => phaseOf(x) === 'code')) assert.ok(p.includes('buildId: 12345.'));
+  assert.ok(labels.includes('marker:code'));
 });
 
 test('other paths and phases never get the marker agent', async () => {
