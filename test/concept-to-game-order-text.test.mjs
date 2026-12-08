@@ -22,7 +22,7 @@ test('the assets skill has a concept-to-game case that cuts from the concept scr
   assert.ok(block.includes('A\ncontinuation then runs code, levels and docs'));
   assert.ok(!/maker's review|before\s+the\s+review/.test(block), 'no review stop after assets');
   assert.ok(block.includes('the path is `concept-to-game` AND the build\'s phases include `concept`'));
-  assert.ok(block.includes('whatever\nits `entry` (a template Desktop opened first can make it `continue`)'));
+  assert.ok(block.includes('the first build, whatever\nits `entry`.'));
   assert.ok(block.includes('A template Desktop opened may already be\nin `gameDir`; this case still applies'));
   assert.ok(block.includes('An assets run in a build without `concept`\nfollows the normal steps, §6 wiring included.'));
   assert.ok(block.includes('the docs phase writes it after the first level plays'));

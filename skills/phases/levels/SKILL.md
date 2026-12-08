@@ -47,7 +47,7 @@ change the curve with measured reasons; that is not hand-tuning.)
 6. **Emit the phase's headline decision (observability) — BEFORE `state_advance`:**
    ```
    trace_emit({ buildId, name: "phase.output", payload: {
-     input:  "<the CONTEXT this phase consumed: the brain_recall retention signal(s) used (e.g. 'D7 lake learning: match-3 drops at L2'), the mechanic read from GAME_DESIGN.md (or CONCEPT.md/RESEARCH.md/the built code when it does not exist yet), and the targetLevels/intent (prototype vs production)>",
+     input:  "<the CONTEXT this phase consumed: the brain_recall retention signal(s) used (e.g. 'D7 lake learning: match-3 drops at L2'), the mechanic read in step 2 and the file it came from, and the targetLevels/intent (prototype vs production)>",
      output: "<the ARTIFACT produced: src/levels.config.json with N levels (difficulty 0..1), the relief/spike level indices, level-0 ease+reward values, and the code refactor that drives the flow from the config; tsc clean>",
      metadata: {
        decision: "<the MAIN choice: the difficultyProfile selected (d1 / d7 / d30) and targetLevels>",

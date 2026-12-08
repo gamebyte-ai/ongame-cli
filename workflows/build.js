@@ -104,7 +104,7 @@ const phaseContext = (phaseKey) =>
       `Build from docs/GAME_DESIGN.md when it exists (a maker who saw the docs first, or a docs-only game). ` +
       `Otherwise build from docs/CONCEPT.md, docs/RESEARCH.md and the assets in docs/ASSETS.md: in a ` +
       `concept-to-game continuation the docs phase writes the game docs from the built game after the first ` +
-      `level plays, so every phase before it reads those files instead of docs/GAME_DESIGN.md. `
+      `level plays. `
     : '') +
   `buildId: ${buildId ?? '(orchestrator did not pass it — state ops will be flat)'}. ` +
   `gameDir: ${gameDir ?? '(orchestrator did not pass it — local file/preview tools need it)'}. ` +

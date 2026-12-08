@@ -29,7 +29,7 @@ Read the mode first: `state_get(buildId)` → `plan.path`. In `concept-to-game` 
 concept and assets. The maker's pick of a look in `concept` starts the build; there is no stop after assets. A
 continuation then runs code, levels and docs (`/make-game`, "A new game starts with a concept review"). This case
 applies when the path is `concept-to-game` AND the build's phases include `concept`: the first build, whatever
-its `entry` (a template Desktop opened first can make it `continue`). That build has no
+its `entry`. That build has no
 `docs/GAME_DESIGN.md`; the docs phase writes it after the first level plays. The picked concept screens are the
 look, so the assets come from them. These replace the matching steps below. A template Desktop opened may already be
 in `gameDir`; this case still applies, and you leave its source as it is. An assets run in a build without `concept`
