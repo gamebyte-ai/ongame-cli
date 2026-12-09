@@ -1,9 +1,9 @@
 ---
 name: services
-description: Add shared test store, rewarded ads, analytics and remote config packages to an existing web game.
+description: Add shared test store, rewarded ads, analytics, wallet, daily reward, offer, event and remote config packages to an existing web game.
 ---
 
-# /services [all|store|ads|analytics|remote-config] [game]
+# /services [all|store|ads|analytics|wallet|liveops|remote-config] [game]
 
 Read and follow `skills/game-services/SKILL.md`. Identify the existing game, inspect its provider wiring and
 preserve its catalog, save and telemetry identities. Prepare its config and migrate its callers, then run:

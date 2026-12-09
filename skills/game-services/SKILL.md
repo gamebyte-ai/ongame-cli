@@ -1,6 +1,6 @@
 ---
 name: game-services
-description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives) and remote config modules into an existing TypeScript web game while preserving its identities.
+description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives), liveops (daily rewards, offers, timed events) and remote config modules into an existing TypeScript web game while preserving its identities.
 ---
 
 # Game services
@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `wallet`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. `all` adds `wallet` only when the config has a `wallet` section. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet` and `liveops` only when the config has their section. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -57,6 +57,14 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   `insufficient` rather than go below zero. A bundle may add `lives` and `unlimitedLivesMs`. `useLife()` starts
   a level: free in an unlimited window, false at zero lives. The save key is
   `ongame:<gameId>:<storageNamespace>:wallet`. Move existing balances into `start` or a one-time grant.
+- `src/liveops.ts`: `daily`, `claimDaily`, `offers`, `buyOffer`, `grantOffer`, `events`, `addPoints`, `claimTier`, `onChange`.
+  Config `liveops`: `daily` (`start`, `rewards`: one bundle per streak day), `offers` and `events`. An offer or
+  event has `id`, `start` (ISO time with zone), `hours` and optional `everyDays` to repeat. An offer has a `reward`
+  and either a wallet `cost` or a store `sku`: pay a sku offer with `buy(sku, () => grantOffer(id))`. An event
+  has `tiers` (`points`, `reward`). Every bundle uses wallet ids; the installer refuses any other id.
+  Each claim is one `grant` with an id per run, such as `daily:<n>` or `event:<id>#<n>:<tier>`, so it pays once.
+  The package keeps the highest time it has seen, so a clock set back cannot reopen a period.
+  A missed day restarts the daily streak. Never change a published `start` or `everyDays`: run ids would shift.
 - `src/remote-config.ts`: `loadConfig`, `configValues`, `configSession`. Call `await loadConfig()` once at boot,
   then read prices, unlock levels and other tuning from `configValues()`. The defaults come from `remoteConfig.defaults`
   in the installer config; `ads` defaults to the `ads` block and feeds the ads package's spacing. Boot uses the server

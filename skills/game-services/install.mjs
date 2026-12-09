@@ -11,7 +11,7 @@ const VERSION = 1;
 const MANIFEST = '.ongame/services.json';
 const JOURNAL = '.ongame/services.pending.json';
 const LOCK = '.ongame/services.lock';
-const ENTRIES = { store: 'src/purchases.ts', ads: 'src/ads.ts', analytics: 'src/telemetry.ts', wallet: 'src/wallet.ts', 'remote-config': 'src/remote-config.ts' };
+const ENTRIES = { store: 'src/purchases.ts', ads: 'src/ads.ts', analytics: 'src/telemetry.ts', wallet: 'src/wallet.ts', 'remote-config': 'src/remote-config.ts', liveops: 'src/liveops.ts' };
 const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts', 'src/ongame-services/remote-defaults.ts'];
 // The game owns the published config file after its first copy, so the manifest never hashes it.
 const CONFIG_SEED = 'public/ongame-config.json';
@@ -49,6 +49,35 @@ function validateWallet(wallet) {
   return { currencies: wallet.currencies.map(entry), items: wallet.items.map(entry), ...(lives ? { lives: { max: lives.max, refillMs: lives.refillMs } } : {}) };
 }
 
+// One calendar shape for daily rewards, offers and events: a start time, a length, an optional repeat.
+function validateSchedule(s, what) {
+  if (!s || typeof s.start !== 'string' || Number.isNaN(Date.parse(s.start)) || !/(Z|[+-]\d\d:\d\d)$/.test(s.start)) throw Error(`${what} needs a start time with a time zone, such as 2026-12-10T00:00:00Z`);
+  if (!(s.hours > 0) || (s.everyDays !== undefined && !(Number.isInteger(s.everyDays) && s.everyDays > 0 && s.hours <= s.everyDays * 24))) throw Error(`${what} needs hours > 0 that fit inside everyDays`);
+  return { start: s.start, hours: s.hours, ...(s.everyDays ? { everyDays: s.everyDays } : {}) };
+}
+function validateLiveops(liveops) {
+  const { daily, offers = [], events = [] } = liveops ?? {};
+  const ids = new Set();
+  const named = (entry, what) => {
+    if (!ID.test(entry?.id) || ids.has(entry.id)) throw Error(`invalid or duplicate ${what} id`);
+    ids.add(entry.id);
+    return { id: entry.id, ...validateSchedule(entry, `${what} ${entry.id}`) };
+  };
+  if (!liveops || !Array.isArray(offers) || !Array.isArray(events)) throw Error('liveops offers and events must be arrays');
+  if (daily !== undefined && (!Array.isArray(daily?.rewards) || !daily.rewards.length)) throw Error('liveops daily needs a rewards list, one bundle per streak day');
+  return {
+    ...(daily ? { daily: { ...validateSchedule({ start: daily.start, hours: 24, everyDays: 1 }, 'daily'), rewards: daily.rewards } } : {}),
+    offers: offers.map(o => {
+      if (!o?.reward || !o.cost === !o.sku) throw Error(`offer ${o?.id} needs a reward and either a cost or a sku`);
+      return { ...named(o, 'offer'), reward: o.reward, ...(o.cost ? { cost: o.cost } : { sku: o.sku }) };
+    }),
+    events: events.map(e => {
+      if (!Array.isArray(e?.tiers) || e.tiers.some(t => !(t?.points > 0) || !t.reward)) throw Error(`event ${e?.id} needs tiers with points > 0 and a reward`);
+      return { ...named(e, 'event'), tiers: e.tiers.map(({ points, reward }) => ({ points, reward })) };
+    }),
+  };
+}
+
 function validateConfig(config) {
   if (!config || config.mode !== 'fake') throw Error('mode must be fake; this installer cannot enable real ads or purchases');
   for (const key of ['gameId', 'storageNamespace']) {
@@ -79,13 +108,22 @@ function validateConfig(config) {
   const timeoutMs = remote.timeoutMs ?? 1500;
   if (typeof url !== 'string' || /^(?!https:)[a-z]+:/i.test(url) || !Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 10000) throw Error('remoteConfig needs a relative or https url and timeoutMs from 0 to 10000');
   // Keep the emitted configuration small and explicit; unknown fields never enter game code.
-  return {
+  const settings = {
     gameId: config.gameId, storageNamespace: config.storageNamespace, mode: 'fake',
     products: config.products.map(({ id, title, kind, entitlement }) => ({ id, title, kind, ...(entitlement ? { entitlement } : {}) })),
     ads: { firstLevel: config.ads.firstLevel, cooldownMs: config.ads.cooldownMs },
     ...(config.wallet !== undefined ? { wallet: validateWallet(config.wallet) } : {}),
     remoteConfig: { url, timeoutMs }, defaults,
   };
+  if (config.liveops === undefined) return settings;
+  settings.liveops = validateLiveops(config.liveops);
+  // Every reward and price must name a wallet entry, so a claim cannot fail in the player's hands.
+  const known = new Set([...(settings.wallet?.currencies ?? []), ...(settings.wallet?.items ?? [])].map(e => e.id).concat(settings.wallet?.lives ? ['lives', 'unlimitedLivesMs'] : []));
+  const { daily, offers, events } = settings.liveops;
+  for (const bundle of [...(daily?.rewards ?? []), ...offers.flatMap(o => [o.reward, o.cost ?? {}]), ...events.flatMap(e => e.tiers.map(t => t.reward))]) {
+    if (!bundle || typeof bundle !== 'object' || Object.entries(bundle).some(([id, n]) => !known.has(id) || !Number.isSafeInteger(n) || n < 0)) throw Error(`liveops bundle ${JSON.stringify(bundle)} must use wallet ids with whole amounts`);
+  }
+  return settings;
 }
 
 function checkIdentity(root, config, analytics) {
@@ -166,13 +204,14 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     }
     const selected = [...new Set([...(manifest?.packages ?? []), ...packages])].sort();
     if (selected.includes('wallet') && !settings.wallet) throw Error('the wallet package needs a wallet section in the config');
+    if (selected.includes('liveops') && (!settings.liveops || !selected.includes('wallet'))) throw Error('the liveops package needs a liveops section and the wallet package');
     checkIdentity(root, settings, selected.includes('analytics'));
     const files = new Map();
     for (const p of selected) files.set(ENTRIES[p], readFileSync(join(ROOT, 'packages', p, 'index.ts')));
     const generated = '// Generated by game-services. Edit the installer config, then run it again.\n';
     const { defaults, ...shared } = settings;
     if (selected.some(p => p !== 'analytics')) {
-      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; remoteConfig: { url: string; timeoutMs: number } } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
+      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; remoteConfig: { url: string; timeoutMs: number }; liveops?: unknown } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
     }
     if (selected.some(p => p === 'store' || p === 'ads')) files.set(SHARED[1], readFileSync(join(ROOT, 'confirm.ts')));
     if (selected.includes('remote-config')) files.set(SHARED[2], Buffer.from(generated + 'const defaults = ' + JSON.stringify(defaults, null, 2) + ';\nexport default defaults;\n'));
@@ -189,7 +228,7 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       files.set(CONFIG_SEED, serialize({ revision: 'initial' }));
     }
     files.set(MANIFEST, serialize({ version: VERSION, gameId: settings.gameId, storageNamespace: settings.storageNamespace,
-      packages: selected, modes: { store: 'test', ads: 'test', analytics: 'existing-sdk', wallet: 'local-save', 'remote-config': 'game-folder' }, files: hashes, originals }));
+      packages: selected, modes: { store: 'test', ads: 'test', analytics: 'existing-sdk', wallet: 'local-save', 'remote-config': 'game-folder', liveops: 'local-save' }, files: hashes, originals }));
     const changes = [...files].flatMap(([path, content]) => {
       const before = read(safePath(root, path));
       return hash(before) === hash(content) ? [] : [{ path, before: before?.toString('base64') ?? null, after: content.toString('base64') }];
@@ -220,8 +259,8 @@ export function run(argv, log = console.log) {
     if (argv[0] === '--rollback' && argv.length === 2) { log(JSON.stringify(install(argv[1], null, [], { recover: true }))); return 0; }
     if (argv.length < 2 || argv.length > 3) throw Error(`usage: install.mjs <gameDir> <config.json> [all|${Object.keys(ENTRIES).join(',')}] | --rollback <gameDir>`);
     const config = json(argv[1]);
-    // 'all' adds the wallet only when the config has a wallet section, so older configs keep working.
-    const packages = !argv[2] || argv[2] === 'all' ? Object.keys(ENTRIES).filter(p => p !== 'wallet' || config.wallet) : argv[2].split(',');
+    // 'all' adds wallet and liveops only when the config has their section, so older configs keep working.
+    const packages = !argv[2] || argv[2] === 'all' ? Object.keys(ENTRIES).filter(p => !['wallet', 'liveops'].includes(p) || config[p]) : argv[2].split(',');
     log(JSON.stringify(install(argv[0], config, packages)));
     return 0;
   } catch (error) { log(`refused: ${error.message}`); return 1; }

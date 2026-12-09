@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.136",
+  "pluginVersion": "1.7.137",
   "generatedAt": "2026-12-09",
   "skills": {
     "analytics": {
@@ -53,9 +53,9 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "e56b237251e38bef2e6eab36d3d7a93b4ffc2f0c9ca045620f78a79a10afbf50",
-      "bytes": 7497,
-      "lines": 87
+      "sha256": "0cc881088a5236b49dcb77db56af84fad67cd6c09b60e4d4e0955e7bb162fdf6",
+      "bytes": 8477,
+      "lines": 95
     },
     "game-verify": {
       "sha256": "9ef2c82b2912b3fac7f96968e33e8255088ee6e474b7d9bea66ac62564c8075c",
