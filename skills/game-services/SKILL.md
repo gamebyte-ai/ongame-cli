@@ -1,6 +1,6 @@
 ---
 name: game-services
-description: Install shared fake store, rewarded ads and analytics modules into an existing TypeScript web game while preserving its identities.
+description: Install shared fake store, rewarded ads, analytics and wallet (coins, items, rewards, optional lives) modules into an existing TypeScript web game while preserving its identities.
 ---
 
 # Game services
@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet` only when the config has a `wallet` section. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -49,6 +49,14 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 - `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`.
   Rewarded ads require confirmation, respect level/cooldown and refuse concurrent requests. Interstitials
   are disabled. Dispose readiness subscriptions when their UI is removed.
+- `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.
+  Config `wallet`: `currencies` and `items` (`id`, `start`), optional `lives` (`max`, `refillMs`); omit lives
+  for a game without them. Every reward source calls `grant(grantId, bundle, source)` with a durable id that
+  names the reward, such as `daily:2026-12-09` or the `buy` key. One save write holds the balances and the id,
+  so a retry after a restart returns `duplicate`. `spend(spendId, cost, reason)` is all-or-nothing and returns
+  `insufficient` rather than go below zero. A bundle may add `lives` and `unlimitedLivesMs`. `useLife()` starts
+  a level: free in an unlimited window, false at zero lives. The save key is
+  `ongame:<gameId>:<storageNamespace>:wallet`. Move existing balances into `start` or a one-time grant.
 - `src/telemetry.ts`: v2 analytics shim plus legacy level calls. It delegates to the existing SDK, creates
   no identifier and sends nothing without that SDK. See the analytics skill for consent and event contracts.
 
