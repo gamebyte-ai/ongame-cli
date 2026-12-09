@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "note": "Every event a game with the onGame analytics SDK can send. privacy.html and store-labels.md list exactly these. Edit this file, then the two texts follow.",
+  "note": "Every event a game with the onGame analytics SDK can send. privacy.html and store-labels.md list exactly these events and device details. Edit this file, then the two texts follow.",
   "events": [
     { "t": "session_start", "keys": ["entry"], "what": "a play session started, and whether it is the first one" },
     { "t": "session_end", "keys": ["durationMs", "activeMs"], "what": "a play session ended, and how long it lasted" },
@@ -20,6 +20,15 @@
     { "t": "consent", "keys": ["analytics"], "what": "the player turned analytics on or off" },
     { "t": "design:<name>", "keys": [], "what": "a game-specific event: at most 8 numbers, yes/no values or short codes" }
   ],
+  "device": [
+    { "k": "platform", "what": "web, Android or iOS" },
+    { "k": "os", "what": "the operating system and its version" },
+    { "k": "model", "what": "the phone or tablet model, when the device reports it" },
+    { "k": "locale", "what": "the device language" },
+    { "k": "timezone", "what": "the device time zone" },
+    { "k": "country", "what": "the country, worked out from the network address; the address itself is not stored" },
+    { "k": "screen", "what": "the screen size and pixel density" }
+  ],
   "never": [
     "pointer or touch positions",
     "typed text",
@@ -27,6 +36,7 @@
     "web addresses",
     "advertising ids",
     "device fingerprints",
-    "email or any account data"
+    "email or any account data",
+    "age or gender"
   ]
 }

@@ -100,5 +100,5 @@ the switch.
 
 ## Privacy page and store labels
 
-`public/privacy.html` lists exactly the events in `events.json`; the build serves it at `/privacy.html`.
+`public/privacy.html` lists exactly the events and device details in `events.json`; the build serves it at `/privacy.html`.
 Store answers: `store-labels.md`. When the event list changes, change `events.json`; the page follows on the next run.

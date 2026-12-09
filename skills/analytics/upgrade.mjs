@@ -506,6 +506,12 @@ export function renderPrivacy(title, audience, optOut) {
       '<tr><th>Event</th><th>What it records</th></tr>',
       ...rows,
       '</table>',
+      '<h2>Device details</h2>',
+      '<p>Each batch of events also carries these details about the device:</p>',
+      '<table>',
+      '<tr><th>Detail</th><th>What it is</th></tr>',
+      ...REGISTRY.device.map((d) => `<tr><td><code>${esc(d.k)}</code></td><td>${esc(d.what)}</td></tr>`),
+      '</table>',
       '<h2>How long it is kept</h2>',
       '<p>Raw events are deleted after 90 days. Recovery backups may be kept longer.</p>',
       ...(optOut ? [
