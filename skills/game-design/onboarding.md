@@ -79,7 +79,8 @@ completion; never call it a pass. Review the real transition wiring and the foot
 runtime evidence, not screen meaning inferred from pixels or words.
 
 Run this before `play_gate` on the same final build, and report both results. A failed or unmeasured onboarding
-check blocks `build.done` and publishing in this workflow. The remote `play_gate` does not yet enforce this helper's
+check is a store rule: a test publish shows it as a `guided_onboarding` warning in `storeWarnings`, and it must
+pass before a store build. The remote `play_gate` does not yet enforce this helper's
 result; a separate core integration must bind it to the build/dist identity. Do not claim server
 enforcement until that integration is released. Native games use the same event/model contract through their
 engine's test harness; without that runtime evidence report onboarding unverified.
