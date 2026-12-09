@@ -82,9 +82,10 @@ test('symlinked destinations are refused before any module is written', { skip: 
 
 test('a mid-write failure restores old source and removes new files; retry succeeds', () => fixture(({ root, settings }) => {
   const before = read(root, 'src/telemetry.ts');
-  assert.throws(() => install(root, settings, undefined, { failAfterWrite(n) { if (n === 3) throw Error('injected disk failure'); } }), /injected disk failure/);
+  assert.throws(() => install(root, settings, ['store', 'ads', 'analytics', 'remote-config'], { failAfterWrite(n) { if (n === 3) throw Error('injected disk failure'); } }), /injected disk failure/);
   assert.equal(read(root, 'src/telemetry.ts'), before);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  assert.equal(existsSync(join(root, 'public/ongame-config.json')), false);
   assert.equal(existsSync(join(root, '.ongame/services.pending.json')), false);
   assert.equal(existsSync(join(root, '.ongame/services.lock')), false);
   assert.equal(install(root, settings).changed, true);
