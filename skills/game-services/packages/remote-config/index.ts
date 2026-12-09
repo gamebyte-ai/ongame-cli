@@ -73,7 +73,7 @@ export function createRemoteConfig<T extends object>(shape: T, options: {
   }
   async function download(): Promise<Payload | null> {
     try {
-      const res = await (options.fetch ?? globalThis.fetch)(options.url, { cache: 'no-store' });
+      const res = await (options.fetch ?? globalThis.fetch)(options.url, { cache: 'no-cache' });
       if (!res.ok) return null;
       const p = await res.json();
       if (!valid(p, shape)) return null;
@@ -84,11 +84,11 @@ export function createRemoteConfig<T extends object>(shape: T, options: {
   /** Call once at boot before reading values. Waits for the server at most `timeoutMs`. */
   function loadConfig(): Promise<ConfigSession> {
     loading ??= (async () => {
-      const cached = readCache();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>(r => { timer = setTimeout(() => r(null), options.timeoutMs ?? 1500); });
       const fresh = await Promise.race([download(), late]);
       clearTimeout(timer);
+      const cached = fresh ? null : readCache();
       current = fresh ? apply(fresh, 'server') : cached ? apply(cached, 'cache') : { revision: 'defaults', cohort: 'base', source: 'defaults' };
       try { options.track?.('config_applied', { ...current }); } catch { /* analytics must never break the game */ }
       return current;
