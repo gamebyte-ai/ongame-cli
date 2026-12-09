@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.134 — 2026-12-09
+
+- `/services remote-config` adds `src/remote-config.ts` to a web game. Prices, ad spacing and unlock levels come from
+  typed defaults, then the last valid cached revision, then `ongame-config.json` in the game's published folder.
+- An invalid file keeps the last valid revision. Offline start uses the cache or the defaults.
+  Each session records its revision and cohort and sends one `config_applied` event when analytics is present.
+
 ## 1.7.133 — 2026-12-09
 
 - Port onGame PR 1990: `guided_onboarding` and `visual_quality` warn at a test publish through `storeWarnings`.

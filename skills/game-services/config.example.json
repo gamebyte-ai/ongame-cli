@@ -7,5 +7,10 @@
     { "id": "your-existing-levels-sku", "title": "Extra levels", "kind": "entitlement", "entitlement": "extra-levels" }
   ],
   "ads": { "firstLevel": 2, "cooldownMs": 60000 },
+  "remoteConfig": {
+    "url": "ongame-config.json",
+    "timeoutMs": 1500,
+    "defaults": { "prices": { "hammer": 100 }, "unlocks": { "shop": 3 } }
+  },
   "replace": {}
 }
