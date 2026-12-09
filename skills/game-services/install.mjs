@@ -156,7 +156,7 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     }
     if (existsSync(safePath(root, JOURNAL))) throw Error('interrupted installation: inspect it and run install.mjs --rollback <gameDir>');
     const settings = validateConfig(config);
-    if (!packages.length || new Set(packages).size !== packages.length || packages.some(p => !Object.hasOwn(ENTRIES, p))) throw Error('select store, ads, analytics, wallet, remote-config, or all');
+    if (!packages.length || new Set(packages).size !== packages.length || packages.some(p => !Object.hasOwn(ENTRIES, p))) throw Error(`select ${Object.keys(ENTRIES).join(', ')}, or all`);
     const previous = read(safePath(root, MANIFEST));
     const manifest = previous ? JSON.parse(previous) : null;
     if (manifest && (manifest.version !== VERSION || manifest.gameId !== settings.gameId || manifest.storageNamespace !== settings.storageNamespace)) throw Error('existing service identity or version differs; explicit migration required');
@@ -218,7 +218,7 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
 export function run(argv, log = console.log) {
   try {
     if (argv[0] === '--rollback' && argv.length === 2) { log(JSON.stringify(install(argv[1], null, [], { recover: true }))); return 0; }
-    if (argv.length < 2 || argv.length > 3) throw Error('usage: install.mjs <gameDir> <config.json> [all|store,ads,analytics,wallet,remote-config] | --rollback <gameDir>');
+    if (argv.length < 2 || argv.length > 3) throw Error(`usage: install.mjs <gameDir> <config.json> [all|${Object.keys(ENTRIES).join(',')}] | --rollback <gameDir>`);
     const config = json(argv[1]);
     // 'all' adds the wallet only when the config has a wallet section, so older configs keep working.
     const packages = !argv[2] || argv[2] === 'all' ? Object.keys(ENTRIES).filter(p => p !== 'wallet' || config.wallet) : argv[2].split(',');
