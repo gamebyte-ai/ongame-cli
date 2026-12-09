@@ -15,7 +15,7 @@ type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 function fits(value: unknown, shape: unknown): boolean {
   if (shape !== null && typeof shape === 'object') {
     return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-      Object.entries(value).every(([k, v]) => Object.hasOwn(shape, k) && fits(v, (shape as Record<string, unknown>)[k]));
+      Object.entries(value).every(([k, v]) => Object.prototype.hasOwnProperty.call(shape, k) && fits(v, (shape as Record<string, unknown>)[k]));
   }
   if (typeof shape === 'number') return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   return typeof value === typeof shape;
