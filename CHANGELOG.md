@@ -6,7 +6,6 @@
   platform, OS and version, model, language, time zone, country (from the network address) and screen size.
 - `events.json` holds them under `device`. The page also says the game never sends age or gender.
 - Store labels add Apple **Location → Coarse Location** and Google **Location → Approximate location** for the country.
-- Existing games get the new page on their next `/analytics` or `/publish` run.
 
 ## 1.7.134 — 2026-12-09
 
