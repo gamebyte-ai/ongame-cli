@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { stripTypeScriptTypes } from 'node:module';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const DAY = 86_400_000;
+const T0 = Date.parse('2026-12-10T00:00:00Z');
+const settings = {
+  gameId: 'fixture-game', storageNamespace: 'fixture-save',
+  wallet: { currencies: [{ id: 'coins', start: 100 }], items: [{ id: 'hammer', start: 0 }] },
+  liveops: {
+    daily: { start: '2026-12-10T00:00:00Z', rewards: [{ coins: 10 }, { coins: 20 }, { hammer: 1 }] },
+    offers: [{ id: 'weekend', start: '2026-12-12T00:00:00Z', hours: 48, everyDays: 7, cost: { coins: 50 }, reward: { hammer: 3 } }],
+    events: [{ id: 'race', start: '2026-12-11T00:00:00Z', hours: 72, tiers: [{ points: 5, reward: { coins: 30 } }] }],
+  },
+};
+const memoryStorage = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } }; };
+
+async function withLiveOps(run) {
+  const dir = await mkdtemp(join(tmpdir(), 'game-services-liveops-'));
+  try {
+    await writeFile(join(dir, 'config.mjs'), `export default ${JSON.stringify(settings)}`);
+    globalThis.localStorage = memoryStorage();
+    for (const name of ['wallet', 'liveops']) {
+      const code = (await readFile(new URL(`../skills/game-services/packages/${name}/index.ts`, import.meta.url), 'utf8'))
+        .replaceAll("'./ongame-services/config'", "'./config.mjs'").replaceAll("'./wallet'", "'./wallet.mjs'");
+      await writeFile(join(dir, `${name}.mjs`), stripTypeScriptTypes(code));
+    }
+    const { createWallet } = await import(pathToFileURL(join(dir, 'wallet.mjs')));
+    const { createLiveOps } = await import(pathToFileURL(join(dir, 'liveops.mjs')));
+    // A "device" is one save; start() is a fresh app launch on it with the clock the test sets.
+    const storage = memoryStorage();
+    const device = { t: T0 + 3_600_000 };
+    device.start = () => {
+      const now = () => device.t;
+      const wallet = createWallet(settings, { storage, now });
+      return { wallet, live: createLiveOps(settings, wallet, { storage, now }) };
+    };
+    await run(device);
+  } finally { delete globalThis.localStorage; await rm(dir, { recursive: true, force: true }); }
+}
+
+test('the daily reward is paid once per day across restarts and clock changes, and the streak advances', () => withLiveOps(device => {
+  let { wallet, live } = device.start();
+  assert.equal(live.claimDaily(), 'granted');
+  assert.equal(live.claimDaily(), 'unavailable');
+  ({ wallet, live } = device.start());
+  assert.equal(live.claimDaily(), 'unavailable', 'a restart does not reopen today');
+  // The player moves the clock forward one day, claims, then sets it back: yesterday stays closed.
+  device.t += DAY;
+  ({ wallet, live } = device.start());
+  assert.equal(live.daily().day, 1);
+  assert.equal(live.claimDaily(), 'granted');
+  device.t -= DAY;
+  ({ wallet, live } = device.start());
+  assert.equal(live.claimDaily(), 'unavailable', 'a clock set back cannot claim again');
+  assert.equal(wallet.balance('coins'), 130);
+  // Two days later: a missed day restarts the streak at day 1.
+  device.t += 3 * DAY;
+  ({ wallet, live } = device.start());
+  assert.equal(live.daily().day, 0);
+}));
+
+test('an event starts and ends on its calendar and pays each tier once', () => withLiveOps(device => {
+  let { live, wallet } = device.start();
+  assert.equal(live.events()[0].active, false);
+  assert.equal(live.addPoints('race', 5), 0, 'no progress before the start');
+  device.t = Date.parse('2026-12-11T00:00:00Z');
+  ({ live, wallet } = device.start());
+  assert.equal(live.events()[0].active, true);
+  assert.equal(live.claimTier('race', 0), 'unavailable');
+  assert.equal(live.addPoints('race', 5), 5);
+  assert.equal(live.claimTier('race', 0), 'granted');
+  assert.equal(device.start().live.claimTier('race', 0), 'duplicate');
+  device.t = Date.parse('2026-12-14T00:00:00Z');
+  ({ live, wallet } = device.start());
+  assert.equal(live.events()[0].active, false, 'ends exactly at start + hours');
+  assert.equal(live.addPoints('race', 1), 0);
+  assert.equal(wallet.balance('coins'), 130);
+}));
+
+test('a repeating offer is bought once per run and comes back on its next run', () => withLiveOps(device => {
+  let { live, wallet } = device.start();
+  assert.equal(live.buyOffer('weekend'), 'unavailable');
+  device.t = Date.parse('2026-12-12T10:00:00Z');
+  ({ live, wallet } = device.start());
+  assert.equal(live.buyOffer('weekend'), 'bought');
+  assert.equal(device.start().live.buyOffer('weekend'), 'duplicate');
+  device.t += 7 * DAY;
+  ({ live, wallet } = device.start());
+  assert.equal(live.offers()[0].bought, false);
+  assert.equal(live.buyOffer('weekend'), 'bought');
+  device.t += 7 * DAY;
+  ({ live, wallet } = device.start());
+  assert.equal(live.buyOffer('weekend'), 'insufficient');
+  assert.equal(wallet.balance('hammer'), 6);
+  assert.equal(wallet.balance('coins'), 0);
+}));

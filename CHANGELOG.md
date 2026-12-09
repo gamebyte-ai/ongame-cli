@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.135 — 2026-12-09
+
+- `skills/game-services` adds a `liveops` package: daily rewards with a streak, timed offers and timed events.
+  One calendar (start, hours, optional repeat) drives all three. Every reward is one wallet `grant` with an id
+  per run, so it pays once across restarts. A device clock set back cannot reopen a claimed day.
+
 ## 1.7.134 — 2026-12-09
 
 - `skills/game-services` adds a `wallet` package: coins, items, a reward ledger and optional lives.

@@ -60,6 +60,17 @@ test('the wallet package installs with its config section and is refused without
   assert.throws(() => install(root, { ...settings, wallet: { ...wallet, items: [{ id: 'coins', start: 1 }] } }, ['wallet']), /duplicate wallet entry/);
 }));
 
+test('liveops installs with the wallet; a reward naming an unknown wallet id is refused', () => fixture(({ root, settings }) => {
+  const wallet = { currencies: [{ id: 'coins', start: 5 }], items: [] };
+  const liveops = { daily: { start: '2026-12-10T00:00:00Z', rewards: [{ coins: 10 }] }, offers: [],
+    events: [{ id: 'race', start: '2026-12-11T00:00:00Z', hours: 72, everyDays: 7, tiers: [{ points: 5, reward: { coins: 30 } }] }] };
+  assert.throws(() => install(root, { ...settings, wallet, liveops }, ['liveops']), /needs a liveops section and the wallet package/);
+  assert.throws(() => install(root, { ...settings, wallet, liveops: { ...liveops, daily: { ...liveops.daily, rewards: [{ gems: 1 }] } } }, ['wallet', 'liveops']), /must use wallet ids/);
+  install(root, { ...settings, wallet, liveops }, ['wallet', 'liveops']);
+  assert.match(read(root, 'src/liveops.ts'), /export const \{ daily, claimDaily/);
+  assert.match(read(root, 'src/ongame-services/config.ts'), /"everyDays": 7/);
+}));
+
 test('unknown modes, changed identity, bad catalog and stale replacement hashes write no modules', () => fixture(({ root, settings }) => {
   for (const bad of [{ ...settings, mode: 'live' }, { ...settings, gameId: 'other' },
     { ...settings, products: [...settings.products, ...settings.products] }, { ...settings, replace: {} },

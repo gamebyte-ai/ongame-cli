@@ -12,5 +12,10 @@
     "items": [{ "id": "hammer", "start": 1 }],
     "lives": { "max": 5, "refillMs": 1800000 }
   },
+  "liveops": {
+    "daily": { "start": "2026-12-10T00:00:00Z", "rewards": [{ "coins": 25 }, { "coins": 50 }, { "hammer": 1 }] },
+    "offers": [{ "id": "weekend-hammers", "start": "2026-12-12T00:00:00Z", "hours": 48, "everyDays": 7, "cost": { "coins": 200 }, "reward": { "hammer": 3 } }],
+    "events": [{ "id": "weekly-race", "start": "2026-12-14T00:00:00Z", "hours": 72, "everyDays": 7, "tiers": [{ "points": 10, "reward": { "coins": 100 } }] }]
+  },
   "replace": {}
 }
