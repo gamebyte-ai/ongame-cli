@@ -1,10 +1,10 @@
 {
-  "pluginVersion": "1.7.135",
+  "pluginVersion": "1.7.136",
   "generatedAt": "2026-12-09",
   "skills": {
     "analytics": {
-      "sha256": "e104c1f34e2dd122bc8c53a048fd559e922123a6463a94b4f90f547d3183858e",
-      "bytes": 7247,
+      "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
+      "bytes": 7266,
       "lines": 105
     },
     "art-direction": {
