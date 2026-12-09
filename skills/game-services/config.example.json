@@ -12,5 +12,10 @@
     "items": [{ "id": "hammer", "start": 1 }],
     "lives": { "max": 5, "refillMs": 1800000 }
   },
+  "remoteConfig": {
+    "url": "ongame-config.json",
+    "timeoutMs": 1500,
+    "defaults": { "prices": { "hammer": 100 }, "unlocks": { "shop": 3 } }
+  },
   "replace": {}
 }

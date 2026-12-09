@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.136 — 2026-12-09
+
+- `/services remote-config` adds `src/remote-config.ts` to a web game. Prices, ad spacing and unlock levels come from
+  typed defaults, then the last valid cached revision, then `ongame-config.json` in the game's published folder.
+- An invalid file keeps the last valid revision. Offline start uses the cache or the defaults.
+  Each session records its revision and cohort and sends one `config_applied` event when analytics is present.
+
 ## 1.7.135 — 2026-12-09
 
 - The analytics privacy page and store labels list the device details each event batch carries:

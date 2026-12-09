@@ -1,6 +1,6 @@
 ---
 name: game-services
-description: Install shared fake store, rewarded ads, analytics and wallet (coins, items, rewards, optional lives) modules into an existing TypeScript web game while preserving its identities.
+description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives) and remote config modules into an existing TypeScript web game while preserving its identities.
 ---
 
 # Game services
@@ -30,7 +30,7 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `wallet`, or a comma-separated subset for individual adoption. Later invocations
+   Use `store`, `ads`, `analytics`, `wallet`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
    retain previously installed packages. `all` adds `wallet` only when the config has a `wallet` section. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
@@ -57,6 +57,19 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   `insufficient` rather than go below zero. A bundle may add `lives` and `unlimitedLivesMs`. `useLife()` starts
   a level: free in an unlimited window, false at zero lives. The save key is
   `ongame:<gameId>:<storageNamespace>:wallet`. Move existing balances into `start` or a one-time grant.
+- `src/remote-config.ts`: `loadConfig`, `configValues`, `configSession`. Call `await loadConfig()` once at boot,
+  then read prices, unlock levels and other tuning from `configValues()`. The defaults come from `remoteConfig.defaults`
+  in the installer config; `ads` defaults to the `ads` block and feeds the ads package's spacing. Boot uses the server
+  file if it arrives within `timeoutMs` (1500 by default) and passes checks, else the last valid cached revision, else
+  the defaults. A file with an unknown key, a wrong type or a negative number is ignored whole. Values stay fixed for
+  the session; a late download applies next session. `configSession()` gives `{ revision, cohort, source }`, and one
+  `config_applied` event carries it when analytics is present.
+  The onGame backend has no config service. The file is `ongame-config.json` next to the published `index.html`
+  (`remoteConfig.url`), so it is served from the game's own folder in the onGame games bucket. The installer adds
+  `public/ongame-config.json` with revision `initial` when it is missing, so a boot never logs a 404. The game owns it after that:
+  `{ "revision": "r2", "values": { "prices": { "hammer": 80 } }, "cohorts": [{ "id": "cheap", "weight": 50, "values": {} }] }`.
+  Values may be partial. Cohort weights add up to at most 100; a player outside every cohort is `base`.
+  The player's 0-99 bucket is stored locally, so a cohort stays stable on one device.
 - `src/telemetry.ts`: v2 analytics shim plus legacy level calls. It delegates to the existing SDK, creates
   no identifier and sends nothing without that SDK. See the analytics skill for consent and event contracts.
 

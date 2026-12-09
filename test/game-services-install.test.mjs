@@ -31,7 +31,9 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   put('config.json', JSON.stringify(settings));
   const call = () => spawnSync(process.execPath, ['skills/game-services/install.mjs', root, join(root, 'config.json'), 'all'], { encoding: 'utf8' });
   const first = call(); assert.equal(first.status, 0, first.stdout + first.stderr);
-  assert.deepEqual(JSON.parse(first.stdout).packages, ['ads', 'analytics', 'store']);
+  assert.deepEqual(JSON.parse(first.stdout).packages, ['ads', 'analytics', 'remote-config', 'store']);
+  assert.match(read(root, 'src/ongame-services/remote-defaults.ts'), /"firstLevel": 1/);
+  assert.deepEqual(JSON.parse(read(root, 'public/ongame-config.json')), { revision: 'initial' });
   assert.deepEqual(['index.html', 'capacitor.config.ts', '.ongame/analytics.json'].map(p => read(root, p)), before);
   assert.equal(privacyCheck(['--check', root], () => {}), 0);
   const record = JSON.parse(read(root, '.ongame/services.json'));
@@ -89,9 +91,10 @@ test('symlinked destinations are refused before any module is written', { skip: 
 
 test('a mid-write failure restores old source and removes new files; retry succeeds', () => fixture(({ root, settings }) => {
   const before = read(root, 'src/telemetry.ts');
-  assert.throws(() => install(root, settings, undefined, { failAfterWrite(n) { if (n === 3) throw Error('injected disk failure'); } }), /injected disk failure/);
+  assert.throws(() => install(root, settings, ['store', 'ads', 'analytics', 'remote-config'], { failAfterWrite(n) { if (n === 3) throw Error('injected disk failure'); } }), /injected disk failure/);
   assert.equal(read(root, 'src/telemetry.ts'), before);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  assert.equal(existsSync(join(root, 'public/ongame-config.json')), false);
   assert.equal(existsSync(join(root, '.ongame/services.pending.json')), false);
   assert.equal(existsSync(join(root, '.ongame/services.lock')), false);
   assert.equal(install(root, settings).changed, true);
