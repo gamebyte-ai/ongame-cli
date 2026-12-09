@@ -662,11 +662,11 @@ test('the privacy page and the store labels list exactly the registered events',
   const labels = read('skills/analytics/store-labels.md');
   const names = REGISTRY.events.map((e) => e.t);
   assert.equal(names.length, 17);
-  const devices = REGISTRY.device.map((d) => d.k);
+  const expected = [...names, ...REGISTRY.device.map((d) => d.k)];
   const inPage = [...page.matchAll(/<tr><td><code>([^<]+)<\/code>/g)].map((m) => m[1].replace('&lt;', '<').replace('&gt;', '>'));
   const inLabels = [...labels.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]);
-  assert.deepEqual(inPage, [...names, ...devices]);
-  assert.deepEqual(inLabels, [...names, ...devices]);
+  assert.deepEqual(inPage, expected);
+  assert.deepEqual(inLabels, expected);
   for (const n of REGISTRY.never) assert.ok(page.includes(n), n);
   assert.match(labels, /Product Interaction/);
   assert.match(labels, /App interactions/);
