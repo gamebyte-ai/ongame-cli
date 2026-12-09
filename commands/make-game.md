@@ -4,6 +4,7 @@ description: Make or change a game with ongame; clarify complex requests when ne
 ---
 
 Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change.
+Read [Required play evidence](../skills/game-design/required-evidence.md) before the final play gate.
 
 
 The command input is `$ARGUMENTS`; it may be empty.
@@ -432,11 +433,17 @@ per canvas, safe-area fallback. Unity: the same list in `pattern:unity-shell-con
 When the browser check is done, call `browser_close`: an open game keeps the browser rendering, and that drains the
 user's battery.
 Step the clock frame by frame for timing-critical moments, check placement with a numeric probe rather than by
-eye, and reach hard states by seeding the save (`pattern:temporal-capture`, `pattern:visual-polish-loop`).
+eye, and reach hard states in separate diagnostic captures by seeding the save (`pattern:temporal-capture`, `pattern:visual-polish-loop`).
+Required onboarding and visual evidence always starts fresh; never seed its save or force wins.
+
+Before the final build, follow `<pluginRoot>/skills/game-design/required-evidence.md`:
+save the measured `onboarding.model.json`, wire actual lifecycle events, and freeze the already accepted
+visual audit with `visual_reference_register` (a canvas game first collects it with `visual_reference_capture`). Missing, failed, stale or unsupported onboarding and visual
+evidence blocks completion and publishing and cannot be waived. Noninteractive loading and launch credit remain allowed.
 
 **A game is done only after it was played on record.** After the last build and before `build.done`, call
 `play_gate({gameDir, buildId, desktop, phone})`. Write both play scripts yourself: the shortest
-keyboard play (desktop) and touch play (phone) from the first screen to the win or goal. A game played by dragging a
+keyboard play (desktop) and touch play (phone) through all tutorial levels and the last scheduled unlock, reaching the win or goal. A game played by dragging a
 finger (connect letters, draw a line, pull a slingshot) uses a `drag` step through hit-area ids. The game prints `pass goal`
 there (`pattern:gamelabs-self-check`). `state: "blocked"` names the failed checks: fix the game, rebuild and call it
 again. `layout_fits` measures the phone layout at 360x640 and 390x844 (cut-off or covered text, controls under
