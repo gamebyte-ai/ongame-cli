@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.131 — 2026-12-09
+
+- `/ongame-statusline` shows only the build marker. It no longer adds a second line about held files.
+- `/publish` no longer puts a failed `source` result in the hand-over. The publish recipes no longer describe the source copy.
+
 ## 1.7.130 — 2026-12-09
 
 - Port the small-edit play rule from merged onGame PR 1940 to `commands/make-game.md`.
