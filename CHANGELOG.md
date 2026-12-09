@@ -1,11 +1,17 @@
 # Changelog
 
-## 1.7.134 — 2026-12-09
+## 1.7.135 — 2026-12-09
 
 - `/services remote-config` adds `src/remote-config.ts` to a web game. Prices, ad spacing and unlock levels come from
   typed defaults, then the last valid cached revision, then `ongame-config.json` in the game's published folder.
 - An invalid file keeps the last valid revision. Offline start uses the cache or the defaults.
   Each session records its revision and cohort and sends one `config_applied` event when analytics is present.
+
+## 1.7.134 — 2026-12-09
+
+- `skills/game-services` adds a `wallet` package: coins, items, a reward ledger and optional lives.
+  Every reward uses one durable grant id and one save write, so a restart neither loses nor doubles it.
+  A spend never makes a balance negative. Each game's save key holds its gameId and storageNamespace.
 
 ## 1.7.133 — 2026-12-09
 

@@ -1,6 +1,6 @@
 ---
 name: game-services
-description: Install shared fake store, rewarded ads, analytics and remote config modules into an existing TypeScript web game while preserving its identities.
+description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives) and remote config modules into an existing TypeScript web game while preserving its identities.
 ---
 
 # Game services
@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet` only when the config has a `wallet` section. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -49,6 +49,14 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 - `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`.
   Rewarded ads require confirmation, respect level/cooldown and refuse concurrent requests. Interstitials
   are disabled. Dispose readiness subscriptions when their UI is removed.
+- `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.
+  Config `wallet`: `currencies` and `items` (`id`, `start`), optional `lives` (`max`, `refillMs`); omit lives
+  for a game without them. Every reward source calls `grant(grantId, bundle, source)` with a durable id that
+  names the reward, such as `daily:2026-12-09` or the `buy` key. One save write holds the balances and the id,
+  so a retry after a restart returns `duplicate`. `spend(spendId, cost, reason)` is all-or-nothing and returns
+  `insufficient` rather than go below zero. A bundle may add `lives` and `unlimitedLivesMs`. `useLife()` starts
+  a level: free in an unlimited window, false at zero lives. The save key is
+  `ongame:<gameId>:<storageNamespace>:wallet`. Move existing balances into `start` or a one-time grant.
 - `src/remote-config.ts`: `loadConfig`, `configValues`, `configSession`. Call `await loadConfig()` once at boot,
   then read prices, unlock levels and other tuning from `configValues()`. The defaults come from `remoteConfig.defaults`
   in the installer config; `ads` defaults to the `ads` block and feeds the ads package's spacing. Boot uses the server
@@ -57,7 +65,7 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   the session; a late download applies next session. `configSession()` gives `{ revision, cohort, source }`, and one
   `config_applied` event carries it when analytics is present.
   The onGame backend has no config service. The file is `ongame-config.json` next to the published `index.html`
-  (`remoteConfig.url`), so it is served from the game's own folder in the onGame games bucket The installer adds
+  (`remoteConfig.url`), so it is served from the game's own folder in the onGame games bucket. The installer adds
   `public/ongame-config.json` with revision `initial` when it is missing, so a boot never logs a 404. The game owns it after that:
   `{ "revision": "r2", "values": { "prices": { "hammer": 80 } }, "cohorts": [{ "id": "cheap", "weight": 50, "values": {} }] }`.
   Values may be partial. Cohort weights add up to at most 100; a player outside every cohort is `base`.
