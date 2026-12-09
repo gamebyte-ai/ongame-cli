@@ -5,7 +5,7 @@
 - The analytics privacy page and store labels list the device details each event batch carries:
   platform, OS and version, model, language, time zone, country (from the network address) and screen size.
 - `events.json` holds them under `device`. The page also says the game never sends age or gender.
-- Store labels add Apple **Location → Coarse Location** and Google **Location → Approximate location** for the country.
+- Store labels add Apple **Location → Coarse Location** and Google **Location → Approximate location** for the country. This is our reading of the store forms; no store review has checked it yet.
 
 ## 1.7.134 — 2026-12-09
 
