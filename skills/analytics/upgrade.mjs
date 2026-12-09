@@ -506,6 +506,8 @@ export function renderPrivacy(title, audience, optOut) {
       '<tr><th>Event</th><th>What it records</th></tr>',
       ...rows,
       '</table>',
+      '<h2>How long it is kept</h2>',
+      '<p>Raw events are deleted after 90 days. Recovery backups may be kept longer.</p>',
       ...(optOut ? [
         '<h2>Your choice</h2>',
         "<p>You can turn analytics off in the game's settings. Turning it off deletes the records still waiting on your",

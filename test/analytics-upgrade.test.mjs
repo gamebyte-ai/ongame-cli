@@ -107,6 +107,7 @@ test('upgrades v1 to v2, keeps the old file, writes the privacy page, and a seco
   assert.equal(fs.readFileSync(path.join(dir, '.ongame/archive', archived[0]), 'utf8'), SHIM_V1);
   const page = fs.readFileSync(path.join(dir, 'public/privacy.html'), 'utf8');
   assert.match(page, /<title>Pebble Path: privacy<\/title>/);
+  assert.ok(page.includes('<p>Raw events are deleted after 90 days. Recovery backups may be kept longer.</p>'));
 
   const once = snapshot(dir);
   // The audience is remembered: the second run needs no --audience and asks nothing.
@@ -180,6 +181,7 @@ test('a children\'s game gets consent off and a page that says nothing is collec
   const page = fs.readFileSync(path.join(dir, 'public/privacy.html'), 'utf8');
   assert.match(page, /Nothing\. This game is made for children/);
   assert.ok(!page.includes('<code>ui_tap</code>'));
+  assert.ok(!page.includes('deleted after 90 days'));
 });
 
 test('default imports and re-exports count as names the game needs', () => {
