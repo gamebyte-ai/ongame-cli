@@ -14,6 +14,8 @@ limits above still hold.
 
 ## 0. Find the right line
 
+- `play_gate` must pass with empty `storeWarnings` before a store build; fix `guided_onboarding` and `visual_quality` failures first.
+
 - **Build from the game's latest line**: `game-verify` section 5 (the line check) before anything else.
 - **Store branches merge before they are checked.** Art work on one branch and store work on another are each
   incomplete; run the tests and the gate on the merged result.

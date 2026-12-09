@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.132 — 2026-12-09
+
+- Port onGame PR 1990: `guided_onboarding` and `visual_quality` warn at a test publish through `storeWarnings`.
+- Gameplay checks and recorded footage review still block publishing. Store builds require empty `storeWarnings`.
+
 ## 1.7.131 — 2026-12-09
 
 - `/ongame-statusline` shows only the build marker. It no longer adds a second line about held files.
