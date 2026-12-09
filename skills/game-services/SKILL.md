@@ -57,7 +57,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   the session; a late download applies next session. `configSession()` gives `{ revision, cohort, source }`, and one
   `config_applied` event carries it when analytics is present.
   The onGame backend has no config service. The file is `ongame-config.json` next to the published `index.html`
-  (`remoteConfig.url`), so it is served from the game's own folder in the onGame games bucket:
+  (`remoteConfig.url`), so it is served from the game's own folder in the onGame games bucket The installer adds
+  `public/ongame-config.json` with revision `initial` when it is missing, so a boot never logs a 404. The game owns it after that:
   `{ "revision": "r2", "values": { "prices": { "hammer": 80 } }, "cohorts": [{ "id": "cheap", "weight": 50, "values": {} }] }`.
   Values may be partial. Cohort weights add up to at most 100; a player outside every cohort is `base`.
   The player's 0-99 bucket is stored locally, so a cohort stays stable on one device.

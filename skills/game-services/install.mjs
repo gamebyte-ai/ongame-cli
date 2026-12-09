@@ -13,7 +13,9 @@ const JOURNAL = '.ongame/services.pending.json';
 const LOCK = '.ongame/services.lock';
 const ENTRIES = { store: 'src/purchases.ts', ads: 'src/ads.ts', analytics: 'src/telemetry.ts', 'remote-config': 'src/remote-config.ts' };
 const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts', 'src/ongame-services/remote-defaults.ts'];
-const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST]);
+// The game owns the published config file after its first copy, so the manifest never hashes it.
+const CONFIG_SEED = 'public/ongame-config.json';
+const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST, CONFIG_SEED]);
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
 const read = file => existsSync(file) ? readFileSync(file) : null;
 const hash = value => value === null ? null : sha256(value);
@@ -165,6 +167,10 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       if (current && !manifest?.files?.[path] && hash(current) !== config.replace?.[path]) throw Error(`existing file needs explicit replace hash: ${path} ${hash(current)}`);
       if (!Object.hasOwn(originals, path)) originals[path] = current?.toString('base64') ?? null;
       hashes[path] = hash(content);
+    }
+    // Without a published file the browser logs a 404 error at every boot.
+    if (selected.includes('remote-config') && settings.remoteConfig.url === 'ongame-config.json' && !existsSync(safePath(root, CONFIG_SEED))) {
+      files.set(CONFIG_SEED, serialize({ revision: 'initial' }));
     }
     files.set(MANIFEST, serialize({ version: VERSION, gameId: settings.gameId, storageNamespace: settings.storageNamespace,
       packages: selected, modes: { store: 'test', ads: 'test', analytics: 'existing-sdk', 'remote-config': 'game-folder' }, files: hashes, originals }));
