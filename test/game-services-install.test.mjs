@@ -31,7 +31,8 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   put('config.json', JSON.stringify(settings));
   const call = () => spawnSync(process.execPath, ['skills/game-services/install.mjs', root, join(root, 'config.json'), 'all'], { encoding: 'utf8' });
   const first = call(); assert.equal(first.status, 0, first.stdout + first.stderr);
-  assert.deepEqual(JSON.parse(first.stdout).packages, ['ads', 'analytics', 'store']);
+  assert.deepEqual(JSON.parse(first.stdout).packages, ['ads', 'analytics', 'remote-config', 'store']);
+  assert.match(read(root, 'src/ongame-services/remote-defaults.ts'), /"firstLevel": 1/);
   assert.deepEqual(['index.html', 'capacitor.config.ts', '.ongame/analytics.json'].map(p => read(root, p)), before);
   assert.equal(privacyCheck(['--check', root], () => {}), 0);
   const record = JSON.parse(read(root, '.ongame/services.json'));
