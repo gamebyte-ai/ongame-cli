@@ -33,7 +33,7 @@ async function withLiveOps(run) {
     const { createLiveOps } = await import(pathToFileURL(join(dir, 'liveops.mjs')));
     // A "device" is one save; start() is a fresh app launch on it with the clock the test sets.
     const storage = memoryStorage();
-    const device = { t: T0 + 3_600_000 };
+    const device = { t: T0 + 3_600_000, storage, createLiveOps };
     device.start = () => {
       const now = () => device.t;
       const wallet = createWallet(settings, { storage, now });
@@ -98,4 +98,20 @@ test('a repeating offer is bought once per run and comes back on its next run', 
   assert.equal(live.buyOffer('weekend'), 'insufficient');
   assert.equal(wallet.balance('hammer'), 6);
   assert.equal(wallet.balance('coins'), 0);
+}));
+
+test('a crash between saving and paying is retried once: same daily reward, offer paid for once', () => withLiveOps(device => {
+  device.t = Date.parse('2026-12-11T10:00:00Z');
+  assert.equal(device.start().live.claimDaily(), 'granted', 'streak day 0: 10 coins');
+  device.t += DAY;
+  // The app dies inside the grant, after liveops saved streak day 1 and the offer took its 50 coins.
+  const crashing = { ...device.start().wallet, grant: () => { throw Error('crash'); } };
+  const live = device.createLiveOps(settings, crashing, { storage: device.storage, now: () => device.t });
+  assert.throws(() => live.claimDaily());
+  assert.throws(() => live.buyOffer('weekend'));
+  const after = device.start();
+  assert.equal(after.live.claimDaily(), 'granted');
+  assert.equal(after.live.buyOffer('weekend'), 'bought');
+  assert.equal(after.wallet.balance('coins'), 80, '100 + 10 + 20 for streak day 1 - 50 for the offer once');
+  assert.equal(after.wallet.balance('hammer'), 3);
 }));
