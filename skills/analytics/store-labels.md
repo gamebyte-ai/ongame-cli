@@ -28,11 +28,26 @@ The game collects these events, and only these. `events.json` beside this file i
 
 Every event is linked to a random id the game makes on the device. The id is pseudonymous, not anonymous.
 
+Each batch of events also carries these device details. `events.json` lists them under `device`.
+
+| detail | what it is |
+|---|---|
+| `platform` | web, Android or iOS |
+| `os` | the operating system and its version |
+| `model` | the phone or tablet model, when the device reports it |
+| `locale` | the device language |
+| `timezone` | the device time zone |
+| `country` | the country, worked out from the network address; the address itself is not stored |
+| `screen` | the screen size and pixel density |
+
+The game never asks for or sends age or gender.
+
 ## Apple App Privacy
 
 - Data type **Usage Data → Product Interaction**: collected.
 - Data type **Usage Data → Other Usage Data**: collected.
-- For both: **not linked to the user's identity**, **not used for tracking**. Purpose: **Analytics**.
+- Data type **Location → Coarse Location**: collected. This is the country.
+- For all three: **not linked to the user's identity**, **not used for tracking**. Purpose: **Analytics**.
 - No App Tracking Transparency prompt is needed for analytics.
 - A game that sells items keeps its existing **Purchases** entry from the purchases setup.
 
@@ -40,7 +55,8 @@ Every event is linked to a random id the game makes on the device. The id is pse
 
 - **App activity → App interactions**: collected, **not shared**.
 - **Device or other IDs**: collected, **not shared**. This is the random install id every event carries.
-- Purpose of both: **Analytics**.
+- **Location → Approximate location**: collected, **not shared**. This is the country.
+- Purpose of all three: **Analytics**.
 - Mark it **optional** when the game shows the consent prompt; otherwise **required**.
 - Data is encrypted in transit. Where the game has the Analytics switch, the player can turn it off in settings.
 

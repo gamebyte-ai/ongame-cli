@@ -487,6 +487,9 @@ export function bootAnswerProblems(gameDir, shim) {
   return problems;
 }
 
+const table = (head, items, key) => ['<table>', `<tr><th>${head}</th><th>What it records</th></tr>`,
+  ...items.map((x) => `<tr><td><code>${esc(x[key])}</code></td><td>${esc(x.what)}</td></tr>`), '</table>'];
+
 export function renderPrivacy(title, audience, optOut) {
   let collection;
   if (audience === 'children') {
@@ -496,16 +499,15 @@ export function renderPrivacy(title, audience, optOut) {
       'on your device.</p>',
     ].join('\n');
   } else {
-    const rows = REGISTRY.events.map((e) => `<tr><td><code>${esc(e.t)}</code></td><td>${esc(e.what)}</td></tr>`);
     collection = [
       '<h2>What the game collects</h2>',
       '<p>To learn which levels are too hard and which screens players use, the game records how it is played.',
       'Each record is linked to a random id the game makes on your device. The id is not your name, email or',
       'account, and it is not shared with advertisers. It is not used to track you across other apps or sites.</p>',
-      '<table>',
-      '<tr><th>Event</th><th>What it records</th></tr>',
-      ...rows,
-      '</table>',
+      ...table('Event', REGISTRY.events, 't'),
+      '<h2>Device details</h2>',
+      '<p>Each batch of events also carries these details about the device:</p>',
+      ...table('Detail', REGISTRY.device, 'k'),
       '<h2>How long it is kept</h2>',
       '<p>Raw events are deleted after 90 days. Recovery backups may be kept longer.</p>',
       ...(optOut ? [
