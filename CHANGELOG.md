@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.134 — 2026-12-09
+
+- `skills/game-services` adds a `wallet` package: coins, items, a reward ledger and optional lives.
+  Every reward uses one durable grant id and one save write, so a restart neither loses nor doubles it.
+  A spend never makes a balance negative. Each game's save key holds its gameId and storageNamespace.
+
 ## 1.7.133 — 2026-12-09
 
 - Port onGame PR 1990: `guided_onboarding` and `visual_quality` warn at a test publish through `storeWarnings`.

@@ -51,6 +51,15 @@ test('installing one package and later another preserves the first package', () 
   assert.deepEqual(JSON.parse(read(root, '.ongame/services.json')).packages, ['ads', 'store']);
 }));
 
+test('the wallet package installs with its config section and is refused without it', () => fixture(({ root, settings }) => {
+  assert.throws(() => install(root, settings, ['wallet']), /needs a wallet section/);
+  const wallet = { currencies: [{ id: 'coins', start: 5 }], items: [], lives: { max: 5, refillMs: 60000 } };
+  install(root, { ...settings, wallet }, ['wallet']);
+  assert.match(read(root, 'src/wallet.ts'), /export const \{ grant, spend/);
+  assert.match(read(root, 'src/ongame-services/config.ts'), /"refillMs": 60000/);
+  assert.throws(() => install(root, { ...settings, wallet: { ...wallet, items: [{ id: 'coins', start: 1 }] } }, ['wallet']), /duplicate wallet entry/);
+}));
+
 test('unknown modes, changed identity, bad catalog and stale replacement hashes write no modules', () => fixture(({ root, settings }) => {
   for (const bad of [{ ...settings, mode: 'live' }, { ...settings, gameId: 'other' },
     { ...settings, products: [...settings.products, ...settings.products] }, { ...settings, replace: {} },
