@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.129 — 2026-12-09
+
+- Needs ongame-cli 0.2.62 or later, the first release carrying the canvas capture tools and `visual-judge`.
+- Port the required onboarding and visual evidence instructions from merged onGame PR 1891.
+  Canvas references use `visual_reference_capture`, review of its PNGs and `captureHash` at registration.
+  The final play scripts cover guided levels and scheduled unlocks from fresh storage.
+- Add `skills/game-design/required-evidence.md` and the installed CLI enforcement contract.
+  Keep the public helper at `skills/game-verify/visual-quality.mjs`.
+  `ongame-cli visual-judge --build-id <buildId>` gives preview judgments, not completion evidence.
+
 ## 1.7.128 — 2026-12-09
 
 - The analytics privacy page now says how long play data is kept: "Raw events are deleted after 90 days. Recovery backups may be kept longer." Games with no analytics (made for children) do not get the line.

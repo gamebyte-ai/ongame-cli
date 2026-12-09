@@ -144,10 +144,11 @@ reference makes its old result stale. Missing coverage, malformed or unsupported
 failed collection, an unavailable judge and any mismatch block completion and publishing.
 Report the named failing region and reason, fix it, then collect and check again.
 
-The public checker and these instructions do not themselves install a remote completion
-gate. Core integration must require this result in `play_gate`, completion and publishing,
-check the same build/dist identity, and update embedded agent instructions. Do not claim
-universal enforcement until that integration is verified.
+The installed CLI requires the collected result in `play_gate`, `play_review`, completion and publishing.
+Register the already accepted audit before editing with `visual_reference_register`; follow
+[Required play evidence](required-evidence.md). A canvas reference comes only from
+`visual_reference_capture`. Registering a reference records existing approval and does
+not create another phase approval gate. Unsupported engine evidence still blocks.
 
 ### Checker contract
 
@@ -238,7 +239,7 @@ A canvas region's tolerance is `{paletteDistance}` only.
 `lockVisualReference({observations, sessions, tolerances})` builds one from a single build. It
 refuses duplicate region ids, more than one build, a region without its own tolerance, a tolerance
 for an unknown region, a session with system fonts and a session with failed art. It cannot know
-whether the build was approved. Core collects the reference captures. The reviewer of the game's
+whether the build was approved. Core collects the reference captures (`visual_reference_capture`). The reviewer of the game's
 review card, who did not write the change, compares them with the concept art.
 
 Palette distance is the weighted mean nearest RGB-bin distance, in 0–255 channel units. It is measured
@@ -281,7 +282,8 @@ A judgment key it answered stays a preview for the rest of that JavaScript threa
 refuses a report for it. The mark does not catch a wrapper that changes the key, or replays an answer for
 another key, thread or process: any judge
 function can return any choices. Only core `play_gate`,
-judging with its own client, produces `pass`.
+judging with its own client, produces `pass`. In core, that command is
+`ongame-cli visual-judge --build-id <buildId>`.
 
 The report schema is `visual-quality/v1`, with `status` (`pass`, `preview-pass`, `fail`,
 `unverified`), `failures`, `buildIdentity`, `referenceHash`, `observationHash`, `sessionHash`
