@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.130 — 2026-12-09
+
+- Port the small-edit play rule from merged onGame PR 1940 to `commands/make-game.md`.
+  A text, colour or number change to a built game skips the recorded play with `skip: {reason, smallEdit: true}`.
+  Publishing it still needs a full `play_gate` and `play_review`.
+- Needs ongame-cli 0.2.63 or later. Older releases refuse the skip on a built game and ask for a full `play_gate`.
+
 ## 1.7.129 — 2026-12-09
 
 - Needs ongame-cli 0.2.62 or later, the first release carrying the canvas capture tools and `visual-judge`.

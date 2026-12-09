@@ -455,6 +455,9 @@ A Unity game is played the same way: build it for WebGL into `{gameDir}/dist` (`
 `pass boot` when its first scene is ready and `pass goal` at the win (`pattern:unity-self-check`); tap by `tapAt`.
 A game with no web build to play (Unity with no WebGL build support, a docs-only change) calls `play_gate` with
 `skip: {reason}`; tell the user it was not played. An install with no `play_gate` tool cannot play it either: say the game was not played on record.
+A small edit to a built game skips the recorded play: a text, colour or number change with no new mechanic, screen or level.
+Build it, open one phone screenshot that shows the change, then call `play_gate` with `skip: {reason, smallEdit: true}`.
+Tell the user the change was seen but not played. Publishing it still needs a full `play_gate` and `play_review`.
 Give the user the check lines and any waiver with its reason.
 When the user gives a teardown's `mechanics.json` (the original game's feel numbers, each with its source), copy it
 unchanged to `{gameDir}/mechanics.json` and start the game's tuning from its values. Publish those tuning values in
