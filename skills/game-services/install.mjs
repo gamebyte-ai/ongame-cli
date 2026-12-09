@@ -54,22 +54,22 @@ function validateSchedule(s, what) {
   return { start: s.start, hours: s.hours, ...(s.everyDays ? { everyDays: s.everyDays } : {}) };
 }
 function validateLiveops(liveops) {
-  const daily = liveops?.daily;
+  const { daily, offers = [], events = [] } = liveops ?? {};
   const ids = new Set();
   const named = (entry, what) => {
     if (!ID.test(entry?.id) || ids.has(entry.id)) throw Error(`invalid or duplicate ${what} id`);
     ids.add(entry.id);
     return { id: entry.id, ...validateSchedule(entry, `${what} ${entry.id}`) };
   };
-  if (!liveops || !Array.isArray(liveops.offers ?? []) || !Array.isArray(liveops.events ?? [])) throw Error('liveops offers and events must be arrays');
+  if (!liveops || !Array.isArray(offers) || !Array.isArray(events)) throw Error('liveops offers and events must be arrays');
   if (daily !== undefined && (!Array.isArray(daily?.rewards) || !daily.rewards.length)) throw Error('liveops daily needs a rewards list, one bundle per streak day');
   return {
-    ...(daily ? { daily: { start: validateSchedule({ ...daily, hours: 24 }, 'daily').start, rewards: daily.rewards } } : {}),
-    offers: (liveops.offers ?? []).map(o => {
+    ...(daily ? { daily: { ...validateSchedule({ start: daily.start, hours: 24, everyDays: 1 }, 'daily'), rewards: daily.rewards } } : {}),
+    offers: offers.map(o => {
       if (!o?.reward || !o.cost === !o.sku) throw Error(`offer ${o?.id} needs a reward and either a cost or a sku`);
       return { ...named(o, 'offer'), reward: o.reward, ...(o.cost ? { cost: o.cost } : { sku: o.sku }) };
     }),
-    events: (liveops.events ?? []).map(e => {
+    events: events.map(e => {
       if (!Array.isArray(e?.tiers) || e.tiers.some(t => !(t?.points > 0) || !t.reward)) throw Error(`event ${e?.id} needs tiers with points > 0 and a reward`);
       return { ...named(e, 'event'), tiers: e.tiers.map(({ points, reward }) => ({ points, reward })) };
     }),

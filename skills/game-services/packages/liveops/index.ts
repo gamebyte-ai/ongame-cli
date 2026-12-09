@@ -9,7 +9,7 @@ export interface GameEvent extends Schedule { id: string; tiers: { points: numbe
 export interface LiveOpsConfig {
   gameId: string;
   storageNamespace: string;
-  liveops: { daily?: { start: string; rewards: Bundle[] }; offers: Offer[]; events: GameEvent[] };
+  liveops: { daily?: Schedule & { rewards: Bundle[] }; offers: Offer[]; events: GameEvent[] };
 }
 export interface Occurrence { key: string; index: number; active: boolean; startsAt: number; endsAt: number }
 type Wallet = Pick<typeof walletModule, 'grant' | 'spend' | 'hasClaimed'>;
@@ -39,18 +39,14 @@ export function createLiveOps(settings: LiveOpsConfig, wallet: Wallet, options: 
 
   function load(): Save { const raw = storage.getItem(key); return raw ? JSON.parse(raw) as Save : { highWater: 0, points: {} }; }
   function store(save: Save) { storage.setItem(key, JSON.stringify(save)); for (const listener of listeners) listener(); }
-  /** Time never runs backwards: a device clock set back cannot reopen a period that was already reached. */
-  function now(save = load()): number {
-    const t = clock();
-    if (t > save.highWater) { save.highWater = t; storage.setItem(key, JSON.stringify(save)); }
-    return save.highWater;
-  }
+  /** Time never runs backwards: a device clock set back cannot reopen a period reached by a stored claim. */
+  function now(save = load()): number { save.highWater = Math.max(save.highWater, clock()); return save.highWater; }
 
   function dailyState() {
     if (!dailyConfig) return null;
     const save = load();
     const t = now(save);
-    const { index: period, active, endsAt } = occurrence('daily', { start: dailyConfig.start, hours: 24, everyDays: 1 }, t);
+    const { index: period, active, endsAt } = occurrence('daily', dailyConfig, t);
     const last = save.daily;
     // A started claim keeps its day so a retry after a crash pays the same reward; a missed day restarts the streak.
     const day = last?.period === period ? last.day
@@ -59,7 +55,9 @@ export function createLiveOps(settings: LiveOpsConfig, wallet: Wallet, options: 
   }
   function daily() {
     const state = dailyState();
-    return state && { day: state.day, reward: state.reward, claimable: state.claimable, nextAt: state.nextAt };
+    if (!state) return null;
+    const { save: _save, period: _period, ...shown } = state;
+    return shown;
   }
   function claimDaily(): GrantResult | 'unavailable' {
     const state = dailyState();
@@ -108,23 +106,26 @@ export function createLiveOps(settings: LiveOpsConfig, wallet: Wallet, options: 
         tiers: event.tiers.map((tier, i) => ({ ...tier, claimed: wallet.hasClaimed(`event:${o.key}:${i}`), reached: points >= tier.points })) };
     });
   }
-  /** Add progress to a running event; returns the new total, or 0 when the event is not running. */
-  function addPoints(id: string, amount: number): number {
+  function runningEvent(id: string) {
     const event = eventList.find(e => e.id === id);
     const save = load();
     const o = event && occurrence(id, event, now(save));
-    if (!o?.active || !Number.isSafeInteger(amount) || amount <= 0) return 0;
+    return event && o?.active ? { event, save, o } : null;
+  }
+  /** Add progress to a running event; returns the new total, or 0 when the event is not running. */
+  function addPoints(id: string, amount: number): number {
+    const running = runningEvent(id);
+    if (!running || !Number.isSafeInteger(amount) || amount <= 0) return 0;
+    const { save, o } = running;
     save.points[o.key] = (save.points[o.key] ?? 0) + amount;
     store(save);
     return save.points[o.key];
   }
   function claimTier(id: string, tier: number): GrantResult | 'unavailable' {
-    const event = eventList.find(e => e.id === id);
-    const save = load();
-    const o = event && occurrence(id, event, now(save));
-    const goal = event?.tiers[tier];
-    if (!o?.active || !goal || (save.points[o.key] ?? 0) < goal.points) return 'unavailable';
-    return wallet.grant(`event:${o.key}:${tier}`, goal.reward, 'event');
+    const running = runningEvent(id);
+    const goal = running?.event.tiers[tier];
+    if (!running || !goal || (running.save.points[running.o.key] ?? 0) < goal.points) return 'unavailable';
+    return wallet.grant(`event:${running.o.key}:${tier}`, goal.reward, 'event');
   }
   function onChange(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 

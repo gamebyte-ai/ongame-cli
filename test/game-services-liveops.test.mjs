@@ -12,7 +12,7 @@ const settings = {
   gameId: 'fixture-game', storageNamespace: 'fixture-save',
   wallet: { currencies: [{ id: 'coins', start: 100 }], items: [{ id: 'hammer', start: 0 }] },
   liveops: {
-    daily: { start: '2026-12-10T00:00:00Z', rewards: [{ coins: 10 }, { coins: 20 }, { hammer: 1 }] },
+    daily: { start: '2026-12-10T00:00:00Z', hours: 24, everyDays: 1, rewards: [{ coins: 10 }, { coins: 20 }, { hammer: 1 }] },
     offers: [{ id: 'weekend', start: '2026-12-12T00:00:00Z', hours: 48, everyDays: 7, cost: { coins: 50 }, reward: { hammer: 3 } }],
     events: [{ id: 'race', start: '2026-12-11T00:00:00Z', hours: 72, tiers: [{ points: 5, reward: { coins: 30 } }] }],
   },
