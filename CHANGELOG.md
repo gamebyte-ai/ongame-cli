@@ -1,10 +1,24 @@
 # Changelog
 
-## 1.7.135 — 2026-12-09
+## 1.7.137 — 2026-12-09
 
 - `skills/game-services` adds a `liveops` package: daily rewards with a streak, timed offers and timed events.
   One calendar (start, hours, optional repeat) drives all three. Every reward is one wallet `grant` with an id
   per run, so it pays once across restarts. A device clock set back cannot reopen a claimed day.
+
+## 1.7.136 — 2026-12-09
+
+- `/services remote-config` adds `src/remote-config.ts` to a web game. Prices, ad spacing and unlock levels come from
+  typed defaults, then the last valid cached revision, then `ongame-config.json` in the game's published folder.
+- An invalid file keeps the last valid revision. Offline start uses the cache or the defaults.
+  Each session records its revision and cohort and sends one `config_applied` event when analytics is present.
+
+## 1.7.135 — 2026-12-09
+
+- The analytics privacy page and store labels list the device details each event batch carries:
+  platform, OS and version, model, language, time zone, country (from the network address) and screen size.
+- `events.json` holds them under `device`. The page also says the game never sends age or gender.
+- Store labels add Apple **Location → Coarse Location** and Google **Location → Approximate location** for the country. This is our reading of the store forms; no store review has checked it yet.
 
 ## 1.7.134 — 2026-12-09
 

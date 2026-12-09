@@ -12,6 +12,11 @@
     "items": [{ "id": "hammer", "start": 1 }],
     "lives": { "max": 5, "refillMs": 1800000 }
   },
+  "remoteConfig": {
+    "url": "ongame-config.json",
+    "timeoutMs": 1500,
+    "defaults": { "prices": { "hammer": 100 }, "unlocks": { "shop": 3 } }
+  },
   "liveops": {
     "daily": { "start": "2026-12-10T00:00:00Z", "rewards": [{ "coins": 25 }, { "coins": 50 }, { "hammer": 1 }] },
     "offers": [{ "id": "weekend-hammers", "start": "2026-12-12T00:00:00Z", "hours": 48, "everyDays": 7, "cost": { "coins": 200 }, "reward": { "hammer": 3 } }],
