@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.132 — 2026-12-09
+
+- Port the small-edit fast path from merged onGame PR 1974 to `commands/make-game.md`.
+  A small edit skips `intake_context`, the analytics and bottom-menu icon checks, and checks one phone size.
+  It sends its whole build record in one `trace_emit` at the end, with the later events in `then`.
+- Needs ongame-cli 0.2.67 or later. Older releases do not see a `build.done` sent in `then` and leave the build marker set.
+
 ## 1.7.131 — 2026-12-09
 
 - `/ongame-statusline` shows only the build marker. It no longer adds a second line about held files.
