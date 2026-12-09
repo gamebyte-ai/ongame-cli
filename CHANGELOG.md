@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.133 — 2026-12-09
+
+- Port onGame PR 1990: `guided_onboarding` and `visual_quality` warn at a test publish through `storeWarnings`.
+- Gameplay checks and recorded footage review still block publishing. Store builds require empty `storeWarnings`.
+- `skills/game-design/onboarding.md` no longer says a failed onboarding check stops a test publish.
+  It warns there through `storeWarnings` and must pass before a store build.
+
 ## 1.7.132 — 2026-12-09
 
 - Port the small-edit fast path from merged onGame PR 1974 to `commands/make-game.md`.

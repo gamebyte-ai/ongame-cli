@@ -452,7 +452,7 @@ Required onboarding and visual evidence always starts fresh; never seed its save
 Before the final build, follow `<pluginRoot>/skills/game-design/required-evidence.md`:
 save the measured `onboarding.model.json`, wire actual lifecycle events, and freeze the already accepted
 visual audit with `visual_reference_register` (a canvas game first collects it with `visual_reference_capture`). Missing, failed, stale or unsupported onboarding and visual
-evidence blocks completion and publishing and cannot be waived. Noninteractive loading and launch credit remain allowed.
+evidence cannot be waived. It is a store rule: a test publish only warns (`storeWarnings`); fix it before a store release. Noninteractive loading and launch credit remain allowed.
 
 **A game is done only after it was played on record.** After the last build and before `build.done`, call
 `play_gate({gameDir, buildId, desktop, phone})`. Write both play scripts yourself: the shortest

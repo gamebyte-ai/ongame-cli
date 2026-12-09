@@ -99,16 +99,18 @@ build ID. The gate checks fresh onboarding and rendered visual evidence, along w
 console and layout checks. Required evidence uses only the served build's resources; bundle its runtime
 assets instead of relying on unbound remote bytes.
 
-A blocked result names what must be fixed. Unavailable visual judgment, missing instrumentation, malformed
-or stale evidence and unsupported adapters all block; none may be waived. A successful collection returns
-`awaiting_review`: open both footage sheets and use `play_review` to record what they show. The separate
+Onboarding (`guided_onboarding`) and visual evidence (`visual_quality`) are store rules. They cannot be
+waived. Their failure only returns `storeWarnings`: a test publish goes ahead, and a store release must
+clear them first. Tell the user which store rules are not met. A blocked result names the play checks that
+must be fixed. A successful collection returns `awaiting_review`: open both footage sheets and use `play_review` to record what they show. The separate
 optional likeness comparison remains advisory and cannot replace required visual evidence.
 
 A game's own visual runner may ask for a preview judgment with `ongame-cli visual-judge --build-id <buildId>`.
 Use the public checker's `commandJudge` with it. Its best result is `preview-pass`, which completion and
 publishing refuse. Only `play_gate` produces `pass`.
 
-Rebuild or change the model/reference after collection and the old evidence is stale. Rerun and review it.
-The CLI refuses `build.done`, `profile_record_build` and publishing until this exact game build passes.
+Rebuild or change the model/reference after collection and the old evidence is stale. A stale store rule is
+a warning; a rebuilt `dist/` needs a new run and review. The CLI refuses `build.done`, `profile_record_build`
+and publishing until this exact game build passes its play checks and review.
 Only a project with no built `dist/` can record a no-web skip; a skip cannot authorize uploading a game.
 These are the installed CLI's checks, not a claim that direct remote calls or edited local files are trusted.

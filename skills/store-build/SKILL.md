@@ -14,6 +14,7 @@ limits above still hold.
 
 ## 0. Find the right line
 
+- **`play_gate` `storeWarnings` must be empty** (`guided_onboarding`, `visual_quality`).
 - **Build from the game's latest line**: `game-verify` section 5 (the line check) before anything else.
 - **Store branches merge before they are checked.** Art work on one branch and store work on another are each
   incomplete; run the tests and the gate on the merged result.
@@ -41,8 +42,8 @@ native settings for each platform, icons and splash from the game's own art, and
 - One build command, used everywhere in this skill: add `"build:store": "vite build --mode store"` to `package.json`
   (prefix the game's type check, e.g. `tsc && `, if its `build` script has one). Vite then reads `.env.store`, the
   place for the store build's settings (ads off, the public purchase key).
-- **Write a build record.** Have the store build emit `build-info.json` into its output root (a small Vite plugin or a
-  post-build script), so the gate reads what actually shipped, not what the env file says now:
+- **Write a build record.** Have the store build emit `build-info.json` into its output root, so the gate
+  reads what actually shipped, not what the env file says now:
 
   ```json
   { "mode": "store", "version": "1.0.0", "ads": "none", "iap": "store" }
@@ -88,8 +89,8 @@ file. Exit 2 means no `capacitor.config.*`: there is no store build yet.
 
 `references/build-and-smoke.md`: toolchain, `bundleRelease` + a debug APK, `aapt2 dump badging`, and the emulator
 smoke run (launch, tap, back key read from logcat, background and return, Settings → Privacy, the `-gpu host` rule
-for 3D games, and how not to cause the ANRs being measured). iOS is not built without Xcode; say so. Emulator and
-browser are not a real device: report device testing as **unverified** until someone has done it.
+for 3D games, and how not to cause the ANRs being measured). iOS is not built without Xcode; say so. Report
+real-device testing as **unverified** until someone has done it.
 
 ## Report
 

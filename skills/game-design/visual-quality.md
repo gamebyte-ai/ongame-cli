@@ -136,19 +136,20 @@ measurements stay unverified.
 Numeric agreement cannot establish art quality, primitive substitutions, natural animation
 or the quality of an effect. The trusted semantic judge compares reference and current
 captures using closed choices through the approved Jev integration. Batch judgments and
-cache by content hash. If it is unavailable, the result is unclassified and blocks; never
+cache by content hash. If it is unavailable, the result is unclassified and fails; never
 substitute keyword tests, filenames or an agent's assertion.
 
 Bind evidence to the exact built files, reference and captured frames. A changed build or
 reference makes its old result stale. Missing coverage, malformed or unsupported evidence,
-failed collection, an unavailable judge and any mismatch block completion and publishing.
+failed collection, an unavailable judge and any mismatch fail `visual_quality`. It is a store rule:
+a test publish goes ahead with a `storeWarnings` entry; a store release needs it passed.
 Report the named failing region and reason, fix it, then collect and check again.
 
-The installed CLI requires the collected result in `play_gate`, `play_review`, completion and publishing.
+The installed CLI records the collected result in `play_gate` and reports it at completion and publishing.
 Register the already accepted audit before editing with `visual_reference_register`; follow
 [Required play evidence](required-evidence.md). A canvas reference comes only from
 `visual_reference_capture`. Registering a reference records existing approval and does
-not create another phase approval gate. Unsupported engine evidence still blocks.
+not create another phase approval gate. Unsupported engine evidence still fails.
 
 ### Checker contract
 
@@ -212,7 +213,7 @@ const session = await recorder.sessionEvidence({buildDirectory: dist, buildUrl})
 The checker takes `sessions` beside `observations`. It fails on `canvas text used a system font`,
 `actual font set mismatch`, `missing or failed art: <path>` and `adapter mismatch`. Text drawn
 before its web font loaded and a glyph outside the shipped fonts both use a system font. A changed
-navigation script, region order or `area` blocks.
+navigation script, region order or `area` fails.
 
 The recorder refuses these cases, so the result stays `unverified`: a late or forged recorder, a
 restyled font probe, a second document in one session, a child frame or popup, a shared or service

@@ -91,12 +91,14 @@ should be explained by this change, and a `foreign` line (the live page loads fi
 the live game came from other source; find it before publishing.
 
 **Fresh onboarding.** Follow `skills/game-design/onboarding.md` and run its `playOnboarding` assertion on this
-final built page, desktop and phone. A failed or unmeasured guided start or unlock schedule blocks this workflow.
-The remote `play_gate` does not yet enforce the helper result; report it separately.
+final built page, desktop and phone. A failed or unmeasured guided start or unlock schedule warns at a test publish.
+Clear its `guided_onboarding` warning before a store build.
 
 **Played on record.** `publish_upload` refuses (`play_gate_missing`, `_failed`, `_unreviewed` or `_stale`) a `dist/`
 that `play_gate` and `play_review` have not passed. If this build was not played yet, do it now, as `/make-game`
-says: `play_gate({gameDir, buildId, desktop, phone})`, fix every failed check, then `play_review`.
+says: `play_gate({gameDir, buildId, desktop, phone})`, fix every blocking play check, then `play_review`.
+A failed store rule (`guided_onboarding`, `visual_quality`) does not stop a test publish: tell the user each
+`storeWarnings` entry and that it must pass before a store release.
 
 **The files.** `Bash`: `node <pluginRoot>/skills/phases/polish/precheck.mjs {gameDir}` → `{ok, files, problems}`.
 - Exit 0: pass `files` to `publish_game` exactly as printed. It holds every file under `dist/` as `{path, size}`.
