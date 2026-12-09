@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.128 — 2026-12-09
+
+- The analytics privacy page now says how long play data is kept: "Raw events are deleted after 90 days. Recovery backups may be kept longer." Games with no analytics (made for children) do not get the line.
+- `/analytics` rewrites an existing onGame privacy page on its next run to add the line. A page the maker wrote is still kept as it is.
+
 ## 1.7.127 — 2026-12-08
 
 - New skill `character-cloth`: a rigged GLB character gets a cape, apron or skirt that swings in its walk or run,
