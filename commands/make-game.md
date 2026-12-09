@@ -146,6 +146,19 @@ A maker who said not to stop for reviews asked for another mode; judge which.
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.
 
+## Small edits take the fast path
+
+A small edit to a built game is a text, colour or number change with no new mechanic, screen or level.
+YOU judge that from the request. The fast path replaces these steps of the sections below:
+- Do not call `intake_context`. Set `personalization.userKnown` from the game's own build history.
+- Skip the analytics check and the bottom-menu icon check. Publishing still runs both.
+- Run `npm ci` only when `node_modules` is missing.
+- Check the change on one phone size, 390×844, with one screenshot.
+- Call `state_init` and one `state_advance` before the edit. Send no trace event before the end.
+- After `play_gate` with `skip: {reason, smallEdit: true}`, send the whole record in one `trace_emit`:
+  `name: "build.start"`, then in `then` and in order: `user.prompt`, `phase.code.start`, `phase.output`,
+  `phase.code.done` and `build.done`. Then call `profile_record_build`.
+
 ## Keep the game's identity and record its phases
 
 Before the first request-derived account write, including registration, show the notice once: "ℹ️ Build details
