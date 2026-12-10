@@ -63,4 +63,5 @@ The game never asks for or sends age or gender.
 ## Privacy policy link
 
 Both stores ask for a privacy policy URL. Use the published game's `/privacy.html`, which the analytics upgrade
-writes to `public/privacy.html`.
+writes to `public/privacy.html`. A Unity game gets the same page as `privacy.html` at its project root; host it at a
+public address and use that URL.

@@ -4,7 +4,9 @@
 
 - `/analytics` adds onGame analytics to a Unity project. `skills/analytics/unity.mjs` downloads the package
   `com.ongame.telemetry` from the telemetry host into `Packages/`, adds it to `Packages/manifest.json` and writes its
-  config. A children's game gets no config, so nothing is sent. Needs the telemetry host to serve
+  config. A children's game gets no config, so nothing is sent. Both get `privacy.html` at the project root, the same
+  page web games serve; the command adds the Analytics switch (`OngameTelemetry.SetConsent`) and names the store
+  labels. Needs the telemetry host to serve
   `com.ongame.telemetry.tgz` (gamebyte-ai/ongame, i_iwqay0za); until then the script exits 6.
 
 ## 1.7.138 — 2026-12-10

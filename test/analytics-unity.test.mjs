@@ -14,6 +14,8 @@ import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { test, after } from 'node:test';
 
+import { renderPrivacy } from '../skills/analytics/upgrade.mjs';
+
 const SCRIPT = path.resolve(import.meta.dirname, '../skills/analytics/unity.mjs');
 const TGZ = zlib.gzipSync(Buffer.from('package/package.json'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'analytics-unity-'));
@@ -37,6 +39,7 @@ test('installs the package and config once, and children removes the config', as
   const dir = path.join(tmp, 'game');
   fs.mkdirSync(path.join(dir, 'Packages'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'ProjectSettings'));
+  fs.writeFileSync(path.join(dir, 'ProjectSettings/ProjectSettings.asset'), 'PlayerSettings:\n  productName: Demo Game\n');
   fs.writeFileSync(path.join(dir, 'Packages/manifest.json'), '{"dependencies":{"com.unity.ugui":"2.0.0"}}');
   const { port } = server.address();
   const args = [dir, '--sdk-url', `http://127.0.0.1:${port}/sdk.js?v=1`, '--ingest-key', 'k.sig',
@@ -44,7 +47,9 @@ test('installs the package and config once, and children removes the config', as
 
   const first = await run(...args);
   assert.equal(first.code, 0);
-  assert.equal(first.out.changed.length, 3);
+  assert.equal(first.out.changed.length, 4);
+  const privacy = () => fs.readFileSync(path.join(dir, 'privacy.html'), 'utf8');
+  assert.equal(privacy(), renderPrivacy('Demo Game', 'general', false));
   assert.deepEqual(fs.readFileSync(path.join(dir, 'Packages/com.ongame.telemetry.tgz')), TGZ);
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'Packages/manifest.json'), 'utf8'));
   assert.equal(manifest.dependencies['com.ongame.telemetry'], 'file:com.ongame.telemetry.tgz');
@@ -54,9 +59,13 @@ test('installs the package and config once, and children removes the config', as
 
   assert.deepEqual((await run(...args)).out.changed, []);
 
+  assert.deepEqual((await run(...args, '--opt-out', 'yes')).out.changed, ['privacy.html']);
+  assert.equal(privacy(), renderPrivacy('Demo Game', 'general', true));
+
   const kids = await run(dir, '--audience', 'children');
   assert.equal(kids.code, 0);
   assert.equal(fs.existsSync(path.join(dir, 'Assets/Resources/OngameTelemetry/config.json')), false);
+  assert.equal(privacy(), renderPrivacy('Demo Game', 'children', false));
 });
 
 test('refuses a folder that is not a Unity project', async () => {
