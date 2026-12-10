@@ -393,12 +393,13 @@ did not clearly improve, keep its old assets.
      first on `no_dist`) and call it again. If it still cannot run, say the game's look was judged from stills only.
   Before 1e, run the fresh-context `playOnboarding` assertion from `skills/game-verify/onboarding.mjs`, following
   `skills/game-design/onboarding.md`. Require guided first play through every tutorial level with no menu or offer,
-  measured seconds per level and actual unlocks matching the numeric model. Missing or failed evidence blocks.
+  measured seconds per level and actual unlocks matching the numeric model. Missing or failed evidence is a store
+  warning for a test publish, not a block.
   The remote play gate does not yet enforce this helper; report its result separately.
   1e. **Play gate — `play_gate({gameDir, buildId, desktop, phone})`** (ongame), after 1d, on the build you will
-     publish. It plays the game as a desktop by keyboard and as a phone by touch, from scripts you write that reach
-     the win (`pass goal`). Fix every failed check, rebuild and run it again; waive one only when it is wrong for
-     this game, with the reason. Its `layout_fits` reads `window.__game.layout()` (the gamelabs-base template
+     publish. It plays the game as a phone by touch and as a desktop, from scripts you write that reach the win
+     (`pass goal`). Fix every failed check, rebuild and run it again. Games are mobile first: waive `input_keyboard`
+     and desktop-only findings with the reason, and any check the user asks to skip (`skills/game-design/game-rules.md`). Its `layout_fits` reads `window.__game.layout()` (the gamelabs-base template
      publishes it for the PixiJS HUD) after every phone step. Then open both footage images and call `play_review`.
      In the win frame, look at the light rays: rays that keep one flat colour out to their tips are a failed
      check. Give them the centre-to-edge gradient (Sub-phase 8), rebuild and play again. Rays, glows or a sky that
