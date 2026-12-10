@@ -63,3 +63,17 @@ test('refuses a folder that is not a Unity project', async () => {
   const r = await run(tmp, '--audience', 'children');
   assert.equal(r.code, 2);
 });
+
+test('a failed download writes no file', async () => {
+  const dir = path.join(tmp, 'no-host');
+  fs.mkdirSync(path.join(dir, 'Packages'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'ProjectSettings'));
+  fs.writeFileSync(path.join(dir, 'Packages/manifest.json'), '{}');
+  const { port } = server.address();
+  const r = await run(dir, '--sdk-url', `http://127.0.0.1:${port}/missing/sdk.js`, '--ingest-key', 'k',
+    '--endpoint', 'https://t.example/ingest', '--game-id', 'demo');
+  assert.equal(r.code, 6);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'Packages')), ['manifest.json']);
+  assert.equal(fs.readFileSync(path.join(dir, 'Packages/manifest.json'), 'utf8'), '{}');
+  assert.equal(fs.existsSync(path.join(dir, 'Assets')), false);
+});
