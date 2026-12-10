@@ -43,10 +43,26 @@ description: Game concept — vision, core loop, target audience + visual placeh
    the storyboard is what makes it share a world, and it is what the generated frames are later checked against
    row by row instead of by eye.
 
+   **Follow our template, not a blank page.** A concept must read as one of our games. Its screens keep the
+   chosen template's layout: the HUD positions, the menu structure, the button places and the bottom bar.
+   The theme, the characters, the palette and the art change; the screen structure does not.
+   - Take 2-3 screenshots of the chosen template's preview (`/make-game`, "Play the closest template first") at
+     390×844: the menu, gameplay with the HUD and result screens it has. Save them in
+     `{gameDir}/assets/reference/template/`.
+   - Add 2-3 screenshots of the analysed or source game, when the request has one, for the genre.
+   - Upload each picture with `forge_reference` → `reference_upload` → `assetId`.
+   - No template preview on disk means the concept has no template input. Fetch and serve the closest start first.
+
    **Consistency chain (mandatory — set members must speak one language):**
    1. Generate the ANCHOR first — the most representative in-game moment:
-      `forge_request(kind="2d-static", prompt="<ART-direction + that moment>", aspectRatio=<game orientation>)`.
-      The returned asset's **`meta.assetId`** is the set's style anchor.
+      `forge_request(kind="2d-static", editOf=[<template screenshot ids>, <source game ids>],
+      prompt="<ART-direction + that moment>. Keep the first reference's screen layout: the same HUD positions,
+      menu structure, button places and bottom bar. Change only the theme and the art.", aspectRatio=<game orientation>)`.
+      A prompt-only anchor is not accepted. The returned asset's **`meta.assetId`** is the set's style anchor.
+   1a. **Check the anchor against the template before you go on.** Open it beside the template screenshot.
+      Compare the HUD positions, the menu structure, the button places and the bottom bar.
+      On a clear difference, re-forge once with the same `editOf` and name the difference in the prompt.
+      Never show the maker a concept screen that does not follow the template. Check each set member the same way.
    2. Generate EVERY other set member in **ONE `forge_batch({ specs:[...] })` call**, each spec with
       `editOf = <that assetId>` and a prompt describing only the DIFFERENCE ("same game, same style — the main
       menu screen with the logo and a PLAY button"). The server parallelizes the set; never generate members as
@@ -56,8 +72,8 @@ description: Game concept — vision, core loop, target audience + visual placeh
    **If the user SHARED an image** (a screenshot/artwork of the game they want): use IT as the style source instead
    of a generated anchor — copy it into `{gameDir}/assets/reference/`, call `forge_reference` →
    `{uploadUrl, token}`, then `reference_upload(gameDir, path, uploadUrl, token)` → `assetId`; use that
-   as `editOf` for the whole set. **Intent decides fidelity (your judgment, not a rule):** if the user wants a 1:1
-   remake of the shared game → derive visuals that MATCH the reference ("recreate this exact scene and style"); if
+   as `editOf` for the whole set, beside the template screenshots. Only a 1:1 remake drops them.
+   **Intent decides fidelity (your judgment, not a rule):** if the user wants a 1:1 remake of the shared game → derive visuals that MATCH the reference ("recreate this exact scene and style"); if
    they want their own game inspired by it → ADAPT ("in the style of the reference, but <our game's own identity>").
    Asset generation gated/unavailable → gray-box placeholder (flag it; never present gray-box as done).
 3b. **LOCK THE LOOK before any asset wave — write `docs/ART_DIRECTION.md`:** follow `skills/game-concept/SKILL.md`, "Lock the look".
