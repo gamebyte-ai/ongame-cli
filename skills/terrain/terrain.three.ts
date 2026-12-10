@@ -15,16 +15,15 @@ import * as THREE from 'three';
  */
 export function heightGrid(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number,
   grid = 256, radius = 2, smooth = 3): Float32Array {
-  let h = new Float32Array(grid * grid);
+  const h = new Float32Array(grid * grid);
+  const lum = (px: number, py: number) => {
+    const k = (py * width + px) * 4;
+    return 0.2126 * rgba[k] + 0.7152 * rgba[k + 1] + 0.0722 * rgba[k + 2];
+  };
   for (let j = 0; j < grid; j++) {
+    const y = (j / (grid - 1)) * (height - 1), y0 = Math.floor(y), y1 = Math.min(y0 + 1, height - 1), fy = y - y0;
     for (let i = 0; i < grid; i++) {
-      const x = (i / (grid - 1)) * (width - 1), y = (j / (grid - 1)) * (height - 1);
-      const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(x0 + 1, width - 1), y1 = Math.min(y0 + 1, height - 1);
-      const fx = x - x0, fy = y - y0;
-      const lum = (px: number, py: number) => {
-        const k = (py * width + px) * 4;
-        return 0.2126 * rgba[k] + 0.7152 * rgba[k + 1] + 0.0722 * rgba[k + 2];
-      };
+      const x = (i / (grid - 1)) * (width - 1), x0 = Math.floor(x), x1 = Math.min(x0 + 1, width - 1), fx = x - x0;
       const top = lum(x0, y0) * (1 - fx) + lum(x1, y0) * fx, bottom = lum(x0, y1) * (1 - fx) + lum(x1, y1) * fx;
       h[j * grid + i] = top * (1 - fy) + bottom * fy;
     }
@@ -35,7 +34,7 @@ export function heightGrid(rgba: Uint8ClampedArray | Uint8Array, width: number, 
     blurAxis(tmp, h, grid, radius, grid, 1);
   }
   let lo = Infinity, hi = -Infinity;
-  for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  for (let k = 0; k < h.length; k++) { if (h[k] < lo) lo = h[k]; if (h[k] > hi) hi = h[k]; }
   const span = hi - lo || 1;
   for (let k = 0; k < h.length; k++) h[k] = (h[k] - lo) / span;
   return h;
@@ -58,7 +57,7 @@ export interface TerrainOptions {
   grid: number;                // the grid heightGrid() used
   size?: number;               // world width in metres (default 400)
   heightScale?: number;        // height of a white pixel in metres (default 60)
-  waterLevel?: number;         // 0..1 on the height map; 0 = no water (default 0.06)
+  waterLevel?: number;         // 0..1 on the height map (default 0.06)
   sun?: THREE.Vector3;         // direction toward the sun
   skyTop?: THREE.Color; skyHorizon?: THREE.Color; deepWater?: THREE.Color; // three keeps Color in linear
 }
@@ -95,7 +94,7 @@ export function createTerrain(o: TerrainOptions) {
     uWaterY: { value: level * scale },
   };
   const terrainMat = new THREE.ShaderMaterial({
-    uniforms: { ...shared, uAerial: { value: o.aerial }, uDeep: { value: deep }, uSize: { value: size } },
+    uniforms: { ...shared, uAerial: { value: o.aerial }, uDeep: { value: deep } },
     vertexShader: /* glsl */`
       varying vec3 vWorld; varying vec3 vNormal; varying vec2 vUv;
       void main() {
@@ -104,7 +103,7 @@ export function createTerrain(o: TerrainOptions) {
         gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform sampler2D uAerial; uniform vec3 uSun, uHorizon, uDeep; uniform float uFar, uWaterY, uSize;
+      uniform sampler2D uAerial; uniform vec3 uSun, uHorizon, uDeep; uniform float uFar, uWaterY;
       varying vec3 vWorld; varying vec3 vNormal; varying vec2 vUv;
       ${NOISE}
       void main() {
@@ -126,62 +125,59 @@ export function createTerrain(o: TerrainOptions) {
   });
   group.add(new THREE.Mesh(ground, terrainMat));
 
-  const disposables: { dispose(): void }[] = [ground, terrainMat];
-  if (level > 0) {
-    // The heights again as a texture, so the water knows how deep it is and fades at the shore.
-    // Half floats: WebGL2 filters them on every phone, full floats only with an extension (a blocky shore without).
-    const half = Uint16Array.from(o.heights, (v) => THREE.DataUtils.toHalfFloat(v));
-    const heightTex = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
-    heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
-    heightTex.needsUpdate = true;
-    const waterGeo = new THREE.PlaneGeometry(far * 2, far * 2, 1, 1);
-    waterGeo.rotateX(-Math.PI / 2);
-    const waterMat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false,
-      uniforms: { ...shared, uHeights: { value: heightTex }, uScale: { value: scale }, uSize: { value: size },
-        uSkyTop: { value: skyTop }, uDeep: { value: deep }, uEdge: { value: far } },
-      vertexShader: /* glsl */`
-        uniform float uWaterY; varying vec3 vWorld;
-        void main() {
-          vWorld = (modelMatrix * vec4(position, 1.0)).xyz; vWorld.y = uWaterY;
-          gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
-        }`,
-      fragmentShader: /* glsl */`
-        uniform sampler2D uHeights; uniform vec3 uSun, uHorizon, uSkyTop, uDeep;
-        uniform float uTime, uFar, uWaterY, uScale, uSize, uEdge;
-        varying vec3 vWorld;
-        ${NOISE}
-        float waves(vec2 p) {
-          return fbm(p * 0.09 + vec2(uTime * 0.04, uTime * 0.025)) + 0.5 * fbm(p * 0.31 - vec2(uTime * 0.07, -uTime * 0.05));
-        }
-        void main() {
-          float e = 0.6;
-          vec2 p = vWorld.xz;
-          float dist = length(cameraPosition - vWorld);
-          vec2 slope = vec2(waves(p - vec2(e, 0)) - waves(p + vec2(e, 0)), waves(p - vec2(0, e)) - waves(p + vec2(0, e)));
-          slope /= 1.0 + dist / 150.0;                              // calmer far away: no glint sparkle at the horizon
-          vec3 nrm = normalize(vec3(slope.x, 2.2 * e, slope.y));
-          vec3 view = (cameraPosition - vWorld) / dist;
-          float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nrm, view), 0.0), 5.0);
-          vec3 r = reflect(-view, nrm);
-          vec3 sky = mix(uHorizon, uSkyTop, clamp(r.y * 2.0, 0.0, 1.0));
-          vec3 col = mix(uDeep, sky, fres);
-          col += vec3(1.0, 0.92, 0.8) * pow(max(dot(r, uSun), 0.0), 220.0) * 3.0;   // sun glint
-          vec2 uv = p / uSize + 0.5;
-          float ground = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 0.0 : texture2D(uHeights, uv).r * uScale;
-          float depth = uWaterY - ground;
-          float shore = 1.0 - smoothstep(0.0, 0.9, depth);
-          float foam = shore * smoothstep(0.55, 0.85, noise(p * 0.8 + uTime * 0.3));
-          col = mix(col, vec3(0.9), foam * 0.5);
-          float alpha = smoothstep(0.0, 1.5, depth); // see-through only in the shallows: the sea beyond the map looks the same
-          alpha *= 1.0 - smoothstep(0.6, 1.0, length(p) / uEdge); // the plane's edge melts into the sky
-          col = haze(col, vWorld, uHorizon, uFar);
-          gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), max(alpha, foam * 0.6));
-        }`,
-    });
-    group.add(new THREE.Mesh(waterGeo, waterMat));
-    disposables.push(heightTex, waterGeo, waterMat);
-  }
+  // The heights again as a texture, so the water knows how deep it is and fades at the shore.
+  // Half floats: WebGL2 filters them on every phone, full floats only with an extension (a blocky shore without).
+  const half = Uint16Array.from(o.heights, (v) => THREE.DataUtils.toHalfFloat(v));
+  const heightTex = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType);
+  heightTex.magFilter = heightTex.minFilter = THREE.LinearFilter;
+  heightTex.needsUpdate = true;
+  const waterGeo = new THREE.PlaneGeometry(far * 2, far * 2, 1, 1);
+  waterGeo.rotateX(-Math.PI / 2);
+  const waterMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { ...shared, uHeights: { value: heightTex }, uScale: { value: scale }, uSize: { value: size },
+      uSkyTop: { value: skyTop }, uDeep: { value: deep } },
+    vertexShader: /* glsl */`
+      uniform float uWaterY; varying vec3 vWorld;
+      void main() {
+        vWorld = (modelMatrix * vec4(position, 1.0)).xyz; vWorld.y = uWaterY;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D uHeights; uniform vec3 uSun, uHorizon, uSkyTop, uDeep;
+      uniform float uTime, uFar, uWaterY, uScale, uSize;
+      varying vec3 vWorld;
+      ${NOISE}
+      float waves(vec2 p) {
+        return fbm(p * 0.09 + vec2(uTime * 0.04, uTime * 0.025)) + 0.5 * fbm(p * 0.31 - vec2(uTime * 0.07, -uTime * 0.05));
+      }
+      void main() {
+        float e = 0.6;
+        vec2 p = vWorld.xz;
+        float dist = length(cameraPosition - vWorld);
+        float w = waves(p);
+        vec2 slope = 2.0 * vec2(w - waves(p + vec2(e, 0)), w - waves(p + vec2(0, e)));
+        slope /= 1.0 + dist / 150.0;                              // calmer far away: no glint sparkle at the horizon
+        vec3 nrm = normalize(vec3(slope.x, 2.2 * e, slope.y));
+        vec3 view = (cameraPosition - vWorld) / dist;
+        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(nrm, view), 0.0), 5.0);
+        vec3 r = reflect(-view, nrm);
+        vec3 sky = mix(uHorizon, uSkyTop, clamp(r.y * 2.0, 0.0, 1.0));
+        vec3 col = mix(uDeep, sky, fres);
+        col += vec3(1.0, 0.92, 0.8) * pow(max(dot(r, uSun), 0.0), 220.0) * 3.0;   // sun glint
+        vec2 uv = p / uSize + 0.5;
+        float ground = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) ? 0.0 : texture2D(uHeights, uv).r * uScale;
+        float depth = uWaterY - ground;
+        float shore = 1.0 - smoothstep(0.0, 0.9, depth);
+        float foam = shore * smoothstep(0.55, 0.85, noise(p * 0.8 + uTime * 0.3));
+        col = mix(col, vec3(0.9), foam * 0.5);
+        float alpha = smoothstep(0.0, 1.5, depth); // see-through only in the shallows: the sea beyond the map looks the same
+        alpha *= 1.0 - smoothstep(0.6, 1.0, length(p) / uFar); // the plane's edge melts into the sky
+        col = haze(col, vWorld, uHorizon, uFar);
+        gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), max(alpha, foam * 0.6));
+      }`,
+  });
+  group.add(new THREE.Mesh(waterGeo, waterMat));
 
   const skyGeo = new THREE.SphereGeometry(far * 1.2, 32, 16); // keep the camera's far plane beyond this
   const skyMat = new THREE.ShaderMaterial({
@@ -203,7 +199,7 @@ export function createTerrain(o: TerrainOptions) {
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.renderOrder = -1;
   group.add(skyMesh);
-  disposables.push(skyGeo, skyMat);
+  const disposables = [ground, terrainMat, heightTex, waterGeo, waterMat, skyGeo, skyMat];
 
   return {
     group,
