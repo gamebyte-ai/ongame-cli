@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.141 — 2026-12-10
+
+- New skill `terrain`: a 3D landscape from two forge `2d-static` pictures. forge turns a painted layout into a
+  top-down aerial photo, then the photo into a height map that lines up with it. `skills/terrain/terrain.three.ts`
+  lifts a grid by the height map and adds moving water with sun glint and shore foam, a sky and haze. `make-game`
+  points outdoor three.js games and 3D menu backdrops to it. `test/terrain.test.mjs` checks the height smoothing.
+
 ## 1.7.140 — 2026-12-10
 
 - Store and desktop checks no longer stop a prototype or a test publish. `skills/game-design/game-rules.md` makes

@@ -419,6 +419,10 @@ that keeps the pieces readable, and keep it there only if the game holds 55 fps 
 off the play screen. Without WebGL2 the game keeps its gradient. If `template_get` answers gated, keep the gradient
 and never write a shader from memory. Before calling the game done, watch the effect draw and name it in your summary.
 
+**An outdoor 3D world is two forge pictures.** A three.js game set on an island, a coast or a valley, or a 3D
+world map behind a menu, gets its land from `skills/terrain/SKILL.md`: a flat-colour layout, a `2d-static` aerial photo
+made from it, a `2d-static` height map made from the photo, and `terrain.three.ts` for the ground, moving water and sky.
+
 **Living effects fit the scene.** A web game set on water, in rain or under a night sky gets a moving backdrop
 from the ready-made shader effects, never a shader written from memory. Sea → `deep-water-swell`, river →
 `river-riffle`, rain on water → `rain-rings-on-a-pond`, night sky → `zodiacal-dust-disk`, a bomb or boss hit →
