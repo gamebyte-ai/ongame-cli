@@ -61,8 +61,8 @@ sizes of the `/make-game` phone check and open every image before calling it pas
 
 - A signal at the start of a run is not the verdict: wait for the run to end, then check the evidence is from this
   run (timestamp), it ended cleanly, and later effects happened.
-- **A failed or unmeasured gate blocks.** Say "this gate failed"; never recommend a publish over it, and never move
-  it to "known deviations" silently.
+- **Say plainly when a gate failed or was not measured**, and never move it to "known deviations" silently. A store
+  rule or desktop check that fails is advice for a prototype or a test publish (`game-design/game-rules.md`).
 
 ## 5. Before a web publish or a store build: the latest line
 

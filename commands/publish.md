@@ -97,6 +97,8 @@ Clear its `guided_onboarding` warning before a store build.
 **Played on record.** `publish_upload` refuses (`play_gate_missing`, `_failed`, `_unreviewed` or `_stale`) a `dist/`
 that `play_gate` and `play_review` have not passed. If this build was not played yet, do it now, as `/make-game`
 says: `play_gate({gameDir, buildId, desktop, phone})`, fix every blocking play check, then `play_review`.
+Games are mobile first: waive desktop checks (`input_keyboard`, desktop-only findings) and any check the user asks
+to skip, with the reason (`skills/game-design/game-rules.md`).
 A failed store rule (`guided_onboarding`, `visual_quality`) does not stop a test publish: tell the user each
 `storeWarnings` entry and that it must pass before a store release.
 

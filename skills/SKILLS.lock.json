@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.139",
+  "pluginVersion": "1.7.140",
   "generatedAt": "2026-12-10",
   "skills": {
     "analytics": {
@@ -58,8 +58,8 @@
       "lines": 95
     },
     "game-verify": {
-      "sha256": "9ef2c82b2912b3fac7f96968e33e8255088ee6e474b7d9bea66ac62564c8075c",
-      "bytes": 6175,
+      "sha256": "7108f15db2778f279f382e5a850eede49866d35c90a16763439da8f006a3d8de",
+      "bytes": 6248,
       "lines": 86
     },
     "gradients": {
@@ -128,9 +128,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "2dd9ee83f46a0eb3f403c9c2dd769ac652f0c579e01f44a96f48eebef6366b64",
-      "bytes": 53274,
-      "lines": 530
+      "sha256": "1c1227856525cd621ed582c174d4b22dc36111e142c88130b965199a0529f5f9",
+      "bytes": 53408,
+      "lines": 531
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",

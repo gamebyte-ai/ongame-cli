@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.140 — 2026-12-10
+
+- Store and desktop checks no longer stop a prototype or a test publish. `skills/game-design/game-rules.md` makes
+  the game rules (onboarding, visual quality, sound, phone checks) required only for a polished, store-ready game
+  the user asked for, and before a store build. Otherwise they are advice: the agent tells the user and publishes.
+- Games are mobile first. `play_gate` desktop checks (`input_keyboard`, desktop-only findings) are waived with a
+  reason, and any waivable check the user asks to skip is waived. The desktop script can repeat the phone taps.
+- The CLI still requires one `play_gate` run and `play_review` before `publish_upload`; console errors still block.
+
 ## 1.7.139 — 2026-12-10
 
 - `/analytics` adds onGame analytics to a Unity project. `skills/analytics/unity.mjs` downloads the package
