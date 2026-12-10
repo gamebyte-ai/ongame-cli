@@ -1,6 +1,7 @@
 # Guided first play, then measured feature unlocks
 
-This rule applies to every new game and every later change. It belongs with the shared game rules in this directory.
+This rule applies to a polished, store-ready game and before a store build. For a prototype or a test publish it is
+advice (`game-rules.md`). It belongs with the shared game rules in this directory.
 
 **First launch opens directly into a step-by-step tutorial, never the main menu.** Play the first four or five
 levels back to back, tuned to the game. Teach by doing: a cue, the player's action, feedback, then the next cue.
@@ -74,8 +75,8 @@ allowed: `history.pushState` for the phone's back key, a hash change, and the ba
 Save the returned report: it contains raw events,
 measured seconds per completed level, and the computed schedule. Each observed level must stay within 25% of
 its recorded scripted duration; drift fails and requires remeasurement, not a wider tolerance. This consistency
-check does not predict human pacing. Missing instrumentation is unverified and blocks
-completion; never call it a pass. Review the real transition wiring and the footage: this helper checks explicit
+check does not predict human pacing. Missing instrumentation is unverified, a store
+warning; never call it a pass. Review the real transition wiring and the footage: this helper checks explicit
 runtime evidence, not screen meaning inferred from pixels or words.
 
 Run this before `play_gate` on the same final build, and report both results. A failed or unmeasured onboarding

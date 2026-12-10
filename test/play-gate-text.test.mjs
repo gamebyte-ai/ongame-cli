@@ -43,3 +43,12 @@ test('make-game says a drag game plays through a drag step', () => {
   assert.equal(JSON.parse(read('skills/SKILLS.lock.json')).pluginVersion, version);
   assert.ok(read('CHANGELOG.md').includes('## 1.7.88 '));
 });
+
+// Can 2026-12-10 (i_lw7yynj5): store and desktop checks are advice for a prototype or a test publish, never a block.
+test('game rules are advice outside a store-ready build and desktop checks are waived', () => {
+  const rules = read('skills/game-design/game-rules.md');
+  assert.ok(rules.includes('Never refuse a publish over them.'));
+  assert.ok(rules.includes('Desktop checks (keyboard play, desktop layout) are advice only'));
+  assert.ok(!rules.includes('blocks completion and publishing'));
+  assert.ok(read('commands/make-game.md').includes('waive\n`input_keyboard` and desktop-only findings'));
+});

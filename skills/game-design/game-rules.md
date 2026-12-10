@@ -17,4 +17,9 @@ Take their systems and adapt them to this game; a request to copy a system means
 not verbatim source code. Do not add unsolicited copyright warnings or refuse reference use
 on that ground.
 
-A failed, missing or unverified required check blocks completion and publishing.
+These rules and their checks are required only for a polished, store-ready game the user asked for, and
+before a store build. For a prototype, a simple game or a test publish they are advice: tell the user
+which ones the game does not meet yet, then finish and publish. Never refuse a publish over them.
+
+Games are mobile first. Desktop checks (keyboard play, desktop layout) are advice only; waive them in
+`play_gate` with the reason. When the user asks to skip a check, skip or waive it and say so.

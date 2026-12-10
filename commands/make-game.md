@@ -308,7 +308,7 @@ files are not on disk, apply the same five lessons: a purchase needs a loss to r
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
 big boards in parts; copy a proven core and win on the curve, economy and ads.
 
-**Guided first play and paced unlocks are required for every game.** Follow `skills/game-design/onboarding.md`: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Record scripted seconds per level, test the numeric unlock model, and run its fresh-context browser assertion before `play_gate` on the final build. Missing or failed evidence blocks completion.
+**Guided first play and paced unlocks are required for a store-ready game** (advice for a prototype, see `skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md`: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Record scripted seconds per level, test the numeric unlock model, and run its fresh-context browser assertion before `play_gate` on the final build. Missing or failed evidence is a store warning, not a block.
 
 ## Design the game's rules before its content
 
@@ -438,7 +438,8 @@ If verification is unavailable, state what remains unverified. Do not mark a nat
 evidence, and do not claim a phase or review happened when it did not.
 Before saying done, follow `skills/game-verify/SKILL.md`: the test pass and fail counts before and after the change,
 a proof run with real input on the built page, every screen at its fullest, and a verdict only after the run ends.
-Before calling a web game done, check it as a phone. The onGame launch card (the `credit` skill) is required in every game,
+Before calling a web game done, check it as a phone. The checks below are required for a store-ready game; for a
+prototype, report what fails as advice and go on. The onGame launch card (the `credit` skill) is required in every game,
 not only published ones: run `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
 `node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it. Run
 `node <pluginRoot>/skills/gradients/check.mjs {gameDir}` and replace every stacked-shape fade it names with one
@@ -459,13 +460,15 @@ visual audit with `visual_reference_register` (a canvas game first collects it w
 evidence cannot be waived. It is a store rule: a test publish only warns (`storeWarnings`); fix it before a store release. Noninteractive loading and launch credit remain allowed.
 
 **A game is done only after it was played on record.** After the last build and before `build.done`, call
-`play_gate({gameDir, buildId, desktop, phone})`. Write both play scripts yourself: the shortest
-keyboard play (desktop) and touch play (phone) through all tutorial levels and the last scheduled unlock, reaching the win or goal. A game played by dragging a
+`play_gate({gameDir, buildId, desktop, phone})`. Write the play scripts yourself: the shortest
+touch play (phone), and as `desktop` the same steps (taps become mouse clicks) unless the game has keyboard controls, through all tutorial levels and the last scheduled unlock, reaching the win or goal. A game played by dragging a
 finger (connect letters, draw a line, pull a slingshot) uses a `drag` step through hit-area ids. The game prints `pass goal`
 there (`pattern:gamelabs-self-check`). `state: "blocked"` names the failed checks: fix the game, rebuild and call it
 again. `layout_fits` measures the phone layout at 360x640 and 390x844 (cut-off or covered text, controls under
-44x44 px) from `window.__game.layout()`, which the gamelabs-base template publishes. Waive a check only when it is
-wrong for this game, with the reason. On `"awaiting_review"`, open both footage
+44x44 px) from `window.__game.layout()`, which the gamelabs-base template publishes. Games are mobile first: waive
+`input_keyboard` and desktop-only findings with the reason, in `waive: [{check, reason}]`. Waive any other waivable
+check the user asks to skip, or one wrong for this game. For a prototype, waive a failing `layout_fits` or
+`nothing_offscreen` with the reason and report it as advice. On `"awaiting_review"`, open both footage
 images, then call `play_review` with what you saw. Rays on the end card that keep one flat colour out to their tips
 are a failed check: give them the gradient, rebuild and play again. `build.done` and `profile_record_build` are refused until it passed.
 A Unity game is played the same way: build it for WebGL into `{gameDir}/dist` (`-buildTarget WebGL`). It prints
