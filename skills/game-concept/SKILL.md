@@ -36,6 +36,9 @@ If later work requests substantial custom visuals or a new concept, apply the no
    look like. Call `knowledge_get({ key: "pattern:art-direction-contract" })` for how to measure those numbers from a
    reference and what to check first when fidelity is questioned. If it returns empty, continue with your own judgment.
 
+Concept pictures keep the chosen template's screen layout and are checked against it before the maker sees them:
+`skills/phases/concept/SKILL.md`, "Follow our template, not a blank page".
+
 ## Light design doc
 
 2. Generate a **light GDD** from CONCEPT.md: core loop, entities, controls, win/lose, screens (menu/play/gameover).
