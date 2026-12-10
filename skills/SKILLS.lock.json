@@ -113,8 +113,8 @@
       "lines": 436
     },
     "phases/concept": {
-      "sha256": "2b63e08cf008975d0cecb397424015f90a38e641fc17e61ece6e2514804ab414",
-      "bytes": 11767,
+      "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
+      "bytes": 11761,
       "lines": 91
     },
     "phases/docs": {

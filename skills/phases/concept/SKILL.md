@@ -47,7 +47,7 @@ description: Game concept — vision, core loop, target audience + visual placeh
    chosen template's layout: the HUD positions, the menu structure, the button places and the bottom bar.
    The theme, the characters, the palette and the art change; the screen structure does not.
    - Take 2-3 screenshots of the chosen template's preview (`/make-game`, "Play the closest template first") at
-     390×844: its main menu, its gameplay with the HUD, and its result screen. Save them in
+     390×844: the menu, gameplay with the HUD and result screens it has. Save them in
      `{gameDir}/assets/reference/template/`.
    - Add 2-3 screenshots of the analysed or source game, when the request has one, for the genre.
    - Upload each picture with `forge_reference` → `reference_upload` → `assetId`.
@@ -72,8 +72,8 @@ description: Game concept — vision, core loop, target audience + visual placeh
    **If the user SHARED an image** (a screenshot/artwork of the game they want): use IT as the style source instead
    of a generated anchor — copy it into `{gameDir}/assets/reference/`, call `forge_reference` →
    `{uploadUrl, token}`, then `reference_upload(gameDir, path, uploadUrl, token)` → `assetId`; use that
-   as `editOf` for the whole set, beside the template screenshots. Only a 1:1 remake drops them. **Intent decides fidelity (your judgment, not a rule):** if the user wants a 1:1
-   remake of the shared game → derive visuals that MATCH the reference ("recreate this exact scene and style"); if
+   as `editOf` for the whole set, beside the template screenshots. Only a 1:1 remake drops them.
+   **Intent decides fidelity (your judgment, not a rule):** if the user wants a 1:1 remake of the shared game → derive visuals that MATCH the reference ("recreate this exact scene and style"); if
    they want their own game inspired by it → ADAPT ("in the style of the reference, but <our game's own identity>").
    Asset generation gated/unavailable → gray-box placeholder (flag it; never present gray-box as done).
 3b. **LOCK THE LOOK before any asset wave — write `docs/ART_DIRECTION.md`:** follow `skills/game-concept/SKILL.md`, "Lock the look".
