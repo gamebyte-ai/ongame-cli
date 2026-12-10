@@ -1,11 +1,18 @@
 # Changelog
 
-## 1.7.138 — 2026-12-10
+## 1.7.139 — 2026-12-10
 
 - `/analytics` adds onGame analytics to a Unity project. `skills/analytics/unity.mjs` downloads the package
   `com.ongame.telemetry` from the telemetry host into `Packages/`, adds it to `Packages/manifest.json` and writes its
   config. A children's game gets no config, so nothing is sent. Needs the telemetry host to serve
   `com.ongame.telemetry.tgz` (gamebyte-ai/ongame, i_iwqay0za); until then the script exits 6.
+
+## 1.7.138 — 2026-12-10
+
+- Concept screens follow our game templates. The concept phase takes 2-3 screenshots of the chosen template's
+  preview and forges the anchor from them, with the source game's screens for the genre. The prompt keeps the
+  template's HUD, menu, buttons and bottom bar. Each screen is checked against the template and re-forged once
+  on a clear difference. `test/concept-template-text.test.mjs` checks the text.
 
 ## 1.7.137 — 2026-12-09
 

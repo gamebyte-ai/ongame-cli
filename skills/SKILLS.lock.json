@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.138",
+  "pluginVersion": "1.7.139",
   "generatedAt": "2026-12-10",
   "skills": {
     "analytics": {
@@ -43,9 +43,9 @@
       "lines": 96
     },
     "game-concept": {
-      "sha256": "7fb47bba69f94fe65589991482d0a13eab6011b4c0546f79b93421a36b5a8e13",
-      "bytes": 3748,
-      "lines": 48
+      "sha256": "18327e50db39135ccc6e637af53d6a0eaa70f89d5743112c7d45a6e2fd75b595",
+      "bytes": 3937,
+      "lines": 51
     },
     "game-design": {
       "sha256": "733b30cc90a03152850881b0753150f56baf07559374b12aca9501206e91530b",
@@ -113,9 +113,9 @@
       "lines": 436
     },
     "phases/concept": {
-      "sha256": "6a6eb1f7233108ebcaed46ae2b7e7ce47a0fd5edaa6270aee580dfb927fc5119",
-      "bytes": 10176,
-      "lines": 75
+      "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
+      "bytes": 11761,
+      "lines": 91
     },
     "phases/docs": {
       "sha256": "7c79bdd07931d3b98b8e9c3f4f540df3eace817c1f685be72ddf1e0e3d8c7595",
