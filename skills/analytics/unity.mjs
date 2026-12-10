@@ -19,6 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseArgs } from 'node:util';
 
 const PKG = 'com.ongame.telemetry';
 const TGZ = `${PKG}.tgz`;
@@ -29,12 +30,16 @@ function fail(code, error) {
   process.exit(code);
 }
 
-const [dir, ...rest] = process.argv.slice(2);
-const opts = {};
-for (let i = 0; i < rest.length; i += 2) {
-  if (!rest[i]?.startsWith('--') || rest[i + 1] === undefined) fail(2, `bad argument: ${rest[i]}`);
-  opts[rest[i].slice(2)] = rest[i + 1];
+let dir, opts;
+try {
+  const names = ['sdk-url', 'ingest-key', 'endpoint', 'game-id', 'audience'];
+  const parsed = parseArgs({ allowPositionals: true, options: Object.fromEntries(names.map((n) => [n, { type: 'string' }])) });
+  [dir] = parsed.positionals;
+  opts = parsed.values;
+} catch (e) {
+  fail(2, e.message);
 }
+if (opts.audience && !['general', 'children'].includes(opts.audience)) fail(2, '--audience must be general or children');
 if (!dir) fail(2, 'usage: unity.mjs <projectDir> --sdk-url U --ingest-key K --endpoint E --game-id G');
 const manifestPath = path.join(dir, 'Packages/manifest.json');
 if (!fs.existsSync(manifestPath) || !fs.existsSync(path.join(dir, 'ProjectSettings'))) {
@@ -70,14 +75,9 @@ if (!sdkUrl.pathname.endsWith('/sdk.js')) fail(2, 'sdk-url must end in /sdk.js, 
 sdkUrl.pathname = sdkUrl.pathname.replace(/sdk\.js$/, TGZ);
 sdkUrl.search = '';
 
-let tgz;
-try {
-  const res = await fetch(sdkUrl);
-  if (!res.ok) fail(6, `GET ${sdkUrl} answered ${res.status}`);
-  tgz = Buffer.from(await res.arrayBuffer());
-} catch (e) {
-  fail(6, `GET ${sdkUrl} failed: ${e.message}`);
-}
+const res = await fetch(sdkUrl).catch((e) => fail(6, `GET ${sdkUrl} failed: ${e.message}`));
+if (!res.ok) fail(6, `GET ${sdkUrl} answered ${res.status}`);
+const tgz = Buffer.from(await res.arrayBuffer());
 if (tgz[0] !== 0x1f || tgz[1] !== 0x8b) fail(6, `GET ${sdkUrl} did not return a .tgz`);
 
 const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
