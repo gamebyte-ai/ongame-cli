@@ -12,7 +12,28 @@ page and wires telemetry into `index.html`. A second run changes nothing. The ca
 ## 0. Which game
 
 The same as `/publish` step 0: a `package.json` plus `src/` in the working directory is the game. Otherwise
-`games_list`, then ask with `ask_user`. A Unity or native project: stop and say this command adds web analytics.
+`games_list`, then ask with `ask_user`. A Unity project (`Packages/manifest.json` plus `ProjectSettings/`): do the
+Unity section below instead of steps 1-5. Another native project: stop and say this command adds web and Unity
+analytics.
+
+## Unity
+
+1. Ask once with `ask_user`, as in step 2's exit 3: **"Is this game aimed at children?"**
+2. Children: `node <pluginRoot>/skills/analytics/unity.mjs {projectDir} --audience children`. Do not provision. Go to
+   step 5.
+3. General audience: settings has no analytics switch → add **Analytics** on/off calling
+   `OngameTelemetry.SetConsent(on)`. The package saves the answer and applies it at the next start, so no boot code
+   is needed. Then `telemetry_provision({gameId: <slug>, gameTitle: <visible title>, appVersion: <bundleVersion in
+   ProjectSettings/ProjectSettings.asset>})`, and run `node <pluginRoot>/skills/analytics/unity.mjs {projectDir}
+   --sdk-url <sdkUrl> --ingest-key <ingestKey> --endpoint <endpoint> --game-id <slug> --opt-out yes` with its
+   answer (`--opt-out no` if the game keeps no switch; the privacy page promises the switch only with yes).
+   It downloads `Packages/com.ongame.telemetry.tgz`, adds it to `Packages/manifest.json` and writes
+   `Assets/Resources/OngameTelemetry/config.json`. A second run with the same answer changes no file.
+   Exit 6: the telemetry host did not serve the package; report it and stop.
+4. Add the calls the package cannot see: `OngameTelemetry.Screen`, `LevelStart`/`LevelEnd`, `Economy`, `Tutorial`.
+   uGUI Button taps, sessions and the device block come by themselves. Commit the `.tgz` with the project.
+5. Both audiences get `privacy.html` at the project root, the same page a web game serves (`--title` sets its name).
+   Tell the maker where it goes and the store answers: `skills/analytics/store-labels.md`, "Privacy policy link".
 
 ## 1. Get shim v2
 
