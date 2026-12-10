@@ -52,7 +52,7 @@ function blurAxis(src: Float32Array, dst: Float32Array, grid: number, r: number,
 }
 
 export interface TerrainOptions {
-  aerial: THREE.Texture;       // the aerial photo, sRGB
+  aerial: THREE.Texture;       // the aerial photo, colorSpace = THREE.SRGBColorSpace
   heights: Float32Array;       // heightGrid() output
   grid: number;                // the grid heightGrid() used
   size?: number;               // world width in metres (default 400)
@@ -108,8 +108,7 @@ export function createTerrain(o: TerrainOptions) {
       ${NOISE}
       void main() {
         vec3 nrm = normalize(vNormal);
-        vec3 albedo = texture2D(uAerial, vUv).rgb;
-        albedo = pow(albedo, vec3(2.2));                            // the photo is sRGB; light it in linear
+        vec3 albedo = texture2D(uAerial, vUv).rgb;                  // linear: the GPU decodes the sRGB photo
         float grain = fbm(vWorld.xz * 0.35) * 0.5 + fbm(vWorld.xz * 2.1) * 0.5;
         albedo *= 0.82 + 0.36 * grain;                              // detail the photo has no pixels for up close
         float slope = 1.0 - nrm.y;
