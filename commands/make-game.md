@@ -143,6 +143,11 @@ code before the maker answers. When they say to build, register the code work as
 `gameId`, `entry: "continue"`, the `intent` you judge, `continues` set to this `buildId`, and `path: "concept-to-game"`.
 A maker who said not to stop for reviews asked for another mode; judge which.
 
+In that build, get level 1 playing first; the maker waits for it. Change the template's runner, rules and level code
+in place; never move them aside to rewrite them. Close `code` when level 1 plays, without a `play_gate`. Run `levels`
+next and keep it short, so the app can hand the game over. Do the rest in `docs`, after the hand-over: the other
+tutorial levels, timing and onboarding checks, shader extras, and the one `play_gate` before `build.done`.
+
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.
 

@@ -61,3 +61,14 @@ test('the code skill scaffolds a continuation that has no game code yet', () => 
   assert.ok(block.includes('wire in the assets listed in `docs/ASSETS.md`'));
   assert.ok(block.indexOf('DOES scaffold') < block.indexOf('SKIP THIS ENTIRE SECTION'), 'the exception is read first');
 });
+
+test('the build after a look pick hands level 1 over before the long work', () => {
+  const text = read('commands/make-game.md');
+  const i = text.indexOf('In that build, get level 1 playing first');
+  assert.ok(i > text.indexOf('`continues` set to this `buildId`'), 'it follows the continuation rule');
+  const block = text.slice(i, text.indexOf('## Small edits take the fast path'));
+  assert.match(block, /in place; never move them aside to rewrite them/);
+  assert.match(block, /Close `code` when level 1 plays, without a `play_gate`/);
+  assert.match(block, /Run `levels`\nnext/);
+  assert.match(block, /the one `play_gate` before `build.done`/);
+});

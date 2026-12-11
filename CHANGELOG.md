@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.142 — 2026-12-11
+
+- A concept-to-game build hands the first level over sooner. After the maker picks a look, `make-game` changes the
+  template's level code in place, closes `code` when level 1 plays, runs a short `levels` phase, and moves the
+  other tutorial levels, timing checks and the one `play_gate` to `docs`. The 0.2.69 Mac walk waited 14 min between
+  level 1 playing in the build and the app showing it.
+
 ## 1.7.141 — 2026-12-10
 
 - New skill `terrain`: a 3D landscape from two forge `2d-static` pictures. forge turns a painted layout into a
