@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.143",
+  "pluginVersion": "1.7.144",
   "generatedAt": "2026-12-12",
   "skills": {
     "analytics": {
@@ -13,9 +13,9 @@
       "lines": 27
     },
     "asset-anchor": {
-      "sha256": "9cbec768cbfb39d596249b8e9549a3951fbd89ad35fb43d5c3ac5c977f8514c4",
-      "bytes": 3890,
-      "lines": 56
+      "sha256": "7ec1841c2ef9e5163e91ef4fe33611f1521d358b3ccefa04cc2d4a6a664e62fb",
+      "bytes": 4298,
+      "lines": 61
     },
     "character-cloth": {
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",

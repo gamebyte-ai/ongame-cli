@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.144 — 2026-12-12
+
+- `asset-anchor`: a change request redraws only the assets it names, each anchored with `editOf` on the file the
+  user approved. Every other approved asset stays as it is. A redraw anchors on the option the user picked, never a
+  rejected one.
+
 ## 1.7.143 — 2026-12-12
 
 - `/publish` makes player data optional. When a game has no telemetry yet, it asks the maker with `ask_user`
