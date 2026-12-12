@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.143 — 2026-12-12
+
+- `/publish` makes player data optional. When a game has no telemetry yet, it asks the maker with `ask_user`
+  whether to add it. On no it publishes without it and says the build reports no player data. Telemetry never
+  blocks a publish.
+
 ## 1.7.142 — 2026-12-11
 
 - A concept-to-game build hands the first level over sooner. After the maker picks a look, `make-game` changes the
