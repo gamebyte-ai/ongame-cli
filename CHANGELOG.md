@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.143 — 2026-12-12
+
+- `asset-anchor`: a change request redraws only the assets it names, each anchored with `editOf` on the file the
+  user approved. Every other approved asset stays as it is. A redraw anchors on the option the user picked, never a
+  rejected one.
+
 ## 1.7.142 — 2026-12-11
 
 - A concept-to-game build hands the first level over sooner. After the maker picks a look, `make-game` changes the
