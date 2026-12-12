@@ -15,8 +15,7 @@ different language, and the game visibly stops being one game.
 **A change request redraws only what it names.** When the user asks to change some assets, list the ones the
 request names. Redraw only those, each with `editOf` on the file the user approved for it. Leave every other approved
 asset as it is: no restyle, no "refresh" and no full manifest re-run. When the user picked one of several options,
-anchor the redraw on the picked option, never on a rejected one. Field builds redid approved art up to 4 times
-because a one-picture change regenerated the set.
+anchor the redraw on the picked option, never on a rejected one.
 
 **Before ANY `forge_request`/`forge_batch`, go and find the relevant references. Do not generate first.**
 
