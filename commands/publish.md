@@ -35,6 +35,15 @@ offer `/make-game` instead. Do not try to route around it.
 **First, wire player telemetry** — into the SOURCE `index.html`, because the build copies it into `dist/`.
 Without this step the published game reports nothing about how people play it.
 
+Player data is the maker's choice and never blocks a publish. If the source `index.html` has no
+`__ONGAME_TELEMETRY__` config yet, ask the maker with `ask_user`: add player data to this version, or publish
+without it? Offer two options: **Add player data** and **Publish without it**.
+- **Add player data**, or the host cannot ask → do steps 0-4 below.
+- **Publish without it** → skip steps 0-4 and go on to the launch card. Say in the hand-over that this build
+  reports no player data, so its dashboard stays empty, and that `/analytics add` turns it on later.
+
+A game that already has telemetry keeps it: do steps 0-4 without asking.
+
 0. `Bash`: `node <pluginRoot>/skills/analytics/upgrade.mjs {gameDir}` → writes `public/privacy.html` and keeps it current.
    Exit 3 → ask the maker once whether the game is aimed at children (`skills/analytics/SKILL.md`), then run it again
    with `--audience`. Exit 5 → remove every script that sets `__ONGAME_TELEMETRY__` and the telemetry `sdk.js` tag, then
