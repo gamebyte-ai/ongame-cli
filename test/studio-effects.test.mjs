@@ -1,7 +1,7 @@
 // Studio tutorial finger and tile-shatter defaults ship in skills/studio-effects/ for every gamelabs web game.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,7 +47,7 @@ test('onboarding requires the studio finger for guidance', () => {
 });
 
 test('apply writes both shell files and check passes', () => {
-  const game = join(scratch, 'game');
+  const game = join(scratch, 'game-ok');
   mkdirSync(join(game, 'src', 'views'), { recursive: true });
   writeFileSync(join(game, 'package.json'), JSON.stringify({ name: 'x' }));
   writeFileSync(join(game, 'src', 'views', 'App.ts'), "import '@gamebyte/gamelabsjs/core';\n");
@@ -58,6 +58,26 @@ test('apply writes both shell files and check passes', () => {
     assert.ok(readFileSync(p, 'utf8').includes(MARKER), f);
   }
   assert.equal(checkGame(game).status, 0);
+});
+
+test('apply refuses a game-owned tutorialFinger.ts without the marker', () => {
+  const game = join(scratch, 'game-blocked');
+  mkdirSync(join(game, 'src', 'shell'), { recursive: true });
+  writeFileSync(join(game, 'package.json'), JSON.stringify({ name: 'x' }));
+  writeFileSync(join(game, 'src', 'shell', 'tutorialFinger.ts'), 'export const x = 1;\n');
+  const r = applyTo(game);
+  assert.equal(r.reason, 'game-file');
+  assert.ok(!existsSync(join(game, 'src', 'shell', 'tileShatterFeel.ts')));
+});
+
+test('check fails when shell files are missing', () => {
+  const game = join(scratch, 'game-missing');
+  mkdirSync(join(game, 'src', 'views'), { recursive: true });
+  writeFileSync(join(game, 'package.json'), JSON.stringify({ name: 'x' }));
+  writeFileSync(join(game, 'src', 'views', 'App.ts'), "import '@gamebyte/gamelabsjs/core';\n");
+  const r = checkGame(game);
+  assert.equal(r.status, 1);
+  assert.ok(r.fails.some((f) => f.includes('tutorialFinger.ts')));
 });
 
 test('studio finger bobs while aiming', async () => {
