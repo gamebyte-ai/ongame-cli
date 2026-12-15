@@ -202,7 +202,11 @@ export class StudioTileShatter extends Container {
     }
 
     const len = dir ? Math.hypot(dir.x, dir.y) : 0;
-    if (!dir || !len) return;
+    if (!dir || !len) {
+      // No direction, no streaks: hide the streaks of the burst this slot replaces.
+      for (let i = 0; i < STREAKS; i++) this.start(this.streaks[s * STREAKS + i], x, y, 0, 0, 0);
+      return;
+    }
     const dx = dir.x / len;
     const dy = dir.y / len;
     for (let i = 0; i < STREAKS; i++) {

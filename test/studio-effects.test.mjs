@@ -120,4 +120,9 @@ test('tile shatter burst shows every layer, then clears', async () => {
   assert.ok(shown.every((n) => n > 0), `visible per layer: ${shown}`);
   fx.update(1);
   assert.ok(fx.children.every((layer) => layer.children.every((g) => !g.visible)));
+  fx.burst(100, 100, 0x33cabe, { x: 1, y: 0 });
+  fx.update(0.01);
+  fx.burst(300, 300, 0x33cabe); // reuses the only slot, with no direction
+  fx.update(0.01);
+  assert.ok(fx.children[4].children.every((g) => !g.visible), 'the replaced burst leaves no streaks');
 });
