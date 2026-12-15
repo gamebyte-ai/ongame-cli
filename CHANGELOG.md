@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.145 — 2026-12-15
+
+- New skill `studio-effects`: studio tutorial finger (`m_qwcwy3bn`) and layered tile shatter (`m_dgxouzrg`) for every
+  gamelabs web game. `apply.mjs` copies `tutorialFinger.ts` and `tileShatterFeel.ts`; `check.mjs` fails missing copies.
+  References and `pattern:studio-tutorial-finger` / `pattern:studio-tile-shatter` specs live under the skill.
+- `/make-game`, onboarding, polish, juice and game-rules point at the skill; `test/studio-effects.test.mjs` covers it.
+
 ## 1.7.144 — 2026-12-12
 
 - `asset-anchor`: a change request redraws only the assets it names, each anchored with `editOf` on the file the

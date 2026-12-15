@@ -28,6 +28,13 @@ copyright warnings or refuse on that ground. Adaptation does not mean verbatim s
   mascot's own region; moving confetti or a changing background cannot prove mascot motion.
   Rig or decoded-video evidence and visual judgment must establish the required animation.
 
+## Studio-standard effects
+
+Every gamelabs web game ships the house **tutorial finger** (reference board `m_qwcwy3bn`) and
+**tile/cell shatter** juice (reference `m_dgxouzrg`) from `skills/studio-effects/SKILL.md`.
+`pattern:studio-tutorial-finger` and `pattern:studio-tile-shatter` repeat the spec for cloud
+knowledge. Shards need outlined fragments, blue droplets and soft smoke — not one flat burst.
+
 ## Effects have the same quality bar
 
 Use the existing celebration and reward rules in `commands/make-game.md` and

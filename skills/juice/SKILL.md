@@ -109,6 +109,20 @@ adds one thing. When a combo ends was not measured.
 each) per step from step 2 to step 8, and jumps to one octave (x2) at step 9. Raise the score number by the same
 amount each step. Switch layers on by step: banner at 1, shake at 2, halo at 4. Do not enlarge a layer that is already on.
 
+## Studio tile shatter (breakable cells)
+
+For games that destroy tiles, blocks or cells (not line clears), use `feel:studio-tile-shatter` and the recipe in
+`skills/studio-effects/SKILL.md` (reference board `m_dgxouzrg`). Layer order matches cartoon puzzle games: **outlined
+fragments** first, **blue droplets** with gravity, then **soft smoke**. Fast breaks may add **white streaks**; keep
+shake amplitude fixed if you add camera motion. This table is **I** — tune per game, but keep the layered look.
+
+| Layer | Value | Basis | What it is for |
+|---|---|---|---|
+| Fragments | 4–8 shards; life 280–420 ms | I | Reads as broken material, not a fade |
+| Droplets | 6–14; delay 17–50 ms; life 400–600 ms | I | Watery splash on top of the shard read |
+| Smoke | 2–5 puffs; delay 33–83 ms | I | Softens the hit without hiding shards |
+| Sound | with first droplet or shard, not before | I | Ear follows the material break |
+
 ## Big clears: two or more lines at once
 
 | Layer | Value | Basis | What it is for |

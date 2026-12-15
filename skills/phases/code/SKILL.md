@@ -256,6 +256,8 @@ hidden, the core mechanic must still feel good to perform.*
   camera modules (see knowledge), not hand-rolled.
 - **Recipes and code:** before wiring a response, `knowledge_get({ key: 'pattern:game-feel' })` — it names the
   `feel:<id>` recipe for the moment and the code to start from (`template:feel-core` and the recipe and probe templates it lists).
+  Tutorial guidance uses `StudioTutorialFinger`; tile/cell breaks register `feel:studio-tile-shatter`
+  (`skills/studio-effects/SKILL.md`, `apply.mjs` copies the shell modules).
 
 ## 7–8. Input lock and restart cleanup
 Follow `skills/game-code/SKILL.md`, "Input lock" and "Restart cleanup".
