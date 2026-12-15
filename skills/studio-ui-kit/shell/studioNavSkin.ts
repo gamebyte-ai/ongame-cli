@@ -37,14 +37,9 @@ export function studioTabIcon(view: PIXI.Container): PIXI.Container {
 /** Creates a studio-sized (48 px) tab icon directly from one of the kit's glossy forge icon assets
  *  (`'icon-shop'`, `'icon-home'`, `'icon-settings'`, `'icon-lock'`, `'icon-gift'`, etc.). */
 export function studioAssetTabIcon(key: StudioAssetKey): PIXI.Container {
-  const view = new PIXI.Container();
-  const art = studioSprite(key, 36, 36);
-  if (art) {
-    view.addChild(art);
-  } else {
-    view.addChild(new PIXI.Graphics().circle(0, 0, 15).fill(STUDIO_KIT.gold).stroke({ width: 2, color: STUDIO_KIT.goldEdge }));
-  }
-  return studioTabIcon(view);
+  const art = studioSprite(key, 36, 36)
+    ?? new PIXI.Graphics().circle(0, 0, 15).fill(STUDIO_KIT.gold).stroke({ width: 2, color: STUDIO_KIT.goldEdge });
+  return studioTabIcon(art);
 }
 
 const CORNER = 16;

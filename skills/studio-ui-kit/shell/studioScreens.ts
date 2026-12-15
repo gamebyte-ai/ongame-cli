@@ -6,7 +6,7 @@
  * Coordinates are viewport CSS pixels; call `resize` on every layout change.
  */
 import * as PIXI from 'pixi.js';
-import { studioSprite, type StudioAssetKey } from './studioKitAssets.js';
+import { studioSprite, studioTexture, type StudioAssetKey } from './studioKitAssets.js';
 import {
   STUDIO_COPY, STUDIO_KIT, StudioButton, StudioCloseButton, StudioHudPill,
   StudioPanelView, StudioRibbonView, paintStudioBackdrop, studioGradients, studioText, wireStudioPress,
@@ -138,14 +138,20 @@ function buildOfferCard(spec: StudioOfferCardSpec): PIXI.Container {
   return wrap;
 }
 
+/** Removes and destroys all children of a transient layout layer. */
+function clearLayer(layer: PIXI.Container): void {
+  for (const c of layer.removeChildren()) c.destroy({ children: true });
+}
+
 /** Backdrop: the kit's glossy radial sunburst (`backdrop-royal`) or the game's own backdrop art, cover-fit. */
 class Backdrop extends PIXI.Container {
-  private readonly g = new PIXI.Graphics();
+  private g: PIXI.Graphics | null;
   private art?: PIXI.Container;
-  private isOpaqueRoyal = false;
   public constructor(custom?: PIXI.Container) {
     super();
-    this.addChild(this.g);
+    const g = new PIXI.Graphics();
+    this.g = g;
+    this.addChild(g);
     if (custom) {
       this.art = custom;
       this.addChild(custom);
@@ -156,17 +162,12 @@ class Backdrop extends PIXI.Container {
       const sprite = studioSprite('backdrop-royal');
       if (sprite) {
         this.art = sprite;
-        this.isOpaqueRoyal = true;
         this.addChild(sprite);
+        this.g?.destroy();
+        this.g = null;
       }
     }
-    if (this.isOpaqueRoyal) {
-      this.g.clear();
-      this.g.visible = false;
-    } else {
-      this.g.visible = true;
-      paintStudioBackdrop(this.g, width, height);
-    }
+    if (this.g) paintStudioBackdrop(this.g, width, height);
     if (!this.art) return;
     this.art.scale.set(1);
     const b = this.art.getLocalBounds();
@@ -359,11 +360,15 @@ export class StudioLobby extends PIXI.Container {
       this.avatarView.position.set(avatarX, avatarY);
     }
     const chipStartX = 14 + 2 * r + 10;
-    const availW = Math.max(210, width - chipStartX - 16);
+    const availW = Math.max(160, width - chipStartX - 14);
+    const coinsOffset = 136;
+    const hudScale = Math.min(1, availW / (coinsOffset + 132 + 20));
     const livesX = chipStartX;
-    const coinsX = chipStartX + Math.min(126, availW * 0.47);
+    const coinsX = chipStartX + coinsOffset * hudScale;
     this.chipSlots.lives.set(livesX, avatarY);
     this.chipSlots.coins.set(coinsX, avatarY);
+    this.livesPill?.scale.set(hudScale);
+    this.coinsPill?.scale.set(hudScale);
     this.livesPill?.position.set(livesX, avatarY);
     this.coinsPill?.position.set(coinsX, avatarY);
     this.noAdsBtn?.position.set(avatarX + 4, avatarY + r + 48);
@@ -477,7 +482,8 @@ export class StudioShop extends PIXI.Container {
   private readonly bundles: ReadonlyArray<StudioShopBundle>;
   private readonly packs: ReadonlyArray<StudioShopPack>;
   private bundleIndex = 0;
-  private bundleRect = { x: 16, y: 128, w: 358, h: 156, cx: 195, dotsY: 296 };
+  private bundleRect = { x: 16, y: 128, w: 358, h: 156 };
+  private lastLayoutKey = '';
 
   public constructor(private readonly options: StudioShopOptions = {}) {
     super();
@@ -491,16 +497,23 @@ export class StudioShop extends PIXI.Container {
 
   public selectBundle(index: number): void {
     if (!this.bundles.length) return;
-    this.bundleIndex = ((index % this.bundles.length) + this.bundles.length) % this.bundles.length;
-    const { x, y, w, h, cx, dotsY } = this.bundleRect;
+    const next = ((index % this.bundles.length) + this.bundles.length) % this.bundles.length;
+    if (next === this.bundleIndex) return;
+    this.bundleIndex = next;
+    const { x, y, w, h } = this.bundleRect;
     this.rebuildBundleCard(x, y, w, h);
-    this.rebuildDots(cx, dotsY);
+    this.rebuildDots(x + w / 2, y + h + 12);
   }
 
   public resize(width: number, height: number, contentBottom: number, insets: StudioInsets = {}): void {
+    const topInset = insets.top ?? 0;
+    const key = `${width}:${height}:${contentBottom}:${topInset}`;
+    if (key === this.lastLayoutKey) return;
+    this.lastLayoutKey = key;
+
     this.backdrop.resize(width, height);
     const padX = 16;
-    const topBase = (insets.top ?? 0) + (this.options.topHudHeight ?? 74);
+    const topBase = topInset + (this.options.topHudHeight ?? 74);
     const cx = width / 2;
 
     this.ribbon.setLayout(cx, topBase + 20, Math.min(200, width * 0.52), 46);
@@ -513,14 +526,13 @@ export class StudioShop extends PIXI.Container {
     if (this.bundles.length > 0) {
       const cardH = Math.min(162, Math.max(136, (contentBottom - topBase) * 0.255));
       const cardY = topBase + 54;
-      const dotsY = cardY + cardH + 12;
-      this.bundleRect = { x: cardX, y: cardY, w: cardW, h: cardH, cx, dotsY };
+      this.bundleRect = { x: cardX, y: cardY, w: cardW, h: cardH };
       this.rebuildBundleCard(cardX, cardY, cardW, cardH);
-      this.rebuildDots(cx, dotsY);
+      this.rebuildDots(cx, cardY + cardH + 12);
       gridTop = cardY + cardH + 26;
     } else {
-      for (const c of this.bundleLayer.removeChildren()) c.destroy({ children: true });
-      for (const c of this.dotsLayer.removeChildren()) c.destroy({ children: true });
+      clearLayer(this.bundleLayer);
+      clearLayer(this.dotsLayer);
     }
 
     // 2. Gold Coin Packs Grid (3 cols x 1 or 2 rows)
@@ -529,7 +541,7 @@ export class StudioShop extends PIXI.Container {
   }
 
   private rebuildBundleCard(x: number, y: number, w: number, h: number): void {
-    for (const c of this.bundleLayer.removeChildren()) c.destroy({ children: true });
+    clearLayer(this.bundleLayer);
     const bundle = this.bundles[this.bundleIndex];
     if (!bundle) return;
     const card = buildOfferCard({
@@ -548,7 +560,7 @@ export class StudioShop extends PIXI.Container {
   }
 
   private rebuildDots(cx: number, y: number): void {
-    for (const c of this.dotsLayer.removeChildren()) c.destroy({ children: true });
+    clearLayer(this.dotsLayer);
     if (this.bundles.length <= 1) return;
     const gap = 18;
     const startX = cx - ((this.bundles.length - 1) * gap) / 2;
@@ -559,16 +571,13 @@ export class StudioShop extends PIXI.Container {
         .fill(active ? STUDIO_KIT.gold : STUDIO_KIT.navyDeep)
         .stroke({ width: 1.5, color: active ? STUDIO_KIT.goldShine : STUDIO_KIT.sky });
       dot.position.set(startX + idx * gap, y);
-      dot.eventMode = 'static';
-      dot.cursor = 'pointer';
-      dot.hitArea = new PIXI.Circle(0, 0, 14);
-      dot.on('pointertap', () => this.selectBundle(idx));
+      wireStudioPress(dot, new PIXI.Circle(0, 0, 14), () => this.selectBundle(idx), 0.9);
       this.dotsLayer.addChild(dot);
     });
   }
 
   private rebuildPacksGrid(x: number, y: number, w: number, h: number): void {
-    for (const c of this.packsLayer.removeChildren()) c.destroy({ children: true });
+    clearLayer(this.packsLayer);
     const cols = 3;
     const rows = Math.ceil(this.packs.length / cols);
     const gapX = 10, gapY = 12;
@@ -778,7 +787,7 @@ export class StudioResultCard extends PIXI.Container {
     this.button(
       this.options.watchAdLabel ?? STUDIO_COPY.watchAdContinue,
       'purple',
-      () => { this.onWatchAdContinue(); this.onDouble(); },
+      () => this.onWatchAdContinue(),
       { icon: adIcon, badge: this.options.watchAdBadge ?? 'x3' },
     );
 
@@ -852,13 +861,13 @@ export class StudioResultCard extends PIXI.Container {
     this.coinFlyDone = onArrive;
     const localStart = this.coinFlyLayer.toLocal(this.getCoinOriginGlobal());
     const localEnd = this.coinFlyLayer.toLocal(targetGlobal);
-    const first = studioSprite('icon-coin', 30, 30);
-    if (!first) {
+    if (!studioTexture('icon-coin')) {
+      this.coinFlyDone = undefined;
       onArrive?.();
       return;
     }
     for (let i = 0; i < count; i++) {
-      const sprite = i === 0 ? first : studioSprite('icon-coin', 30, 30)!;
+      const sprite = studioSprite('icon-coin', 30, 30)!;
       const spreadX = (Math.random() - 0.5) * 86;
       const spreadY = (Math.random() - 0.5) * 44;
       sprite.position.set(localStart.x + spreadX, localStart.y + spreadY);
@@ -951,8 +960,9 @@ export class StudioResultCard extends PIXI.Container {
     let y = top + (win ? 104 : 108);
     if (this.stars.length) {
       this.stars.forEach((star, i) => {
+        const size = i === 1 ? 82 : 67;
+        fit(star, size, size);
         star.position.set(cx + (i - 1) * 76, y + (i === 1 ? -14 : 0));
-        star.scale.set((i === 1 ? 1.18 : 0.96) * (star instanceof PIXI.Sprite ? 70 / Math.max(1, star.texture.width) : 1));
       });
       y += 108;
     }
@@ -995,8 +1005,8 @@ export class StudioResultCard extends PIXI.Container {
     for (const k of ['onContinue', 'onDouble', 'onBuyMoves', 'onWatchAdContinue', 'onBuyOffer', 'onGiveUp', 'onClose'] as const) {
       this[k] = () => {};
     }
+    this.coinFlyDone = undefined;
     this.flyingCoins.length = 0;
-    this.removeAllListeners();
     super.destroy(options ?? { children: true });
   }
 }

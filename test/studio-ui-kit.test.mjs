@@ -41,6 +41,10 @@ test('win title is Perfect!, ads are labelled, and shared screens exist', () => 
     assert.ok(screens.includes(cls), `missing ${cls}`);
   }
   assert.ok(screens.includes('playCoinFlyTo'), 'Win screen must expose coin-fly animation');
+  const failSection = screens.slice(screens.indexOf('private buildFail()'), screens.indexOf('private buildHoldToSeeBoard()'));
+  assert.ok(failSection.includes('this.onWatchAdContinue()'), 'Fail rewarded-ad button must call onWatchAdContinue');
+  assert.ok(!failSection.includes('this.onDouble()'), 'Fail rewarded-ad button must not call Win onDouble');
+  assert.match(screens, /this\.livesPill\?\.scale\.set\(hudScale\)[\s\S]*this\.coinsPill\?\.scale\.set\(hudScale\)/, 'Lobby HUD pills must scale together on narrow viewports');
 });
 
 test('every declared asset in studioKitAssets.ts exists in skills/studio-ui-kit/assets', () => {

@@ -9,7 +9,7 @@
  * Exit 0 = written or already current. Exit 2 = refused; line `studio-ui-kit: nothing written (<reason>)`.
  */
 import {
-  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync,
+  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync,
 } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,7 +55,7 @@ export function applyTo(gameDir) {
   if (g.reason) return g;
   const shellDir = join(g.root, SHELL_DIR);
   const assetsDir = join(g.root, ASSETS_DIR);
-  const shellWrites = [];
+  const shellCopies = [];
   for (const name of FILES) {
     const src = join(SKILL_SHELL, name);
     const dest = join(shellDir, name);
@@ -63,7 +63,7 @@ export function applyTo(gameDir) {
     if (existsSync(dest) && !readFileSync(dest, 'utf8').includes(MARKER)) {
       return { reason: 'game-file', detail: `${shown(g.root, dest)} is not from studio-ui-kit; rename it first` };
     }
-    shellWrites.push([dest, readFileSync(src)]);
+    shellCopies.push([src, dest]);
   }
   const assetCopies = [];
   for (const name of ASSET_FILES) {
@@ -71,8 +71,8 @@ export function applyTo(gameDir) {
     const dest = join(assetsDir, name);
     if (!filesMatch(src, dest)) assetCopies.push([src, dest]);
   }
-  if (shellWrites.length) mkdirSync(shellDir, { recursive: true });
-  for (const [dest, bytes] of shellWrites) writeFileSync(dest, bytes);
+  if (shellCopies.length) mkdirSync(shellDir, { recursive: true });
+  for (const [src, dest] of shellCopies) copyFileSync(src, dest);
   if (assetCopies.length) mkdirSync(assetsDir, { recursive: true });
   for (const [src, dest] of assetCopies) copyFileSync(src, dest);
   return { ok: true, shellCount: FILES.length, assetCount: ASSET_FILES.length };
