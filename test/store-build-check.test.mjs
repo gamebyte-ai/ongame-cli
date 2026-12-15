@@ -133,6 +133,15 @@ test('a targetSdk below the Play requirement fails', () => {
   assert.match(failLine(r, /targetSdk >= 36/) ?? '', /targetSdk 35/);
 });
 
+test('a shipped store bundle carrying the in-game DEV panel fails', () => {
+  const dir = fixture();
+  put(dir, 'android/app/src/main/assets/public/assets/game.js',
+    'export const links = { privacy: "legal/privacy.html" }; const el = "data-ongame-dev-panel";\n');
+  const r = check(dir);
+  assert.equal(r.status, 1);
+  assert.match(failLine(r, /no in-game DEV panel/) ?? '', /MODE !== "store"/);
+});
+
 test('Android and iOS shipping different web builds fails and names the file', () => {
   const dir = fixture({ ios: true });
   const same = check(dir);

@@ -49,12 +49,12 @@ native settings for each platform, icons and splash from the game's own art, and
   { "mode": "store", "version": "1.0.0", "ads": "none", "iap": "store" }
   ```
 
-  `ads`: `none` or the ad network; `iap`: `store` (real store), `none` (sells nothing) or `test` (a purchase sheet
-  that grants without a store — web testing only). The gate FAILs when this record is not valid JSON, says `iap: test`
-  or ads on with placeholder/sample ads. Without the record it reads `.env.store` and text hints, and those checks only WARN.
-- **With ads off the store build shows no ad UI:** rewards are granted directly or their buttons hidden, a "watch a
-  video" quest gets other wording and stays reachable. A linked ad SDK keeps its native app id even with ads off;
-  removing it crashed the app at launch.
+  `ads`: `none` or the ad network; `iap`: `store` (real), `none`, or `test` (grants without a store — web only). The gate
+  FAILs on invalid JSON, `iap: test`, or ads on with sample/placeholder ads; without the record it reads `.env.store`
+  and text hints (WARN only).
+- **With ads off, show no ad UI:** grant rewards directly or hide their buttons; keep "watch a video" quests reachable.
+  Keep a linked ad SDK's native app id (removing it crashed at launch).
+- **No DEV panel:** gate `skills/dev-panel/SKILL.md` behind `MODE !== 'store'` (dynamic import); `store-check.mjs` FAILs on leaks.
 - The web deploy's analytics injection is not in the native package. What the app sends is what the store build
   bundles; the privacy page and forms describe that (`analytics`, `store-submit`).
 

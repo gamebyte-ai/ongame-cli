@@ -258,6 +258,8 @@ hidden, the core mechanic must still feel good to perform.*
   `feel:<id>` recipe for the moment and the code to start from (`template:feel-core` and the recipe and probe templates it lists).
   Tutorial guidance uses `StudioTutorialFinger`; tile/cell breaks register `feel:studio-tile-shatter`
   (`skills/studio-effects/SKILL.md`, `apply.mjs` copies the shell modules).
+  For every gamelabs web game, install the studio in-game DEV panel with `skills/dev-panel/apply.mjs`
+  (`skills/dev-panel/SKILL.md`) and gate its dynamic import behind `if (import.meta.env.MODE !== 'store')`.
 
 ## 7–8. Input lock and restart cleanup
 Follow `skills/game-code/SKILL.md`, "Input lock" and "Restart cleanup".

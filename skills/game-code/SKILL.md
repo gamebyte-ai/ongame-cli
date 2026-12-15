@@ -74,6 +74,7 @@ directly; the code phase points here.
   (`restorePurchases()`). Without a RevenueCat key the shop shows no real-money items, and the game must still work.
 
 - **Lives and a shop:** take `template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy.
+- **In-game DEV panel:** every gamelabs web game installs `src/dev/DevPanel.ts` with `skills/dev-panel/apply.mjs` (`skills/dev-panel/SKILL.md`) and mounts it behind `if (import.meta.env.MODE !== 'store')` with a dynamic `import('./dev/DevPanel.js')` so store builds ship zero dev-panel code.
 
 ## 60fps mobile-first performance (NO alloc on the hot path)
 - Target **60 fps mobile**. In every-frame `mainLoop`/`update`, do NOT `new` up new objects, create

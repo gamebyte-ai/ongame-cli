@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.148 — 2026-12-15
+
+- New skill `dev-panel`: standard in-game DEV testing panel for every gamelabs web game. `apply.mjs` copies
+  `src/dev/DevPanel.ts`; `check.mjs` fails missing or stale copies.
+- The panel mounts as a DOM overlay over the canvas with a draggable `DEV` tab (fractional position saved in
+  `localStorage` outside the game save), collapsible sections (`level` open by default so nothing scrolls off-screen),
+  level/scene jump, win/lose/test-mode controls, a speed slider, resource top-ups, game-specific custom sections and a
+  two-tap confirmed save wipe.
+- Enabled in dev and web preview builds and stripped from store builds (`if (import.meta.env.MODE !== 'store')` with
+  dynamic import). `skills/store-build/store-check.mjs` now FAILs if dev-panel code leaks into shipped store JS.
+- `/make-game`, `game-rules`, `game-code`, `phases/code` and `store-build` point at the skill; `test/dev-panel.test.mjs`
+  covers it.
+
 ## 1.7.147 — 2026-12-15
 
 - New opt-in skill `studio-ui-kit`: the Royal Blue and Gold studio shell look (concept `m_rys3xgrp`). `apply.mjs`
