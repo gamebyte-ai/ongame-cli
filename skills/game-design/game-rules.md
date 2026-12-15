@@ -8,6 +8,8 @@ single assets, effects and additions to an already finished game.
   animates. Check the rendered build against its locked references before completion.
 - [Guided start and unlocks](onboarding.md): apply the mandatory opening-play and progression
   rules and run their checks.
+- [Studio tutorial finger and tile shatter](visual-quality.md#studio-standard-effects): use
+  `skills/studio-effects/SKILL.md` for every gamelabs web game; run `apply.mjs` then `check.mjs`.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a looping track. Run the
   coverage count.

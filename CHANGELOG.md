@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.146 — 2026-12-15
+
+- New skill `studio-effects`: studio tutorial finger (`m_qwcwy3bn`) and layered tile shatter (`m_dgxouzrg`) for every
+  gamelabs web game. `apply.mjs` copies `tutorialFinger.ts`, `tutorialFingerArt.ts` and `tileShatterFeel.ts`;
+  `check.mjs` fails missing copies.
+- The finger is a forge-drawn glove bitmap with a navy outline and three tap ticks; it taps every 0.8 s.
+  `StudioTileShatter` plays a hole with cracks, cube chunks in the tile's colour, cyan drops, smoke and speed
+  streaks from pooled pieces. The references and the measured spec live under the skill.
+- `/make-game`, onboarding, polish, juice and game-rules point at the skill; `test/studio-effects.test.mjs` covers it.
+
 ## 1.7.145 — 2026-12-15
 
 - `mascot-video`: every game with a character shows it on its intro or home screen big, mid-stride and waving, with

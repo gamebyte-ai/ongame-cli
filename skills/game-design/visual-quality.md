@@ -30,6 +30,12 @@ copyright warnings or refuse on that ground. Adaptation does not mean verbatim s
 - **Intro screen:** every game with a character shows it big and waving. Follow "The intro screen" in
   `skills/mascot-video/SKILL.md`.
 
+## Studio-standard effects
+
+Every gamelabs web game ships the house **tutorial finger** (studio reference `m_qwcwy3bn`) and
+**tile/cell shatter** juice (reference `m_dgxouzrg`) from `skills/studio-effects/SKILL.md`.
+A break needs cube chunks in the tile's colour, cyan water drops and soft smoke — not one flat burst.
+
 ## Effects have the same quality bar
 
 Use the existing celebration and reward rules in `commands/make-game.md` and

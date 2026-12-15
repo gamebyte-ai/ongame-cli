@@ -109,6 +109,21 @@ adds one thing. When a combo ends was not measured.
 each) per step from step 2 to step 8, and jumps to one octave (x2) at step 9. Raise the score number by the same
 amount each step. Switch layers on by step: banner at 1, shake at 2, halo at 4. Do not enlarge a layer that is already on.
 
+## Studio tile shatter (breakable cells)
+
+For games that destroy tiles, blocks or cells (not line clears), play `StudioTileShatter` from
+`skills/studio-effects/SKILL.md` and register it as `feel:studio-tile-shatter` (studio reference `m_dgxouzrg`).
+Back to front it draws a hole with cracks, **soft smoke**, **cube chunks** in the tile's colour and **cyan water
+drops** with gravity. Fast breaks add **white speed streaks**; keep shake amplitude fixed if you add camera motion.
+The table is what the module plays. It is **I** — tune per game, but keep the layered look.
+
+| Layer | Value | Basis | What it is for |
+|---|---|---|---|
+| Chunks | 7 cubes, wedges and rocks; life 360–520 ms | I | Reads as broken material, not a fade |
+| Water drops | 10; delay 17–50 ms; life 400–600 ms | I | Watery splash on top of the chunk read |
+| Smoke | 5 puffs; delay 33–83 ms; life 350–500 ms | I | Softens the hit without hiding chunks |
+| Sound | with the first chunk, not before | I | Ear follows the material break |
+
 ## Big clears: two or more lines at once
 
 | Layer | Value | Basis | What it is for |

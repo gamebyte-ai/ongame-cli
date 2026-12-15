@@ -65,6 +65,8 @@ window.dispatchEvent(new CustomEvent('ongame:onboarding', {detail: {type: 'scree
 - `inventory`: once before level 1 starts, `{locked: [all optional feature ids], unlocked: []}`.
 - `start` and `complete`: `{level: 1}` from the actual level lifecycle, sequentially.
 - `guidance`: `{level: 1, step: 'tap-first-piece'}` when a real guided cue is shown; every tutorial level needs one.
+  Show the cue with `StudioTutorialFinger` (`skills/studio-effects/SKILL.md`, reference `m_qwcwy3bn`);
+  its `references/visual-spec.md` has the visual rules. A generic cursor or flat hand fails store-ready review.
 - `unlock`: `{feature: 'shop'}` at the actual unlock. It must follow the configured completed level.
 
 Emit the initial screen, inventory, start and guidance before setting `window.__game.onboardingReady = true`.

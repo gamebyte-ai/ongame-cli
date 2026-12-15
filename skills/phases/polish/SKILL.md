@@ -165,6 +165,8 @@ response: match explosion (particle
 burst), score pop-up + total-score punch, screenshake of one size that never grows (a combo makes it longer, not
 stronger), impact (zoom punch, no hit-stop on a match) on big combos, glow/sparkle, cascade multiplier animation with
 rising sfx pitch. A bomb or boss hit may ripple the board with `shockwave` (`pattern:shader-effects`).
+**Breakable tiles, cells or blocks** use `feel:studio-tile-shatter` from `skills/studio-effects/SKILL.md`
+(reference `m_dgxouzrg`): cube chunks in the tile's colour, cyan drops and smoke — never one flat colour.
 **Every burst, firework and confetti is rich and realistic, never flat primitive particles:** stack layers
 (glow, a burst of the game's own shapes, two-faced confetti, sparkle), with depth, light, varied size and spin, and
 physical motion. Praise words (Great!, Superb!) sit tilted together with their ribbon as one banner. Call
