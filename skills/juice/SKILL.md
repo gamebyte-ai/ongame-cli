@@ -111,17 +111,18 @@ amount each step. Switch layers on by step: banner at 1, shake at 2, halo at 4. 
 
 ## Studio tile shatter (breakable cells)
 
-For games that destroy tiles, blocks or cells (not line clears), use `feel:studio-tile-shatter` and the recipe in
-`skills/studio-effects/SKILL.md` (studio reference `m_dgxouzrg`). Layer order matches cartoon puzzle games: **outlined
-fragments** first, **blue droplets** with gravity, then **soft smoke**. Fast breaks may add **white streaks**; keep
-shake amplitude fixed if you add camera motion. This table is **I** — tune per game, but keep the layered look.
+For games that destroy tiles, blocks or cells (not line clears), play `StudioTileShatter` from
+`skills/studio-effects/SKILL.md` and register it as `feel:studio-tile-shatter` (studio reference `m_dgxouzrg`).
+Back to front it draws a hole with cracks, **soft smoke**, **cube chunks** in the tile's colour and **cyan water
+drops** with gravity. Fast breaks add **white speed streaks**; keep shake amplitude fixed if you add camera motion.
+The table is what the module plays. It is **I** — tune per game, but keep the layered look.
 
 | Layer | Value | Basis | What it is for |
 |---|---|---|---|
-| Fragments | 4–8 shards; life 280–420 ms | I | Reads as broken material, not a fade |
-| Droplets | 6–14; delay 17–50 ms; life 400–600 ms | I | Watery splash on top of the shard read |
-| Smoke | 2–5 puffs; delay 33–83 ms | I | Softens the hit without hiding shards |
-| Sound | with first droplet or shard, not before | I | Ear follows the material break |
+| Chunks | 7 cubes, wedges and rocks; life 360–520 ms | I | Reads as broken material, not a fade |
+| Water drops | 10; delay 17–50 ms; life 400–600 ms | I | Watery splash on top of the chunk read |
+| Smoke | 5 puffs; delay 33–83 ms; life 350–500 ms | I | Softens the hit without hiding chunks |
+| Sound | with the first chunk, not before | I | Ear follows the material break |
 
 ## Big clears: two or more lines at once
 

@@ -1,104 +1,76 @@
 // ongame:studio-effects
 /**
- * Studio-standard tutorial finger overlay (reference: skills/studio-effects/references/tutorial-finger-reference.png).
- * Drawn in code so every game matches the house style without a cold-generated asset.
+ * Studio tutorial finger (reference: skills/studio-effects/references/tutorial-finger-reference.png, m_qwcwy3bn).
+ * The glove is the house bitmap in tutorialFingerArt.ts; the three tap ticks are drawn here.
+ * The container sits on the target. The fingertip touches it, pulls back along the finger and taps again.
  */
-import { Container, Graphics } from 'pixi.js';
+import { Assets, Container, Graphics, Sprite, Texture } from 'pixi.js';
+import { STUDIO_GLOVE_AXIS, STUDIO_GLOVE_TIP, STUDIO_GLOVE_URI } from './tutorialFingerArt.js';
 
-export const STUDIO_FINGER_COLORS = {
-  fill: 0xf8fafc,
-  shade: 0xe2e8f0,
-  outline: 0x1e3a5f,
-  tick: 0xffffff,
-} as const;
+/** Glove height in px on a 390 px wide layout: about 22% of the screen width, as in the reference screens. */
+const GLOVE_H = 110;
+const TAP_S = 0.8;
+/** Pull-back from the target in px, along the finger. */
+const PULL = 7;
+/** Measured on the reference: tick angles in degrees; radii, stroke and origin offset as fractions of GLOVE_H. */
+const TICK_DEG = [-136, -90, -44];
+const TICK_R0 = 0.078;
+const TICK_R1 = 0.17;
+const TICK_W = 0.03;
+const TICK_DY = 0.023;
 
-/** Screen-space scale: 1 = designed at 390 px width. */
 export type StudioTutorialFingerOptions = {
+  /** Screen-space scale: 1 = designed at 390 px width. */
   scale?: number;
   reducedMotion?: boolean;
 };
 
 export class StudioTutorialFinger extends Container {
-  private readonly g = new Graphics();
+  private readonly glove = new Sprite(Texture.EMPTY);
   private readonly ticks = new Graphics();
-  private t = 0;
-  private readonly scaleFactor: number;
   private reducedMotion: boolean;
-  private bob = 0;
+  private t = 0;
 
   constructor(opts: StudioTutorialFingerOptions = {}) {
     super();
-    this.scaleFactor = opts.scale ?? 1;
+    this.scale.set(opts.scale ?? 1);
     this.reducedMotion = !!opts.reducedMotion;
     this.eventMode = 'none';
-    this.addChild(this.g, this.ticks);
-    this.redraw();
+    this.glove.anchor.set(STUDIO_GLOVE_TIP.x, STUDIO_GLOVE_TIP.y);
+    this.ticks.position.set(0, TICK_DY * GLOVE_H);
+    for (const deg of TICK_DEG) {
+      const c = Math.cos((deg * Math.PI) / 180) * GLOVE_H;
+      const n = Math.sin((deg * Math.PI) / 180) * GLOVE_H;
+      this.ticks.moveTo(c * TICK_R0, n * TICK_R0).lineTo(c * TICK_R1, n * TICK_R1);
+    }
+    this.ticks.stroke({ width: TICK_W * GLOVE_H, color: 0xffffff, cap: 'round' });
+    this.addChild(this.ticks, this.glove);
+    void Assets.load<Texture>(STUDIO_GLOVE_URI).then((tex) => {
+      if (this.destroyed) return;
+      this.glove.texture = tex;
+      this.glove.scale.set(GLOVE_H / tex.height);
+    });
+    this.pose();
   }
 
-  /** Point the finger at `target` in this container's parent space; call each frame with `dt` in seconds. */
+  /** Put the fingertip on `target` in this container's parent space; call each frame with `dt` in seconds. */
   aimAt(targetX: number, targetY: number, dt: number): void {
-    const s = this.scaleFactor;
-    const offsetX = -42 * s;
-    const offsetY = -78 * s;
-    if (!this.reducedMotion) {
-      this.t += dt;
-      this.bob = Math.sin(this.t * Math.PI * 2 / 0.8) * 3 * s;
-      const pulse = 0.85 + 0.15 * (0.5 + 0.5 * Math.sin(this.t * Math.PI * 2 / 0.52));
-      this.ticks.scale.set(pulse);
-    } else {
-      this.bob = 0;
-      this.ticks.scale.set(1);
-    }
-    this.position.set(targetX + offsetX, targetY + offsetY + this.bob);
+    this.position.set(targetX, targetY);
+    if (!this.reducedMotion) this.t = (this.t + dt) % TAP_S;
+    this.pose();
   }
 
   setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
-    if (on) this.ticks.scale.set(1);
+    this.pose();
   }
 
-  private redraw(): void {
-    const s = this.scaleFactor;
-    const g = this.g;
-    g.clear();
-    const outline = 3 * s;
-    g.setStrokeStyle({ width: outline, color: STUDIO_FINGER_COLORS.outline, join: 'round', cap: 'round' });
-
-    // Palm
-    g.circle(0, 0, 22 * s);
-    g.fill({ color: STUDIO_FINGER_COLORS.fill });
-    g.stroke();
-
-    // Index finger
-    g.roundRect(18 * s, -38 * s, 14 * s, 46 * s, 8 * s);
-    g.fill({ color: STUDIO_FINGER_COLORS.fill });
-    g.stroke();
-    g.roundRect(20 * s, -36 * s, 10 * s, 20 * s, 4 * s);
-    g.fill({ color: STUDIO_FINGER_COLORS.shade, alpha: 0.35 });
-
-    // Curled fingers (simplified bumps)
-    for (const [x, y, r] of [[-8, 8, 10], [8, 12, 9], [20, 6, 8]] as const) {
-      g.circle(x * s, y * s, r * s);
-      g.fill({ color: STUDIO_FINGER_COLORS.fill });
-      g.stroke();
-    }
-
-    // Thumb
-    g.roundRect(-26 * s, 4 * s, 18 * s, 12 * s, 6 * s);
-    g.fill({ color: STUDIO_FINGER_COLORS.fill });
-    g.stroke();
-
-    const t = this.ticks;
-    t.clear();
-    t.setStrokeStyle({ width: 2.5 * s, color: STUDIO_FINGER_COLORS.tick, cap: 'round' });
-    const tipX = 25 * s;
-    const tipY = -40 * s;
-    for (let i = 0; i < 3; i++) {
-      const a = (-0.4 + i * 0.4) - Math.PI / 2;
-      const len = (10 + i * 2) * s;
-      t.moveTo(tipX, tipY);
-      t.lineTo(tipX + Math.cos(a) * len, tipY + Math.sin(a) * len);
-      t.stroke();
-    }
+  /** press is 1 with the tip on the target and 0 at full pull-back; the ticks brighten with it. */
+  private pose(): void {
+    const press = this.reducedMotion ? 1 : 0.5 + 0.5 * Math.cos((this.t / TAP_S) * Math.PI * 2);
+    const back = (1 - press) * PULL;
+    this.glove.position.set(-STUDIO_GLOVE_AXIS.x * back, -STUDIO_GLOVE_AXIS.y * back);
+    this.ticks.scale.set(0.85 + 0.15 * press);
+    this.ticks.alpha = 0.4 + 0.6 * press;
   }
 }

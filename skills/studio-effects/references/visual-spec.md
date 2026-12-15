@@ -4,35 +4,36 @@ Reference PNGs in this folder:
 - `tutorial-finger-reference.png` — ref id `m_qwcwy3bn`
 - `tile-shatter-reference.png` — ref id `m_dgxouzrg`
 
-`knowledge_get({ key: 'pattern:studio-tutorial-finger' })` and
-`knowledge_get({ key: 'pattern:studio-tile-shatter' })` mirror this text for agents on cloud knowledge.
+Colours below were measured on the reference pixels.
 
 ## Tutorial finger (studio default)
 
-Match the reference almost exactly:
+`StudioTutorialFinger` in `src/shell/tutorialFinger.ts` matches the reference:
 
-- **Glove:** rounded cartoon hand, white fill (`#f8fafc` → `#e2e8f0` shading), **dark blue outline** (`#1e3a5f`, ~3 px at 390 px width).
-- **Pose:** index finger extended toward the tap target; thumb and two lower fingers curled; slight 3/4 view.
-- **Tap cue:** three short white **radial tick marks** above the fingertip (not a full circle ripple); they pulse 0.85 ↔ 1.0 scale every ~520 ms while visible.
-- **Motion:** entire hand bobs toward the target ~6 px over 400 ms, ease in-out, loop while guidance is active.
-- **Layer:** `HudLayer.Overlay`; never blocks input (pointer-events through except optional dim mask elsewhere).
-- **Forbidden:** emoji hand, flat monochrome triangle, mouse cursor, tiny 24 px sprite without outline.
-
-Forge or vector trace from `tutorial-finger-reference.png` if the game needs a bitmap; otherwise use
-`StudioTutorialFinger` from `src/shell/tutorialFinger.ts` (drawn in code).
+- **Glove:** the house bitmap in `tutorialFingerArt.ts`, a 234×288 WebP that forge drew from `m_qwcwy3bn`
+  (library id `a_420242ca7f428f87`). Soft white glove with lilac-grey shading and a **navy outline** (`#2c4c7e`;
+  the reference line measures `#2b5589` to `#304978`). Never redraw it from circles and boxes.
+- **Size:** 110 px tall and 89 px wide at `scale: 1` on a 390 px wide layout.
+- **Pose:** index finger up and slightly right; thumb and the other fingers curled. The fingertip is the anchor.
+- **Tap cue:** three short white ticks above the tip at -136°, -90° and -44°. Each runs from 0.078 to 0.17 of the
+  glove height, 0.03 of it wide, with round caps. They scale 0.85 → 1 and fade 0.4 → 1 with each press.
+- **Motion:** a 0.8 s tap loop on a cosine. The tip touches the target, pulls back 7 px along the finger and taps
+  again. With reduced motion the tip rests on the target and the ticks stay full.
+- **Layer:** `HudLayer.Overlay`; it never takes input.
+- **Forbidden:** emoji hand, mouse cursor, flat vector hand, a tiny sprite without the outline.
 
 ## Tile / cell shatter (studio default)
 
-Match the reference nearly one-to-one for breakable tiles, blocks or cells:
+`StudioTileShatter` in `src/shell/tileShatterFeel.ts` draws these layers, back to front. Sizes are fractions
+of the tile.
 
-| Layer | Look | Timing (from impact frame 0) |
+| Layer | Look | Timing (from the burst) |
 | --- | --- | --- |
-| **Fragments** | 4–8 wedges of the tile colour, **thick dark outline** on each shard, slight rotation | Launch 0 ms; fade 280–420 ms |
-| **Crack flash** | Brief lighter core at impact, 1 frame | 0 ms |
-| **Water droplets** | Saturated blue drops (`#38bdf8` → `#0ea5e9`), highlight blob, gravity + drag | Start 17–50 ms; life 400–600 ms |
-| **Smoke puffs** | Soft white circles, low alpha, expand + fade | Start 33–83 ms; life 350–500 ms |
-| **Motion streaks** | Optional on fast breaks: 2–3 white speed lines behind mover | With fragments |
-| **Screen splash** | When break juice is exaggerated, droplets may reach the HUD; optional full-screen wipe + squeegee is polish-only (`pattern:polish-juice-recipes`) | Rare; cartoon tone |
+| **Hole** | Charcoal hole (`#36383d`), the tile's far wall (tile colour ×0.6) and 5 dark cracks (tile colour ×0.54) | 0 ms; fades from 390 ms, gone at 600 ms |
+| **Smoke** | 5 puffs in 3 greys (`#c6c9d4`, `#dcdce3`, `#f0eff1`), 0.45–0.7, grow and fade | Start 33–83 ms; life 350–500 ms |
+| **Chunks** | 7 cubes, wedges and rocks, 0.1–0.42. Top face tile colour ×1.08, side faces ×0.72 and ×0.58 of the top. Gravity and spin | Launch 0 ms; life 360–520 ms |
+| **Water drops** | 6 teardrops (0.28–0.45) and 4 beads (0.1–0.2), cyan `#22bdce` with a lighter band and a white shine. Gravity | Start 17–50 ms; life 400–600 ms |
+| **Speed streaks** | 3 white streaks behind the impact, only when `burst()` gets the breaker's direction | 0 ms; life 150–220 ms |
 
-Use `feel:studio-tile-shatter` and `studioTileShatterRecipe` from `src/shell/tileShatterFeel.ts`.
-Wire through `src/feel/` when the game has a feel table; never a single flat particle colour.
+The reference has no outlines and no flash, so the effect draws neither. A single flat particle colour fails.
+Exaggerated splashes that reach the HUD are polish-only (`pattern:polish-juice-recipes`) and rare.

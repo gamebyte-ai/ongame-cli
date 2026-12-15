@@ -6,8 +6,7 @@ description: Before tutorial guidance or breakable tiles ship — use the studio
 **Every gamelabs web game uses the house tutorial finger and tile-shatter juice by default.** A generic
 cursor, emoji hand, flat burst or one-colour shard stack is not done.
 
-Read `references/visual-spec.md` and the PNGs beside it before tuning. When `knowledge_get` is available,
-`pattern:studio-tutorial-finger` and `pattern:studio-tile-shatter` repeat the same rules.
+Read `references/visual-spec.md` and the PNGs beside it before tuning.
 
 ## 1. Install the shell modules
 
@@ -15,8 +14,9 @@ Read `references/visual-spec.md` and the PNGs beside it before tuning. When `kno
 node <this skill's dir>/apply.mjs <gameDir>
 ```
 
-Writes `src/shell/tutorialFinger.ts` and `src/shell/tileShatterFeel.ts`. A second run refreshes stale copies.
-It never overwrites a same-named file without the `// ongame:studio-effects` marker (exit 2).
+Writes `src/shell/tutorialFinger.ts`, `src/shell/tutorialFingerArt.ts` (the glove bitmap) and
+`src/shell/tileShatterFeel.ts`. A second run refreshes stale copies.
+It never overwrites a same-named file without the `// ongame:studio-effects` marker: it exits 2 and writes nothing.
 
 ## 2. Tutorial finger
 
@@ -29,28 +29,36 @@ overlayLayer.addChild(finger);
 finger.aimAt(targetX, targetY, dt);
 ```
 
+- The glove is 110 px tall at `scale: 1` on a 390 px wide layout. It loads from the embedded WebP; no asset file.
 - Mount on `HudLayer.Overlay`.
 - Emit `ongame:onboarding` `guidance` when the finger is visible (`skills/game-design/onboarding.md`).
 - Honour `prefers-reduced-motion` via `finger.setReducedMotion(true)`.
 
 ## 3. Tile shatter
 
-On tile/cell/block destruction in the **controller**, register `feel:studio-tile-shatter`:
+On tile/cell/block destruction in the **controller**, play the burst and register the moment as
+`feel:studio-tile-shatter` (`STUDIO_TILE_SHATTER_FEEL_ID`):
 
 ```ts
-import {
-  STUDIO_TILE_SHATTER_FEEL_ID,
-  defaultStudioTileShatterRecipe,
-  spawnStudioTileShatter,
-} from './shell/tileShatterFeel.js';
+import { StudioTileShatter } from './shell/tileShatterFeel.js';
 
-const recipe = defaultStudioTileShatterRecipe(tileColor);
-spawnStudioTileShatter(mapToParticleEmitter, recipe, worldX, worldY, isFastBreak);
+const shatter = new StudioTileShatter({ tileSize: cellPx });
+boardFxLayer.addChild(shatter); // above the board, below the HUD
+// when a tile breaks; pass the breaker's velocity only for a fast break (it adds speed streaks):
+shatter.burst(tileX, tileY, tileTopColor, breakerVelocity);
+// each frame:
+shatter.update(dt); // seconds
 ```
 
-Map `ShatterSpawn` to `ParticleManager` / `HudParticleEmitter` with game-shaped textures for shards and
-droplets. Keep outlines on fragments. For exaggerated cartoon splashes that reach the HUD, add a separate
-full-screen wipe only in polish — do not block input.
+- `tileSize` is the tile's on-screen size in px. Every piece is sized from it.
+- `tileTopColor` tints the chunks, the hole's wall and the cracks. Water drops default to the reference cyan;
+  set `dropColor` for another liquid.
+- Up to `maxBursts` (default 4) play at once; a new burst reuses the oldest. Pieces are pooled: a burst and a
+  frame create no display objects.
+- The hole covers the tile's centre for 0.6 s. Keep the tile under it until then to match the reference, or hide
+  it at once.
+- For exaggerated cartoon splashes that reach the HUD, add a separate full-screen wipe only in polish. Do not
+  block input.
 
 ## 4. Check before done
 

@@ -274,9 +274,9 @@ new game and in a change to a finished one:
   own, with an idle loop, a press reaction and a staggered pick; its `apply.mjs` writes the code from the paid
   `template:shell-bottom-nav`, the only place it comes from.
 - tutorial guidance and breakable tiles — `skills/studio-effects/SKILL.md`: the studio tutorial finger
-  (`pattern:studio-tutorial-finger`, reference `m_qwcwy3bn`) and layered tile shatter
-  (`pattern:studio-tile-shatter`, reference `m_dgxouzrg`). Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}`
-  during the code or polish phase for every gamelabs web game.
+  (reference `m_qwcwy3bn`) and layered tile shatter (reference `m_dgxouzrg`).
+  Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}` during the code or polish phase for every
+  gamelabs web game.
 
 Before the levels of a level-based game are generated or authored — a numbered sequence of puzzle, casual or
 hybrid-casual stages — consult `skills/level-design/SKILL.md` — or, where that file is not on disk, the same procedure as

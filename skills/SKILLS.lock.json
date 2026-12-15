@@ -73,9 +73,9 @@
       "lines": 230
     },
     "juice": {
-      "sha256": "5aee03ed9d1737c6ce4a66c20494447204880246315edf7a9f5ae52cbbc01ddd",
-      "bytes": 18747,
-      "lines": 250
+      "sha256": "52b3109d59a89d9cf485404ed8e1ee6583e37f3caf72eba46a2e5924c0456b7d",
+      "bytes": 18831,
+      "lines": 251
     },
     "level-design": {
       "sha256": "b25a09d0f6e791280790081ebf5446100f38062158319fd183e94e1c8b4bf21a",
@@ -128,8 +128,8 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "74a16a079b200da3be9745f1b6d0c39dedf04b37ca5690dc826c8fd02b7bd867",
-      "bytes": 53639,
+      "sha256": "ca901297c4db91f6e2c322a81ba591d6a85fda073041982d5ebd40c7fb8a7c68",
+      "bytes": 53622,
       "lines": 533
     },
     "phases/research": {
@@ -183,9 +183,9 @@
       "lines": 103
     },
     "studio-effects": {
-      "sha256": "9ac1cea32aa33ce9ceb20bf84113f646f8d40d97e0b8a235836a5d2053a23812",
-      "bytes": 2285,
-      "lines": 61
+      "sha256": "4b0183475345e304ef011d79377d9d83941a7610c869a435f8256d194f773821",
+      "bytes": 2889,
+      "lines": 69
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",
