@@ -1,20 +1,20 @@
 name: plugin-tests
-# Every PR runs the plugin's whole test set, on Linux, macOS and Windows, whatever paths it touches. The other workflows
-# here are path-filtered guards; until this one existed, a PR that changed only hooks/hooks.json (ongame-cli
-# PR 61) reached main with no check on it at all.
+# The full test: the plugin's whole test set on Linux, macOS and Windows, after each merge to main and each
+# release. A PR gets only the quick Linux job in pr-check.yml.
 #
 # Runners: GitHub-hosted, not the org's gb-pool. This repo is public, so hosted minutes are free, and the
 # gb-pool runner group does not serve public repos (gamebyte-ai/fleet infra/github-runners/README.md): a
 # self-hosted runner would run a fork PR's code on our machines.
 on:
-  pull_request:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: plugin-tests-${{ github.event.pull_request.number || github.ref }}
+  group: plugin-tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:

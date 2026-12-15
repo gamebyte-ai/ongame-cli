@@ -1,11 +1,5 @@
 name: skill-integrity
 on:
-  pull_request:
-    paths:
-      - 'skills/**'
-      - '.claude-plugin/plugin.json'
-      - 'scripts/build-skills-lock.mjs'
-      - '.github/workflows/skill-integrity.yml'
   push:
     branches: [main]
     paths:

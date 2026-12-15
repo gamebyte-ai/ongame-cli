@@ -1,0 +1,43 @@
+name: pr-check
+# The one PR check: quick checks in one Linux job of at most 3 minutes. It also runs on main.
+# The full test - macOS and Windows legs, and the Windows trampoline build - runs on push to main and on
+# each release (plugin-tests.yml, trampoline.yml). GitHub-hosted runner, for the reason in plugin-tests.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: pr check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+      # The CRLF install bug (PR #9): a CRLF blob breaks the shell shebangs on install.
+      - name: No CRLF in tracked files
+        run: |
+          bad=$(git ls-files --eol | awk '$1 ~ /crlf|mixed/ { print $NF }')
+          if [ -n "$bad" ]; then
+            echo "::error::CRLF/mixed line endings in tracked files (fix: git add --renormalize .):"; echo "$bad"; exit 1
+          fi
+      # docs/ copies are served at cli.ongame.ai, the root copies at raw.githubusercontent.com. Fix: cp install.* docs/
+      - name: docs/ install scripts equal the root copies
+        run: diff install.sh docs/install.sh && diff install.ps1 docs/install.ps1
+      - name: Skills lock matches the skills and the plugin version
+        run: node scripts/build-skills-lock.mjs --check
+      - name: Node tests
+        run: node --test test/*.test.mjs
+      - name: Launcher
+        run: sh test/launcher_test.sh
+      - name: install.sh hand-off
+        run: sh test/install_sh_test.sh
+      - name: README and docs agree on the agent table
+        run: sh test/doc_parity_test.sh
