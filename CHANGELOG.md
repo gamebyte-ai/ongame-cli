@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.149 — 2026-12-15
+
+- `studio-ui-kit`: ships 32 glossy Royal Blue and Gold forge art assets (`public/assets/studio-ui-kit/*.png`) and
+  `studioKitAssets.ts` so every button, ornate frame, curved ribbon, HUD pill, tab icon, coin pile and hero graphic
+  renders with finished studio art instead of flat vector placeholders. `apply.mjs` copies and `check.mjs` verifies
+  both the 4 shell modules and all 32 PNGs.
+- Shared screen updates across the kit: Lobby omits the game logo and renders standard Lives (heart) + Coins top
+  HUD pills; new `StudioShop` adds a featured bundle carousel and 3 or 6 gold coin packs; Win uses a darker scrim,
+  "Perfect!" header and a large central gold coin pile (no board preview) with built-in coin-fly animation on Claim;
+  Fail adapts `m_g3n5kwi8` ("Out of Space", coin revive, labelled rewarded-ad continue, "Hold to See Board" and
+  Fail-Proof Offer); new `StudioNoAdsModal` adapts `m_qtbqjiw6` in Royal Blue and Gold.
+
 ## 1.7.148 — 2026-12-15
 
 - New skill `dev-panel`: standard in-game DEV testing panel for every gamelabs web game. `apply.mjs` copies

@@ -1,10 +1,10 @@
 // ongame:studio-ui-kit - written by the onGame studio-ui-kit skill (apply.mjs). Change the skill, not this copy.
 /** The studio look for the bottom bar from template:shell-bottom-nav (reference m_p1hd3nro).
  *
- * - One continuous bar. Its top edge, with a light rim, rises in a rounded bulge over the selected tab and
+ * - One continuous bar. Its top edge, with a bright rim, rises in a rounded bulge over the selected tab and
  *   slides with the template's plate. Unselected tabs sit on the flat bar, split by thin dividers.
- * - Icons are bigger: wrap each tab icon in `studioTabIcon` (48 px instead of the template's 36 px box;
- *   the selected one grows to about 59 px and lifts into the bulge).
+ * - Icons are bigger: wrap each tab icon in `studioTabIcon` (or `studioAssetTabIcon` for the kit's glossy
+ *   forge icons) so they draw 48 px wide; the selected one grows to ~59 px and lifts into the bulge.
  * - Only the selected tab shows its label (the template's rule); the skin gives it the kit's outlined font.
  *
  * The bar's code, motion, hit areas and moving icons stay the template's and menu-icons' (no copy here).
@@ -12,6 +12,7 @@
 import * as PIXI from 'pixi.js';
 import type { BottomNav, BottomNavPalette } from './BottomNav.js';
 import type { BottomTabsFrame } from './BottomTabs.js';
+import { studioSprite, type StudioAssetKey } from './studioKitAssets.js';
 import { STUDIO_FONT, STUDIO_KIT, studioGradients } from './studioKitTheme.js';
 
 export const STUDIO_NAV_PALETTE: Readonly<BottomNavPalette> = Object.freeze({
@@ -31,6 +32,19 @@ export function studioTabIcon(view: PIXI.Container): PIXI.Container {
   box.scale.set(STUDIO_TAB_ICON_PX / 36);
   box.addChild(view);
   return outer;
+}
+
+/** Creates a studio-sized (48 px) tab icon directly from one of the kit's glossy forge icon assets
+ *  (`'icon-shop'`, `'icon-home'`, `'icon-settings'`, `'icon-lock'`, `'icon-gift'`, etc.). */
+export function studioAssetTabIcon(key: StudioAssetKey): PIXI.Container {
+  const view = new PIXI.Container();
+  const art = studioSprite(key, 36, 36);
+  if (art) {
+    view.addChild(art);
+  } else {
+    view.addChild(new PIXI.Graphics().circle(0, 0, 15).fill(STUDIO_KIT.gold).stroke({ width: 2, color: STUDIO_KIT.goldEdge }));
+  }
+  return studioTabIcon(view);
 }
 
 const CORNER = 16;
@@ -75,16 +89,16 @@ export class StudioNavSkin {
     const slot = f.plateWidth + 6;
     const g = this.g.clear();
     topEdge(g, f).lineTo(f.width, f.barBottom).lineTo(0, f.barBottom).closePath().fill(studioGradients().bar);
-    // The selected slot reads lighter, like the reference's raised tab.
+    // The selected slot reads brighter, like the reference's raised active tab.
     g.roundRect(f.plateX - f.plateWidth / 2 + 3, f.plateTop + 3, f.plateWidth - 6, f.controlsBottom - f.plateTop - 3, CORNER - 3)
-      .fill({ color: 0xffffff, alpha: 0.12 });
-    topEdge(g, f).stroke({ width: 3, color: STUDIO_KIT.rim });
+      .fill({ color: 0xffffff, alpha: 0.16 });
+    topEdge(g, f).stroke({ width: 3.5, color: STUDIO_KIT.goldShine });
     for (let i = 1; i < f.tabs.length; i++) {
       const x = f.tabs[i].hit.x;
       if (Math.abs(x - f.plateX) < slot * 0.75) continue;
       g.moveTo(x, f.barTop + 12).lineTo(x, f.controlsBottom - 10);
     }
-    g.stroke({ width: 2, color: STUDIO_KIT.navy, alpha: 0.45 });
+    g.stroke({ width: 2, color: STUDIO_KIT.navyDeep, alpha: 0.55 });
   }
 
   public destroy(): void { this.g.destroy(); }

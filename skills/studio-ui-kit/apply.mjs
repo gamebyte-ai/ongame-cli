@@ -1,22 +1,43 @@
 #!/usr/bin/env node
 /**
  * Copies the Royal Blue and Gold studio UI kit into a web game:
- * src/shell/studioKitTheme.ts, src/shell/studioNavSkin.ts and src/shell/studioScreens.ts
+ * - src/shell/studioKitAssets.ts, studioKitTheme.ts, studioNavSkin.ts, studioScreens.ts
+ * - public/assets/studio-ui-kit/*.png (32 studio-grade glossy Royal Blue & Gold art assets)
  *
  *   node apply.mjs <gameDir>
  *
  * Exit 0 = written or already current. Exit 2 = refused; line `studio-ui-kit: nothing written (<reason>)`.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync,
+} from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MARKER = '// ongame:studio-ui-kit';
-export const FILES = Object.freeze(['studioKitTheme.ts', 'studioNavSkin.ts', 'studioScreens.ts']);
+export const FILES = Object.freeze([
+  'studioKitAssets.ts',
+  'studioKitTheme.ts',
+  'studioNavSkin.ts',
+  'studioScreens.ts',
+]);
 export const SHELL_DIR = join('src', 'shell');
-export const SKILL_SHELL = join(fileURLToPath(new URL('.', import.meta.url)), 'shell');
+export const ASSETS_DIR = join('public', 'assets', 'studio-ui-kit');
+const SKILL_ROOT = fileURLToPath(new URL('.', import.meta.url));
+export const SKILL_SHELL = join(SKILL_ROOT, 'shell');
+export const SKILL_ASSETS = join(SKILL_ROOT, 'assets');
+export const ASSET_FILES = Object.freeze(
+  readdirSync(SKILL_ASSETS).filter((n) => n.endsWith('.png')).sort(),
+);
 
 const shown = (dir, path) => relative(dir, path).split(sep).join('/');
+
+/** Returns true when `dest` exists with identical bytes to `src` (size-checked before reading). */
+export function filesMatch(src, dest) {
+  if (!existsSync(dest)) return false;
+  if (statSync(src).size !== statSync(dest).size) return false;
+  return readFileSync(dest).equals(readFileSync(src));
+}
 
 function gameRoot(arg) {
   if (!arg) return { reason: 'usage', detail: 'node apply.mjs <gameDir>' };
@@ -32,21 +53,29 @@ function gameRoot(arg) {
 export function applyTo(gameDir) {
   const g = gameRoot(gameDir);
   if (g.reason) return g;
-  const dir = join(g.root, SHELL_DIR);
-  const writes = [];
+  const shellDir = join(g.root, SHELL_DIR);
+  const assetsDir = join(g.root, ASSETS_DIR);
+  const shellWrites = [];
   for (const name of FILES) {
-    const bytes = readFileSync(join(SKILL_SHELL, name));
-    const dest = join(dir, name);
-    const cur = existsSync(dest) ? readFileSync(dest) : null;
-    if (cur?.equals(bytes)) continue;
-    if (cur && !cur.includes(MARKER)) {
+    const src = join(SKILL_SHELL, name);
+    const dest = join(shellDir, name);
+    if (filesMatch(src, dest)) continue;
+    if (existsSync(dest) && !readFileSync(dest, 'utf8').includes(MARKER)) {
       return { reason: 'game-file', detail: `${shown(g.root, dest)} is not from studio-ui-kit; rename it first` };
     }
-    writes.push([dest, bytes]);
+    shellWrites.push([dest, readFileSync(src)]);
   }
-  if (writes.length) mkdirSync(dir, { recursive: true });
-  for (const [dest, bytes] of writes) writeFileSync(dest, bytes);
-  return { ok: true };
+  const assetCopies = [];
+  for (const name of ASSET_FILES) {
+    const src = join(SKILL_ASSETS, name);
+    const dest = join(assetsDir, name);
+    if (!filesMatch(src, dest)) assetCopies.push([src, dest]);
+  }
+  if (shellWrites.length) mkdirSync(shellDir, { recursive: true });
+  for (const [dest, bytes] of shellWrites) writeFileSync(dest, bytes);
+  if (assetCopies.length) mkdirSync(assetsDir, { recursive: true });
+  for (const [src, dest] of assetCopies) copyFileSync(src, dest);
+  return { ok: true, shellCount: FILES.length, assetCount: ASSET_FILES.length };
 }
 
 function main() {

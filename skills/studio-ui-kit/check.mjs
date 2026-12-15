@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 /**
- * Fails a game whose studio UI kit copies are incomplete or stale. The kit is opt-in:
- * a game with no kit file in src/shell/ passes.
+ * Fails a game whose studio UI kit copies (shell modules or art assets) are incomplete or stale.
+ * The kit is opt-in: a game with no kit file in src/shell/ passes.
  *
  *   node check.mjs <gameDir>   # 0 pass or kit absent; 1 missing or stale kit files; 2 usage
  */
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILES, MARKER, SHELL_DIR, SKILL_SHELL } from './apply.mjs';
+import {
+  ASSET_FILES, ASSETS_DIR, FILES, MARKER, SHELL_DIR, SKILL_ASSETS, SKILL_SHELL, filesMatch,
+} from './apply.mjs';
 
-function compareFile(gameDir, name) {
-  const rel = `${SHELL_DIR}/${name}`;
-  const path = join(gameDir, rel);
-  if (!existsSync(path)) return `missing ${rel}`;
-  const cur = readFileSync(path, 'utf8');
-  if (!cur.includes(MARKER)) return `${rel} lacks studio-ui-kit marker`;
-  if (cur !== readFileSync(join(SKILL_SHELL, name), 'utf8')) return `${rel} differs from plugin; re-run apply.mjs`;
+function compareFile(gameDir, dir, srcDir, name, requireMarker) {
+  const rel = `${dir}/${name}`;
+  const dest = join(gameDir, rel);
+  if (!existsSync(dest)) return `missing ${rel}`;
+  if (requireMarker && !readFileSync(dest, 'utf8').includes(MARKER)) {
+    return `${rel} lacks studio-ui-kit marker`;
+  }
+  if (!filesMatch(join(srcDir, name), dest)) return `${rel} differs from plugin; re-run apply.mjs`;
   return null;
 }
 
@@ -27,7 +30,10 @@ export function checkGame(gameDir) {
     return existsSync(path) && readFileSync(path, 'utf8').includes(MARKER);
   });
   if (!used) return { status: 0 };
-  const fails = FILES.map((name) => compareFile(root, name)).filter(Boolean);
+  const fails = [
+    ...FILES.map((name) => compareFile(root, SHELL_DIR, SKILL_SHELL, name, true)),
+    ...ASSET_FILES.map((name) => compareFile(root, ASSETS_DIR, SKILL_ASSETS, name, false)),
+  ].filter(Boolean);
   return fails.length ? { status: 1, fails } : { status: 0 };
 }
 
