@@ -1,8 +1,8 @@
 # Studio effects visual spec (Can request 687561, 2026-12-15)
 
 Reference PNGs in this folder:
-- `tutorial-finger-reference.png` — board `m_qwcwy3bn`
-- `tile-shatter-reference.png` — board `m_dgxouzrg`
+- `tutorial-finger-reference.png` — ref id `m_qwcwy3bn`
+- `tile-shatter-reference.png` — ref id `m_dgxouzrg`
 
 `knowledge_get({ key: 'pattern:studio-tutorial-finger' })` and
 `knowledge_get({ key: 'pattern:studio-tile-shatter' })` mirror this text for agents on cloud knowledge.

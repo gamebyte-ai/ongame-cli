@@ -112,7 +112,7 @@ amount each step. Switch layers on by step: banner at 1, shake at 2, halo at 4. 
 ## Studio tile shatter (breakable cells)
 
 For games that destroy tiles, blocks or cells (not line clears), use `feel:studio-tile-shatter` and the recipe in
-`skills/studio-effects/SKILL.md` (reference board `m_dgxouzrg`). Layer order matches cartoon puzzle games: **outlined
+`skills/studio-effects/SKILL.md` (studio reference `m_dgxouzrg`). Layer order matches cartoon puzzle games: **outlined
 fragments** first, **blue droplets** with gravity, then **soft smoke**. Fast breaks may add **white streaks**; keep
 shake amplitude fixed if you add camera motion. This table is **I** — tune per game, but keep the layered look.
 
