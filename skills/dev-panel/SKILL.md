@@ -69,8 +69,8 @@ if (import.meta.env.MODE !== 'store') {
 ## 3. Panel rules
 
 - **DOM overlay above the canvas:** the panel mounts into the DOM host (`z-index: 20/21`), never into Pixi or Three, so no
-  screen layout has to know about it. It stops `pointerdown`, `pointerup`, `pointermove`, `touchstart`, `wheel` and
-  `keydown` propagation so taps never leak to the game.
+  screen layout has to know about it. It stops `pointerdown`, `pointerup`, `pointermove`, `mousedown`, `mouseup`,
+  `click`, `touchstart`, `touchend`, `wheel`, `keydown` and `keyup` propagation so taps never leak to the game.
 - **Draggable toggle:** a tap opens or closes the sheet; dragging past 6 px moves the `DEV` button anywhere on screen and
   saves its fractional `{ x, y }` position in `localStorage` under `<storagePrefix>.dev.pos`, outside the game save.
   The sheet opens below or above the button depending on space and scrolls inside its bounds.

@@ -91,8 +91,20 @@ export interface DevPanelOptions {
 const DEFAULT_SPEEDS = [0.25, 0.5, 1, 2, 4, 5, 7] as const;
 /** Pointer travel in CSS px before a press counts as a drag rather than a tap. */
 const DRAG_SLOP = 6;
-const STOP_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'wheel', 'keydown'] as const;
-const PASSIVE_EVENTS = new Set<string>(['touchstart', 'wheel']);
+const STOP_EVENTS = [
+  'pointerdown',
+  'pointerup',
+  'pointermove',
+  'mousedown',
+  'mouseup',
+  'click',
+  'touchstart',
+  'touchend',
+  'wheel',
+  'keydown',
+  'keyup',
+] as const;
+const PASSIVE_EVENTS = new Set<string>(['touchstart', 'touchend', 'wheel']);
 const stopProp = (e: Event): void => {
   e.stopPropagation();
 };

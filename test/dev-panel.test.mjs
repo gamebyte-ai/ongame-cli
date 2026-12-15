@@ -240,14 +240,15 @@ test('DevPanel mounts, stops input propagation, opens level-only by default, and
     assert.equal(sheet.hidden, true);
     assert.equal(env.head.children.length, 1);
 
-    // Input isolation: pointer/touch/wheel/keydown never leak past the panel.
-    for (const type of ['pointerdown', 'pointerup', 'pointermove', 'touchstart', 'wheel', 'keydown']) {
+    // Input isolation: pointer/mouse/click/touch/wheel/key events never leak past the panel.
+    for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup']) {
       assert.equal(toggle.dispatch(type).stopped, true, `toggle stops ${type}`);
       assert.equal(sheet.dispatch(type).stopped, true, `sheet stops ${type}`);
     }
 
-    // Open sheet: only "level" section is open by default.
-    toggle.dispatch('click');
+    // Open sheet: click is stopped at the toggle boundary, and only "level" section is open by default.
+    assert.equal(toggle.dispatch('click').stopped, true, 'toggle stops click');
+    assert.equal(sheet.dispatch('click').stopped, true, 'sheet stops click');
     assert.equal(sheet.hidden, false);
     const sections = sheet.findAll((el) => el.tagName === 'SECTION');
     assert.equal(sections.find((s) => s.getAttribute('data-dev-section') === 'level').classList.contains('dev-shut'), false);
