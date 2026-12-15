@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.144",
-  "generatedAt": "2026-12-12",
+  "pluginVersion": "1.7.145",
+  "generatedAt": "2026-12-15",
   "skills": {
     "analytics": {
       "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
@@ -83,9 +83,9 @@
       "lines": 29
     },
     "mascot-video": {
-      "sha256": "5616e1101a76c93ac92525a7af5fca6fc0258fed636dfb68b6079231ebae88bf",
-      "bytes": 8069,
-      "lines": 122
+      "sha256": "fa69b492bfe3ec908770e8bbe05192696a4fd2583c6a73c5d2fe83319546e1a3",
+      "bytes": 9889,
+      "lines": 146
     },
     "menu-icons": {
       "sha256": "95b4465e7e9358cf79a825bca9e46ec56570af2c225e2e363ae94d4762f9bb25",

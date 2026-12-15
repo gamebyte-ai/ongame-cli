@@ -1,6 +1,6 @@
 ---
 name: mascot-video
-description: Make a game's character perform on its menus and cards (a wave in the lobby, a cheer on the win card) with forge image-to-video from one idle still on a green screen, keyed and packed into WebP atlases the game plays. Use when a character on a non-gameplay screen should move, or the user asks for the mascot to be animated.
+description: Make a game's character perform on its menus and cards (a wave in the lobby, a cheer on the win card) with forge image-to-video from one idle still on a green screen, keyed and packed into WebP atlases the game plays. Use for every game with a character - its intro or home screen shows the character big and waving (the studio standard) - and when a character on another non-gameplay screen should move.
 ---
 
 Players and the user read a video performance as alive where key poses and tweens read as a puppet: the whole body
@@ -31,6 +31,30 @@ is lighter there. A screen with no character needs none.
 
 Keep the hold after the cheer short: in Castle Crash a 1.4 s hold meant the user pressed Continue and never saw the
 second move. Three clips is the usual first set; each is billed per second, so add more only for a screen that needs it.
+
+## The intro screen (studio standard)
+
+Every game with a character shows it on its intro or home screen big and waving at the player, like a paint-drop
+mascot that waves while it walks.
+
+- **Size:** the character is the largest thing on the screen. In portrait its body is 45-60% of the screen height.
+  The logo and the buttons never cover its face or its waving hand. Head to shoes stay in view.
+- **Pose:** a three-quarter turn towards the player, eyes on the camera, a wide smile. One hand is up at head
+  height, waving. It is mid-stride, one foot off the ground. The other hand holds the game's own prop (a paint
+  bucket in a paint game, a cannonball in a cannon game).
+- **Look:** the game's own art style, rendered as a soft, glossy 3D toy. A warm key light from the upper left, one
+  bright highlight, a soft contact shadow under the feet.
+- **Behind it:** the game's own world, bright and out of focus, so the character stands out. A few of the game's
+  theme particles float around it (paint drops, coins, bubbles).
+- **Motion:** the `wave` clip loops on this screen. The hand swings in full arcs and the body bounces with the step.
+  Short motion arcs beside the hand belong in a still only (an icon or a store picture).
+
+Make the still of step 1 with the prop in hand and the feet apart, with room above for the raised hand. The scene
+behind is the screen's own background, blurred in the game. In the step 2 prompt, the action beats are: "waves at the
+camera with big friendly arcs of one hand, bouncing on a small step".
+
+A 3D game whose character is a GLB plays a wave animation on that model instead, staged the same way. Rig it with
+`forge_rig` only if it arrived unrigged (`skills/phases/assets/SKILL.md` section 3.5).
 
 ## 1. The still
 
