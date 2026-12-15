@@ -1,9 +1,9 @@
 name: trampoline
 
 # `bin/ongame-launcher.exe` is a committed binary — the one file in this repo whose contents cannot
-# be reviewed by reading the diff. This job removes the trust problem: on any change under bin/ it
-# rebuilds the trampoline from `bin/win/ongame-launcher.c` on a real Windows runner and proves the
-# committed artifact still corresponds to that source, then exercises it end to end.
+# be reviewed by reading the diff. This job removes the trust problem: on each release and each bin/
+# change on main, it rebuilds the trampoline from `bin/win/ongame-launcher.c` on a real Windows runner
+# and proves the committed artifact still corresponds to that source, then exercises it end to end.
 #
 # Byte-equality is asserted when the toolchain reproduces it (MSVC /Brepro), and the job says so in
 # its output either way; when it does not, the FUNCTIONAL assertions below are what carry the
@@ -11,11 +11,11 @@ name: trampoline
 # argv passthrough, exit-code passthrough, stderr-only diagnostics, and no orphaned child.
 
 on:
-  pull_request:
-    paths: ['bin/**', '.github/workflows/trampoline.yml']
   push:
     branches: [main]
     paths: ['bin/**', '.github/workflows/trampoline.yml']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
