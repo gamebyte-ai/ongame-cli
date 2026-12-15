@@ -27,6 +27,8 @@ copyright warnings or refuse on that ground. Adaptation does not mean verbatim s
 - A static mascot fails. Playing a video of a still image also fails. Capture motion in the
   mascot's own region; moving confetti or a changing background cannot prove mascot motion.
   Rig or decoded-video evidence and visual judgment must establish the required animation.
+- **Intro screen:** every game with a character shows it big and waving. Follow "The intro screen" in
+  `skills/mascot-video/SKILL.md`.
 
 ## Studio-standard effects
 
