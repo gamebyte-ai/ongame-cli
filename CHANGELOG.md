@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.147 — 2026-12-15
+
+- New opt-in skill `studio-ui-kit`: the Royal Blue and Gold studio shell look (concept `m_rys3xgrp`). `apply.mjs`
+  copies `studioKitTheme.ts`, `studioNavSkin.ts` and `studioScreens.ts`; `check.mjs` fails stale copies and passes
+  a game without the kit.
+- The bottom-bar skin restyles `template:shell-bottom-nav`: 48 px icons, one bar with a rounded bulge over the
+  selected tab, and a label only on the selected tab. The Splash, Lobby, Win and Fail screens take the game's own
+  logo, backdrop, avatar and icons. The win title is "Perfect!".
+- The skill sets the screen rules: tutorial first on first launch, the rating sheet after the level-2 win, the
+  standard lobby HUD and fixed Shop, Home and Settings tabs. `/make-game` points at it.
+
 ## 1.7.146 — 2026-12-15
 
 - New skill `studio-effects`: studio tutorial finger (`m_qwcwy3bn`) and layered tile shatter (`m_dgxouzrg`) for every

@@ -1,0 +1,104 @@
+---
+name: studio-ui-kit
+description: When a web game should wear the studio's Royal Blue and Gold look (approved concept m_rys3xgrp) — apply.mjs copies the palette, the bottom-bar skin (48 px icons, a raised bulge over the selected tab, label only on it) and the Splash, Lobby, Win ("Perfect!") and Fail screens; check.mjs fails stale copies.
+---
+
+The Royal Blue and Gold kit is the studio's game-neutral shell look. It is opt-in: use it when the game's
+art direction picks it, or when the user asks for the studio look. The kit carries no game's art. The game
+drops in its own logo, backdrop, avatar and icons.
+
+Look at `references/screens-reference.jpg` (concept m_rys3xgrp) before you place anything. The bottom-bar
+reference is forge asset `m_p1hd3nro`; it shows another studio's game, so it is not copied here.
+
+## 1. Install
+
+```sh
+node <this skill's dir>/apply.mjs <gameDir>
+```
+
+Writes `src/shell/studioKitTheme.ts`, `src/shell/studioNavSkin.ts` and `src/shell/studioScreens.ts`.
+A second run refreshes stale copies. It never overwrites a same-named file without the
+`// ongame:studio-ui-kit` marker: it exits 2 and writes nothing.
+
+`studioNavSkin.ts` imports `./BottomNav.js` from the paid `template:shell-bottom-nav`. Install that first
+with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
+
+## 2. Palette and parts (`studioKitTheme.ts`)
+
+| token | colour | use |
+|---|---|---|
+| `navy` | `#0b2a78` | backdrop edge, chips, avatar ring fill |
+| `royal` | `#1a55d6` | bar, panels, ribbons |
+| `sky` | `#4a95ff` | backdrop centre, selected tab |
+| `gold` | `#ffcf3f` | frames, titles, progress bar |
+| `green` / `red` / `blue` | `#45cf3d` / `#f0524a` / `#3b93ff` | go, stop and ad buttons |
+
+- `paintStudioBackdrop`, `paintStudioPanel` and `paintStudioRibbon` each draw one shape with one gradient
+  fill (`skills/gradients/SKILL.md`).
+- `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
+- `STUDIO_COPY` holds the default words. Localise them; keep the win title "Perfect!".
+
+## 3. The four screens (`studioScreens.ts`)
+
+Each class is the look only. Flow, real loading progress, transitions and counters stay in their
+templates. Every slot is game-owned art centred on (0, 0). A missing slot shows the kit backdrop.
+Call `resize` on every layout change.
+
+| screen | class | game-owned slots |
+|---|---|---|
+| Splash | `StudioSplash` | `logo`, `backdrop`; drive `setProgress` from `template:shell-splash` |
+| Lobby | `StudioLobby` | `avatar`, `backdrop`, `levelArt`; mount counters at `chipSlots` |
+| Win | `StudioResultCard('win')` | `coin`, `adIcon`; options `stars`, `reward` |
+| Fail | `StudioResultCard('fail')` | `coin`, `loss`; options `continueOffer`, `lives` |
+
+- Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
+- Win buttons: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
+- Fail buttons: the extra-moves offer, Give Up and the × close. Pass `lives: false` for a game with no lives.
+- Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
+
+## 4. Lobby HUD
+
+- Avatar top left, in a gold ring. The ring shows only when an avatar is given.
+- Lives and coins come from `template:ui-currency-chip`. Place each chip's left edge at `chipSlots.lives`
+  and `chipSlots.coins`; both points sit on the avatar's centre line.
+- The level card and PLAY sit above the bar: pass the bar's `nav.contentBottom` to `lobby.resize`.
+
+## 5. Bottom tabs
+
+The tabs are fixed: Shop, Home, Settings (Home selected on open). Build them with `template:shell-bottom-nav`
+and moving icons from `skills/menu-icons/SKILL.md`, then:
+
+```ts
+import { StudioNavSkin, STUDIO_NAV_PALETTE, studioTabIcon } from './shell/studioNavSkin.js';
+
+// shop, home and settings are the menu-icons partedIcon(...) results
+const nav = new BottomNav([
+  { id: 'shop', label: 'Shop', icon: () => studioTabIcon(shop.view) },
+  { id: 'home', label: 'Home', icon: () => studioTabIcon(home.view) },
+  { id: 'settings', label: 'Settings', icon: () => studioTabIcon(settings.view) },
+], 'home', STUDIO_NAV_PALETTE);
+const skin = new StudioNavSkin(nav);
+// each frame, after nav.update(dt), and after every nav.resize(...):
+skin.update();
+```
+
+- `studioTabIcon` draws every icon 48 px wide instead of 36 px. The selected one grows and lifts.
+- The skin draws one bar whose top edge rises in a rounded bulge over the selected tab, with a light rim and
+  dividers between the unselected tabs. The bulge follows the template's sliding plate.
+- Only the selected tab shows its label (the template's rule). The skin gives it the kit font.
+
+## 6. Screen rules
+
+- **First launch goes straight into the tutorial level.** No lobby, no menu first.
+  Follow `skills/game-design/onboarding.md`.
+- **Rating sheet:** ask once after the level-2 win, before level 3 starts. Use `template:store-review`
+  (the native sheet; no question of our own before it; nothing on the web page).
+- Every other launch opens the Lobby with the standard HUD (section 4) and the fixed tabs (section 5).
+
+## 7. Check before done
+
+```sh
+node <this skill's dir>/check.mjs <gameDir>
+```
+
+Exit 0 when the kit is absent or current. Exit 1 lists a missing or stale kit file; re-run `apply.mjs`.
