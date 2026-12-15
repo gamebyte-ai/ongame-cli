@@ -187,6 +187,13 @@ for (const root of bundles.length ? bundles : [null]) {
   else if (root) check('WARN', `no TEST purchase sheet text in the shipped game JS${t}`, !/TEST PURCHASE|Nothing is charged|not connected to a store/i.test(gameJs),
     'test-sheet wording found; confirm the store build sells through the store');
 
+  // ---- dev panel: the in-game DEV tool is for dev and web previews, never for a store build
+  const toggleIdx = root ? gameJs.indexOf('.dev-toggle') : -1;
+  const hasDevPanel = root && (gameJs.includes('data-ongame-dev-panel') || (toggleIdx >= 0 && gameJs.indexOf('.dev-sheet', toggleIdx) >= 0));
+  if (root) check('FAIL', `no in-game DEV panel in the shipped game JS${t}`,
+    !hasDevPanel,
+    'dev panel code is bundled in the store build — gate mountDevPanel behind if (import.meta.env.MODE !== "store") with a dynamic import');
+
   // ---- legal: a privacy page inside the app, with no placeholder left, reachable from the game
   // before the first sync, read the pages from public/ (what the build will copy) instead of the app
   const legalRoot = root ?? p('public');

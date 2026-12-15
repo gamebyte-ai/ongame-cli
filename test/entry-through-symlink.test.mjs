@@ -84,6 +84,8 @@ for (const [rel, status, out] of [
   [['skills', 'game-design', 'sound-coverage.mjs'], 2, /usage: node sound-coverage\.mjs/],
   [['skills', 'game-services', 'install.mjs'], 1, /refused: usage: install\.mjs/],
   [['skills', 'analytics', 'upgrade.mjs'], 2, /usage: upgrade\.mjs/],
+  [['skills', 'dev-panel', 'apply.mjs'], 2, /usage: node apply\.mjs/],
+  [['skills', 'dev-panel', 'check.mjs'], 2, /usage: node check\.mjs/],
 ]) {
   test(`${rel.join('/')} gives the same usage error through a symlinked folder`, (t) => {
     const { link } = withLinkedRepo(t);

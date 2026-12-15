@@ -280,6 +280,10 @@ new game and in a change to a finished one:
 - the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
   palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there) and the Splash, Lobby,
   Win ("Perfect!") and Fail screens. Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+- the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
+  slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from
+  store builds (`MODE !== 'store'`). Run `node <pluginRoot>/skills/dev-panel/apply.mjs {gameDir}` for every gamelabs
+  web game.
 
 Before the levels of a level-based game are generated or authored — a numbered sequence of puzzle, casual or
 hybrid-casual stages — consult `skills/level-design/SKILL.md` — or, where that file is not on disk, the same procedure as
@@ -458,7 +462,8 @@ not only published ones: run `node <pluginRoot>/skills/credit/apply.mjs {gameDir
 `node <pluginRoot>/skills/gradients/check.mjs {gameDir}` and replace every stacked-shape fade it names with one
 gradient fill (exit 1 lists them). Run `node <pluginRoot>/skills/studio-effects/check.mjs {gameDir}` and copy in
 missing modules with `skills/studio-effects/apply.mjs` (exit 1). Run `node <pluginRoot>/skills/studio-ui-kit/check.mjs {gameDir}` and re-run its `apply.mjs` when it names a stale
-kit file (exit 1). Run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`: exit 1 names each
+kit file (exit 1). Run `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` and copy in a missing or stale module
+with `skills/dev-panel/apply.mjs` (exit 1). Run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`: exit 1 names each
 bottom menu whose icons do not move part by part; follow `skills/menu-icons/SKILL.md` for it. Open the built page at 360×640 and 414×896 with DPR 3, and walk
 `pattern:gamelabs-shell-contract` §14 — pause halts the sim, background suspends audio, back key, pixel ratio
 per canvas, safe-area fallback. Unity: the same list in `pattern:unity-shell-contract` §14. Run

@@ -10,6 +10,8 @@ single assets, effects and additions to an already finished game.
   rules and run their checks.
 - [Studio tutorial finger and tile shatter](visual-quality.md#studio-standard-effects): use
   `skills/studio-effects/SKILL.md` for every gamelabs web game; run `apply.mjs` then `check.mjs`.
+- In-game DEV panel: use `skills/dev-panel/SKILL.md` for every gamelabs web game; run `apply.mjs`
+  then `check.mjs`, and strip it from store builds (`MODE !== 'store'`).
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a looping track. Run the
   coverage count.
