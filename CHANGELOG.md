@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.145 — 2026-12-15
+
+- `mascot-video`: every game with a character shows it on its intro or home screen big, mid-stride and waving, with
+  the game's prop in its other hand, over the game's own blurred world. The skill gives the size, pose, light and
+  wave prompt. `make-game` and the visual-quality rules point every game to it.
+
 ## 1.7.144 — 2026-12-12
 
 - `asset-anchor`: a change request redraws only the assets it names, each anchored with `editOf` on the file the
