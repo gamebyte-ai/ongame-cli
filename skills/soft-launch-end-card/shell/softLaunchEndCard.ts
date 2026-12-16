@@ -1095,7 +1095,7 @@ export class DimensionalLogoIntro implements PreEndCardTransition {
       const gravity = burstT2 * (activeExit ? 18 : p.gravityFactor);
       p.node.visible = true;
       p.node.position.set(this.centerX + p.cosA * travel, this.logoCy + p.sinA * travel + gravity);
-      p.node.scale.set(Math.max(0.05, p.scale * scalePop));
+      p.node.scale.set(p.scale * Math.max(0.05, scalePop));
       p.node.rotation = p.baseAngle + p.spinSpeed * spinT;
       p.node.alpha = particleAlpha;
     }
@@ -1515,6 +1515,8 @@ export class SoftLaunchEndCard extends PIXI.Container {
         const earned = i < options.stars;
         if (this.slots.starTexture && this.slots.emptyStarTexture && star instanceof PIXI.Sprite) {
           star.texture = earned ? this.slots.starTexture : this.slots.emptyStarTexture;
+          fitToBox(star, 56, 56);
+          this.starBaseScales[i] = star.scale.x;
         }
         star.alpha = earned || Boolean(this.slots.emptyStarTexture) ? 1 : 0.28;
         star.visible = false;

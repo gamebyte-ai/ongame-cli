@@ -73,6 +73,11 @@ export class Sprite extends Container {
     this.texture = texture;
     this.anchor = new ObservablePoint();
   }
+  getLocalBounds() {
+    const w = this.texture?.width ?? 100;
+    const h = this.texture?.height ?? 100;
+    return { x: -w * this.anchor.x, y: -h * this.anchor.y, width: w, height: h };
+  }
 }
 export class Rectangle {
   constructor(x = 0, y = 0, width = 0, height = 0) {
@@ -420,7 +425,8 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
 
   // 4. Forged asset slots, custom NB3 font, all vfxThemes, and exit mechanicVfx phase
   const fakeTex = { width: 128, height: 128 };
-  const fakeEmptyStar = { width: 128, height: 128 };
+  const fakeEmptyStar = { width: 512, height: 512 };
+  const fakeHiResParticle = { width: 1024, height: 1024 };
   const fakeFrame = new Container();
   const seenPhases = new Set();
   const skinnedCard = new mod.SoftLaunchEndCard({
@@ -445,13 +451,22 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
       vfxTheme: 'splash',
       backplateTexture: fakeTex,
       splashTexture: fakeTex,
-      particleTexture: fakeTex,
+      particleTexture: fakeHiResParticle,
       mechanicVfx: (ev) => seenPhases.add(ev.phase),
     },
   });
+  skinnedCard.update(1 / 60);
+  const logoIntroView = skinnedCard.children[2].children[0];
+  const vfxLayer = logoIntroView.children[1];
+  const sampleParticle = vfxLayer.children[0];
+  assert.ok(sampleParticle.scale.x < 0.04, `hi-res particle keeps fitted scale below 0.04 (got ${sampleParticle.scale.x})`);
   for (let i = 0; i < 120; i += 1) skinnedCard.update(1 / 60);
   assert.ok(seenPhases.has('exit'), 'mechanicVfx receives exit phase');
+  skinnedCard.skipToSettled();
   const layer = skinnedCard.children[3];
+  const starsLayer = layer.children[2];
+  assert.ok(Math.abs(starsLayer.children[0].scale.x - 56 / 128) < 1e-4, 'earned star fits 56px box');
+  assert.ok(Math.abs(starsLayer.children[2].scale.x - 56 / 512) < 1e-4, 'unearned emptyStarTexture refits to 56px box');
   assert.equal(layer.children[8].zIndex, -10, 'forged cardFrame mounts behind cardLayer contents');
   assert.equal(layer.children[4].style.fontFamily, '"CustomNB3Font", sans-serif');
   skinnedCard.destroy();
