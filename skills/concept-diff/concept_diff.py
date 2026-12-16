@@ -113,6 +113,11 @@ def gap(c, l):
     return np.maximum(np.maximum(d[..., 0], d[..., 1]), d[..., 2])
 
 
+def changed_share(a, b, box):
+    """Share (%) of the box's pixels that differ by more than CLOSE levels between two same-size pictures."""
+    return float((gap(crop(a, box), crop(b, box)) > CLOSE).mean() * 100)
+
+
 def scores(c, l, keep=None):
     """(mean max-channel gap 0-255, share of pixels within CLOSE levels) over `keep` (all pixels when None)."""
     d = gap(c, l)
@@ -335,10 +340,11 @@ def cmd_screen(a):
 
 def text_parts(x, m):
     """One side's text read through its own letter mask m: {part: mean RGB, or None when the part is empty} for the
-    letter fill thirds, the 1-4 px rings inside and outside the letter edge and the plate, and the share of plate
-    pixels lighter than their own row's plate by SHINE_L+ (gloss, a shine stripe)."""
-    fill = grow(m, -2)
-    fill = fill if fill.any() else m
+    letter fill thirds, the 1-4 px rings inside and outside the letter edge and the plate; the letter fill's top minus
+    bottom L (None when letters under 3 px tall leave a third empty); and the share of plate pixels lighter than their
+    own row's plate by SHINE_L+ (gloss, a shine stripe)."""
+    grown = {r: grow(m, r) for r in range(-4, 6)}  # grown[r]: m dilated by r px, eroded when r < 0
+    fill = grown[-2] if grown[-2].any() else m
     ys = np.nonzero(fill.any(axis=1))[0]
     cuts = np.linspace(ys[0], ys[-1] + 1, 4).astype(int)
     parts = {}
@@ -347,15 +353,17 @@ def text_parts(x, m):
         band[cuts[i]:cuts[i + 1]] = True
         parts[f'letter fill {part}'] = band & fill
     for r in range(1, 5):
-        parts[f'outline ring {r} px inside the letter edge'] = grow(m, -(r - 1)) & ~grow(m, -r)
-        parts[f'shadow/glow ring {r} px outside the letter edge'] = grow(m, r) & ~grow(m, r - 1)
-    plate = parts['plate'] = trim(~grow(m, 5))
+        parts[f'outline ring {r} px inside the letter edge'] = grown[1 - r] & ~grown[-r]
+        parts[f'shadow/glow ring {r} px outside the letter edge'] = grown[r] & ~grown[r - 1]
+    plate = parts['plate'] = trim(~grown[5])
     L_ = lab(x)[..., 0]
     with warnings.catch_warnings():  # rows with no plate pixel give NaN and never count
         warnings.simplefilter('ignore', RuntimeWarning)
         row = np.nanmedian(np.where(plate, L_, np.nan), axis=1)[:, None]
-    return ({k: x[v].mean(axis=0) if v.any() else None for k, v in parts.items()},
-            float(((L_ - row) > SHINE_L)[plate].mean() * 100))
+    means = {k: x[v].mean(axis=0) if v.any() else None for k, v in parts.items()}
+    top, bottom = means['letter fill top'], means['letter fill bottom']
+    fade = None if top is None or bottom is None else lab(top)[0] - lab(bottom)[0]
+    return means, fade, float(((L_ - row) > SHINE_L)[plate].mean() * 100)
 
 
 def cmd_text(a):
@@ -370,7 +378,7 @@ def cmd_text(a):
     if ml.sum() < 30:
         find('TEXT_MISSING', f'{name}: live shows no letters in the box: the text is missing or nearly its plate colour')
     else:
-        (pc, sc), (pl, sl) = text_parts(c, mc), text_parts(l, ml)
+        (pc, cg, sc), (pl, lg, sl) = text_parts(c, mc), text_parts(l, ml)
         for part, cm in pc.items():
             if cm is None or pl[part] is None:
                 continue
@@ -380,9 +388,7 @@ def cmd_text(a):
                 find(code, f'{name} {part} {msg}')
             else:
                 print(f'{name}: {part} {msg}')
-        ends = [p[f'letter fill {k}'] for p in (pc, pl) for k in ('top', 'bottom')]
-        if all(e is not None for e in ends):  # letters under 3 px tall have no top or bottom third
-            cg, lg = lab(ends[0])[0] - lab(ends[1])[0], lab(ends[2])[0] - lab(ends[3])[0]
+        if cg is not None and lg is not None:
             print(f'{name}: letter fill top minus bottom L: concept {cg:+.0f}, live {lg:+.0f}')
             if abs(cg) >= 8 and abs(lg) < abs(cg) / 2:
                 find('GRADIENT_MISSING', f'{name} concept letters change {cg:+.0f} L top to bottom, live {lg:+.0f}; add it')
@@ -495,8 +501,7 @@ def cmd_clip(a):
 def cmd_motion(a):
     A = load(a.before)
     B = load(a.after, A.shape[1])[:A.shape[0]]
-    b = a.box or [0, 0, A.shape[1], A.shape[0]]
-    changed = float((gap(crop(A, b), crop(B, b)) > CLOSE).mean() * 100)
+    changed = changed_share(A, B, a.box or [0, 0, A.shape[1], A.shape[0]])
     print(f'{changed:.2f}% of the region changed')
     if a.expect == 'moving' and changed < 1:
         find('STATIC', f'the region did not change ({changed:.2f}%): the carousel or animation does not move; '
@@ -514,16 +519,17 @@ def cmd_labels(a):
                          'capture both the same way')
     rows = []
     for name, b in a.box:
-        changed = float((gap(crop(S, b), crop(H, b)) > CLOSE).mean() * 100)
+        changed = changed_share(S, H, b)
         if changed < 1:
             find('NOT_HIDDEN', f'{name}: only {changed:.2f}% of the box changed. Either the hide missed the label '
                                '(capture again), or the art has the same value painted under it (open the art file)')
         else:
             print(f'{name}: read its hidden crop on the page; a letter or number left there is painted into the art')
         x0, y0, x1, y1 = b
-        m = (y1 - y0) // 2  # a baked value can be larger than the live label
-        wide = (max(0, x0 - m), max(0, y0 - m), min(S.shape[1], x1 + m), min(S.shape[0], y1 + m))
-        rows.append((f'{name}: {changed:.0f}% changed', [('shown', crop(S, wide)), ('labels hidden', crop(H, wide))]))
+        pad = (y1 - y0) // 2  # a baked value can be larger than the live label
+        wide = (max(0, x0 - pad), max(0, y0 - pad), min(S.shape[1], x1 + pad), min(S.shape[0], y1 + pad))
+        rows.append((f'{name}: {changed:.0f}% of the box changed',
+                     [('shown', crop(S, wide)), ('labels hidden', crop(H, wide))]))
     page(rows, a.out, a.zoom)
 
 

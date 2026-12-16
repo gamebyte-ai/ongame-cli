@@ -17,23 +17,27 @@
   const r = (app.canvas || app.view).getBoundingClientRect();
   const k = r.width / app.screen.width, dpr = globalThis.devicePixelRatio || 1;
   const texts = [], nodes = [], arts = [];
+  const bounds = (o) => {
+    if (typeof o.getBounds !== 'function') return null;
+    const { x, y, width: w, height: h } = o.getBounds();
+    return w > 0 && h > 0 ? { x, y, w, h } : null;
+  };
   const walk = (o, alpha) => {
     if (!o || o.visible === false || o.renderable === false) return;
     const a = alpha * (o.alpha ?? 1);
     if (a <= 0.02) return;
-    const isText = typeof o.text === 'string';  // a Pixi v7 Text also has a texture: it is never art
-    if ((isText ? o.text.trim() : o.texture) && typeof o.getBounds === 'function') {
-      const { x, y, width: w, height: h } = o.getBounds();
-      if (w > 0 && h > 0) {
-        if (isText) {
-          const box = [x, y, x + w, y + h].map((v, i) => Math.round((v * k + (i % 2 ? r.top : r.left)) * dpr));
-          texts.push({ text: o.text, label: o.label || o.name || '', x, y, w, h, box: box.join(',') });
-          nodes.push(o);
-        } else {
-          const name = o.texture.label || o.texture.source?.label || o.label || o.name || 'unnamed sprite';
-          arts.push({ name, x, y, w, h });
-        }
+    if (typeof o.text === 'string') {  // a Pixi v7 Text also has a texture: it is never art
+      const b = o.text.trim() && bounds(o);
+      if (b) {
+        const { x, y, w, h } = b;
+        const box = [x, y, x + w, y + h].map((v, i) => Math.round((v * k + (i % 2 ? r.top : r.left)) * dpr));
+        texts.push({ text: o.text, label: o.label || o.name || '', x, y, w, h, box: box.join(',') });
+        nodes.push(o);
       }
+    } else if (o.texture) {
+      const b = bounds(o);
+      const name = o.texture.label || o.texture.source?.label || o.label || o.name || 'unnamed sprite';
+      if (b) arts.push({ name, ...b });
     }
     for (const c of o.children || []) walk(c, a);
   };
