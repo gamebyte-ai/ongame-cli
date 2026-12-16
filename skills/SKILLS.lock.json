@@ -168,9 +168,9 @@
       "lines": 27
     },
     "soft-launch-end-card": {
-      "sha256": "4081199d5c35baf2385f0e7ee3e670f881599eab7765c16d54b0d9652a83340a",
-      "bytes": 7351,
-      "lines": 118
+      "sha256": "cb3ae19f84f4b3c8461c52303d94b29106214b122122525f9b4200449a1bd20c",
+      "bytes": 7463,
+      "lines": 119
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",

@@ -114,4 +114,5 @@ node <this skill's dir>/check.mjs <gameDir>
 ```
 
 Exit 0 when the modules are installed and current (or the game is non-gamelabs or explicitly carries
-`// ongame:custom-end-card` or `// ongame:studio-ui-kit`). Exit 1 names missing or stale files; re-run `apply.mjs`.
+`// ongame:custom-end-card` or `// ongame:studio-ui-kit`). Every gamelabs web game counts as a soft-launch game by
+default unless it carries one of those opt-out markers. Exit 1 names missing or stale files; re-run `apply.mjs`.

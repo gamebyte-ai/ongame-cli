@@ -369,7 +369,7 @@ interface FireworkSlot {
 class CelebratoryFireworks extends PIXI.Container {
   private readonly slots: FireworkSlot[] = [];
   private readonly flashes: PIXI.FillGradient[] = [];
-  private nextSpawnMs = SOFT_LAUNCH_TIMING.fireworkStartMs;
+  private nextSpawnMs: number = SOFT_LAUNCH_TIMING.fireworkStartMs;
   private spawnIndex = 0;
   private widthPx = 390;
   private heightPx = 844;
