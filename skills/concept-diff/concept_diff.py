@@ -294,6 +294,8 @@ def cmd_screen(a):
     boxes = a.box or [('screen', [0, 0, C.shape[1], C.shape[0]])]
     Lb = L[lift:] if lift >= 0 else np.pad(L, ((-lift, 0), (0, 0), (0, 0)), mode='edge')  # live in concept rows
     reach = (min(MAX_SHIFT, 64), MAX_SHIFT)
+    # edge-padded copy so a box that touches the capture's border (a full-width HUD) can still be measured as moved
+    Lp = np.pad(Lb, ((reach[1], reach[1]), (reach[0], reach[0]), (0, 0)), mode='edge')
     rows = []
     for name, b in boxes:
         c = crop(C, b)
@@ -303,8 +305,9 @@ def cmd_screen(a):
         if not keep.any():  # all level content: no fixed UI to place or judge
             print(f'{name}: fully masked; nothing to judge')
             continue
-        dx, dy = measure_shift(c, Lb, b, reach, None if keep.all() else keep)
-        styled = crop(Lb, b, dx, dy)
+        pb = [b[0] + reach[0], b[1] + reach[1], b[2] + reach[0], b[3] + reach[1]]
+        dx, dy = measure_shift(c, Lp, pb, reach, None if keep.all() else keep)
+        styled = crop(Lp, pb, dx, dy)
         style = scores(c, styled, keep)
         line = (f'{name}: layout full {full[1]:.1f}% / fixed UI {fixed[1]:.1f}% within {CLOSE} levels '
                 f'(gap {full[0]:.1f} / {fixed[0]:.1f}); measured shift dx {dx:+d} dy {dy:+d}; '
@@ -461,6 +464,8 @@ def cmd_object(a):
 def cmd_clip(a):
     for path in a.assets:
         im = Image.open(path)
+        if im.mode in ('P', 'LA', 'PA') or 'transparency' in im.info:  # palette or grey PNGs keep alpha elsewhere
+            im = im.convert('RGBA')
         if 'A' not in im.getbands():
             print(f'{path}: no alpha channel; check its edges with the edges mode instead')
             continue

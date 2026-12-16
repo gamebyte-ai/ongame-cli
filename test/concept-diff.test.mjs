@@ -173,3 +173,17 @@ Image.fromarray(np.random.default_rng(3).integers(0, 256, (100, 100, 3), dtype=n
   const f = diff('edges', pic('concept', 'base'), pic('concept', 'base'), '--out', at('f.png'), '--box', 'sky=0,0,40,40');
   assert.equal(f.status, 0, f.stdout + f.stderr);
 });
+
+test('a full-width HUD element moved sideways is LAYOUT_SHIFT; a palette PNG cut at its border is CLIPPED_ASSET', { skip }, () => {
+  const make = (out, x, pal) => assert.equal(spawnSync('python3', ['-c', `from PIL import Image, ImageDraw
+im = Image.new('RGBA' if ${pal} else 'RGB', (300, 80), (0, 0, 0, 0) if ${pal} else (40, 60, 120))
+ImageDraw.Draw(im).rectangle((${x}, 20, ${x} + 40, 60), fill=(255, 255, 255, 255) if ${pal} else (255, 255, 255))
+(im.convert('P') if ${pal} else im).save('${out}', transparency=0) if ${pal} else im.save('${out}')`]).status, 0);
+  make(at('hud-a.png'), 130, 'False');
+  make(at('hud-b.png'), 150, 'False');
+  const r = diff('screen', at('hud-a.png'), at('hud-b.png'), '--out', at('h.png'), '--box', 'hud=0,0,300,80');
+  assert.match(r.stdout, /LAYOUT_SHIFT: hud sits \+20,\+0 px/, r.stdout + r.stderr);
+  make(at('pal-cut.png'), 270, 'True');
+  const c = diff('clip', at('pal-cut.png'));
+  assert.match(c.stdout, /CLIPPED_ASSET: .*pal-cut\.png .* right border/, c.stdout + c.stderr);
+});
