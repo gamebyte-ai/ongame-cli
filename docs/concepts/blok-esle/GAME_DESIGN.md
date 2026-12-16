@@ -98,7 +98,7 @@ Level 1 shows the studio tutorial finger on the first free block `[K]` studio-ef
 | Splash `[C]` | "Yükleniyor..." | none |
 | Lobby `[C]` | "BÖLÜM N", "<object> · <blocks> blok", coin pill | "OYNA"; bottom bar: shop, home, settings |
 | Play `[S]` | "Bölüm N • <object>", progress "x/total", "BEKLEME n/5" | pause, coin pill, locked slot "150" |
-| Win `[K]` | "Bölüm N" / "Tamamlandı!", "+100" | "Devam"; from L11 also "Reklam izle: 2x" |
+| Win `[K]` | "Bölüm N" / "Tamamlandı!", "+100" | "Devam"; from L11 also "Reklam izle: x2" |
 | Fail `[S]` | "BEKLEME DOLDU!", "Blokları geri koy, devam et" | "Ücretsiz Devam Et" (once), "Yeniden Dene", close X |
 
 The shop is fake. It lists coin packs with fake prices and grants coins on tap.

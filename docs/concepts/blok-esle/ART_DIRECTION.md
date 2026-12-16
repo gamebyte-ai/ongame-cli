@@ -15,7 +15,7 @@ From `skills/studio-ui-kit/shell/studioKitTheme.ts`:
 | background glow / open slot 1 | sky `#4a95ff` |
 | frames, coins, title fill | gold `#ffcf3f`, deep `#c9820f`, shine `#fff3b8`, edge `#8a5208` |
 | main button ("OYNA", "Devam", "Ücretsiz Devam Et") | green `#45cf3d`, deep `#1f8d24` |
-| ad button ("Reklam izle: 2x") | blue `#3b93ff`, deep `#1650bf` |
+| ad button ("Reklam izle: x2") | blue `#3b93ff`, deep `#1650bf` |
 | danger ("Yeniden Dene", close X, tray warning) | red `#f0524a`, deep `#ae2222` |
 | text / text outline | `#ffffff` / `#0a2160` |
 | end-card scrim | `#060912` at alpha 0.86 |
@@ -56,10 +56,10 @@ Turn it into one font family, named `BlokEsle-NB3`, with 3 styles. Both builds s
 | style | use | fill | outline | shadow |
 |---|---|---|---|---|
 | NB3 Title | "Bölüm 1 / Tamamlandı!", "Bekleme Doldu!", logo letters | gold gradient `#fff3b8 → #ffcf3f → #c9820f` | 2 layers: `#8a5208` inner, `#0a2160` outer | 4 px down, 40 % black |
-| NB3 Button | "OYNA", "Devam", "Yeniden Dene", "Reklam izle: 2x" | white | the button's deep colour | 3 px down |
+| NB3 Button | "OYNA", "Devam", "Yeniden Dene", "Reklam izle: x2" | white | the button's deep colour | 3 px down |
 | NB3 HUD | numbers and labels: "300", "3/108", "BEKLEME 4/5", "150" | white | `#0a2160` | 2 px down |
 
-- Base file: Lilita One TTF (SIL Open Font License), with Turkish glyphs: ç ğ ı İ ö ş ü Ç Ğ Ö Ş Ü.
+- Base file: Lilita One TTF, with Turkish glyphs: ç ğ ı İ ö ş ü Ç Ğ Ö Ş Ü.
 - Web: load the TTF with `FontFace`. Draw Title as Pixi text with the gradient, 2 strokes and drop shadow.
 - Bevy: bake an MSDF atlas from the same TTF (msdf-atlas-gen).
   Draw the fill, the 2 outlines and the shadow in one text shader with the same widths.
@@ -86,7 +86,7 @@ Timeline (ms from the last block clearing):
 | chest pops (right) | 2500 |
 | milestone bar "n/10" grows from the chest | 2700 |
 | "Devam" green button | 2833 |
-| "Reklam izle: 2x" blue button, level 11 and up only | 2913 |
+| "Reklam izle: x2" blue button, level 11 and up only | 2913 |
 | milestone bar fills one step | 3333 |
 
 - The milestone icon is a gold-trimmed wooden chest ([art/04-win.jpg](art/04-win.jpg)). Never a cube.
