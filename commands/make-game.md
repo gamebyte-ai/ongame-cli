@@ -147,6 +147,8 @@ In that build, get level 1 playing first; the maker waits for it. Change the tem
 in place; never move them aside to rewrite them. Close `code` when level 1 plays, without a `play_gate`. Run `levels`
 next and keep it short, so the app can hand the game over. Do the rest in `docs`, after the hand-over: the other
 tutorial levels, timing and onboarding checks, shader extras, and the one `play_gate` before `build.done`.
+Before that `play_gate`, compare each built screen with its approved concept screen by `skills/concept-diff/SKILL.md`
+and fix every layout, style and element mismatch it reports; numbers such as coins and levels may differ.
 
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.

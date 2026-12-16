@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.151",
+  "pluginVersion": "1.7.153",
   "generatedAt": "2026-12-16",
   "skills": {
     "analytics": {
@@ -21,6 +21,11 @@
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",
       "bytes": 1540,
       "lines": 23
+    },
+    "concept-diff": {
+      "sha256": "83b3845a0c67c678e57f54db0300562ea931637d76dc0803f7ea7287135999d1",
+      "bytes": 8419,
+      "lines": 123
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -63,9 +68,9 @@
       "lines": 95
     },
     "game-verify": {
-      "sha256": "7108f15db2778f279f382e5a850eede49866d35c90a16763439da8f006a3d8de",
-      "bytes": 6248,
-      "lines": 86
+      "sha256": "232d848eb6504a8c63ee62e7f8b358e84fd78cd9f8ff503402127d0c2ffa844c",
+      "bytes": 6437,
+      "lines": 88
     },
     "gradients": {
       "sha256": "7f435eeed457d5bbdcf2619c1a8d6df2338064896e2a57b734476d62c4396b21",
@@ -163,9 +168,9 @@
       "lines": 27
     },
     "soft-launch-end-card": {
-      "sha256": "350703e236c2921a2ca1807886761beed1cf7b1c753d1e458c43680782b7b2af",
-      "bytes": 7191,
-      "lines": 117
+      "sha256": "4081199d5c35baf2385f0e7ee3e670f881599eab7765c16d54b0d9652a83340a",
+      "bytes": 7351,
+      "lines": 118
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",
@@ -198,8 +203,8 @@
       "lines": 76
     },
     "studio-ui-kit": {
-      "sha256": "b02b3a91fe7435fb185421e1c77ec3e975391e7e403b8aa73932a1f701e4d566",
-      "bytes": 5682,
+      "sha256": "f8ecba49686b8f7dd471a9e1b2f40b11bf82d1254ef318dc1c3c0d9eab71a716",
+      "bytes": 5758,
       "lines": 109
     },
     "terrain": {

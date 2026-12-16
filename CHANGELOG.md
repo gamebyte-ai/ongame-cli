@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.151 — 2026-12-16
+## 1.7.153 — 2026-12-16
 
 - New skill `soft-launch-end-card`: standard soft-launch win end-card choreography measured from `com.pg.slice`
   (`v_332x520b`, `v_wro3lhza`) plus a required game-specific pre-end-card dimensional logo transition.
@@ -9,9 +9,25 @@
   hook, pooled fireworks, 8-coin cascade, concurrent letter-by-letter header, milestone crate + right-to-left bar
   reveal and increment, and bottom-up green Continue CTA with optional ad-labelled multiplier CTA).
 - `check.mjs` fails gamelabs web games missing or drifting from the shell modules unless opted out via
-  `// ongame:custom-end-card`.
+  `// ongame:custom-end-card` or `// ongame:studio-ui-kit`.
 - `/make-game`, `game-rules`, `game-code`, `phases/code`, `phases/polish`, `scene-transitions` and `studio-ui-kit`
   point at the skill; `test/soft-launch-end-card.test.mjs` and `test/entry-through-symlink.test.mjs` cover it.
+
+## 1.7.151 — 2026-12-16
+
+- New skill `concept-diff`: compares a built game with its approved concept, region by region, and names each
+  mismatch. `concept_diff.py` has 7 modes: `screen`, `text`, `edges`, `object`, `clip`, `motion` and `labels`.
+- `screen` never slides the live shot to fit. A box off its concept place is `LAYOUT_SHIFT` with the offset in px.
+  `--mask` hides level content (pieces, level number, coins), so the fixed-UI score covers only the fixed UI.
+- `text` compares letter fill, gradient, outline and plate shine. It finds each side's letters on their own, so a
+  changed value (Level 1 against Level 12) is no finding. A shine stripe that reaches the box border is plate, not
+  letters. `edges` reports moved, missing and extra frame lines and art cut at a side. `clip` finds asset files
+  whose art touches the border.
+- `object` compares one item (a bead, an icon) in 6 rings from rim to centre, plus where its highlight sits.
+  `motion` reports a carousel that does not move.
+- `text-overlap.js` lists Pixi labels drawn on top of each other, and labels drawn on art. `labels` shows each label
+  on art with the labels shown and hidden, so a number painted into the art is seen.
+- `game-verify` and `/make-game` point at the skill; `test/concept-diff.test.mjs` covers each mode.
 
 ## 1.7.150 — 2026-12-16
 
