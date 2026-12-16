@@ -54,6 +54,8 @@ sizes of the `/make-game` phone check and open every image before calling it pas
   that wraps onto a bar or touches a close X is only seen this way.
 - **Check the fullest case of each slot** (the reward row with the most items, the longest label). Icons enlarged
   on a one-item row overlapped a level badge on a three-item row.
+- **A screen with an approved concept is compared with it element by element** using
+  [concept-diff](../concept-diff/SKILL.md). Layout is never slid, and level-specific content is masked.
 - **When porting or rewriting, compare old and new side by side** on the same levels, and read the comparison. A
   port once shipped with its own side-by-side image showing the missing table and washed-out colours.
 
