@@ -10,6 +10,7 @@ export interface AdsConfig {
   mode: string;
   ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
 }
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 export function createFakeAds(settings: AdsConfig, options: {
   confirm?: TestConfirmation;
   isNative?: () => boolean;
