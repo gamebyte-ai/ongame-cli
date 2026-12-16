@@ -1,10 +1,10 @@
 ---
 name: studio-effects
-description: Before tutorial guidance or breakable tiles ship — use the studio tutorial finger overlay and the layered tile-shatter feel (references m_qwcwy3bn and m_dgxouzrg); apply.mjs copies the shell modules, check.mjs fails a gamelabs web game that is missing them.
+description: Before tutorial guidance, breakable tiles or an end card ship — use the studio tutorial finger overlay, the layered tile-shatter feel (references m_qwcwy3bn and m_dgxouzrg) and the random reward sparkles on stars and coins; apply.mjs copies the shell modules, check.mjs fails a gamelabs web game that is missing them.
 ---
 
-**Every gamelabs web game uses the house tutorial finger and tile-shatter juice by default.** A generic
-cursor, emoji hand, flat burst or one-colour shard stack is not done.
+**Every gamelabs web game uses the house tutorial finger, tile-shatter juice and reward sparkles by default.** A
+generic cursor, emoji hand, flat burst, one-colour shard stack or a star or coin with no sparkle is not done.
 
 **The tutorial hand is always `assets/tutorial-hand.webp`** (the white glove from our Endless Punchy game).
 - Never draw a hand in code: no Canvas or Pixi paths, SVG, CSS shapes or emoji. Code-drawn hands always look wrong.
@@ -20,8 +20,8 @@ Read `references/visual-spec.md` and the PNGs beside it before tuning.
 node <this skill's dir>/apply.mjs <gameDir>
 ```
 
-Writes `src/shell/tutorialFinger.ts`, `src/shell/tutorialFingerArt.ts` (`assets/tutorial-hand.webp`, embedded) and
-`src/shell/tileShatterFeel.ts`. A second run refreshes stale copies.
+Writes `src/shell/tutorialFinger.ts`, `src/shell/tutorialFingerArt.ts` (`assets/tutorial-hand.webp`, embedded),
+`src/shell/tileShatterFeel.ts` and `src/shell/rewardSparkle.ts`. A second run refreshes stale copies.
 It never overwrites a same-named file without the `// ongame:studio-effects` marker: it exits 2 and writes nothing.
 
 ## 2. Tutorial finger
@@ -67,7 +67,30 @@ shatter.update(dt); // seconds
 - For exaggerated cartoon splashes that reach the HUD, add a separate full-screen wipe only in polish. Do not
   block input.
 
-## 4. Check before done
+## 4. Reward sparkles on stars and coins
+
+**Every star and coin on an end card sparkles** (Can, request 695092). Use them on other big reward moments too:
+a coin pile, a chest, a level-up star. Register the moment as `feel:studio-reward-sparkle`
+(`STUDIO_REWARD_SPARKLE_FEEL_ID`).
+
+```ts
+import { StudioRewardSparkle } from './shell/rewardSparkle.js';
+
+const sparkle = new StudioRewardSparkle({ size: starPx }); // size: the star's or coin's on-screen width
+sparkle.position.set(star.x, star.y);                      // centred on the target, above it
+cardLayer.addChild(sparkle);
+// each frame while the card is open:
+sparkle.update(dt); // seconds
+```
+
+- Each glint picks a random place on the target, size, wait, life and spin. A glint pops in, turns, fades out and
+  comes back somewhere else. **A static glint, a baked shine or glints on a fixed loop are not done.**
+- Use 3 glints (`count`) on a star and 2 on a small coin. Sparkle only the earned stars, never the empty ones.
+- The studio UI kit's win card already does this (`skills/studio-ui-kit/SKILL.md`). Call its `update(dt)`.
+- Honour `prefers-reduced-motion` via `sparkle.setReducedMotion(true)`.
+- An engine without Pixi draws the same glint: a four-point star, a random place, size, wait and spin per glint.
+
+## 5. Check before done
 
 ```sh
 node <this skill's dir>/check.mjs <gameDir>

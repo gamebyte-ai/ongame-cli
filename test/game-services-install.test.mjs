@@ -44,6 +44,15 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   assert.throws(() => install(root, settings), /privacy check failed/);
 }));
 
+test('the Cube Land ad rules reach the game config', () => fixture(({ root, settings }) => {
+  const ads = JSON.parse(readFileSync(new URL('../skills/game-services/config.example.json', import.meta.url), 'utf8')).ads;
+  assert.deepEqual(ads, { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } });
+  install(root, { ...settings, ads }, ['ads']);
+  const emitted = read(root, 'src/ongame-services/config.ts');
+  assert.match(emitted, /"double": 11/);
+  assert.match(emitted, /"fromLevel": 54/);
+}));
+
 test('installing one package and later another preserves the first package', () => fixture(({ root, settings }) => {
   install(root, settings, ['store']);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
@@ -76,7 +85,9 @@ test('liveops installs with the wallet; a reward naming an unknown wallet id is 
 test('unknown modes, changed identity, bad catalog and stale replacement hashes write no modules', () => fixture(({ root, settings }) => {
   for (const bad of [{ ...settings, mode: 'live' }, { ...settings, gameId: 'other' },
     { ...settings, products: [...settings.products, ...settings.products] }, { ...settings, replace: {} },
-    { ...settings, replace: { 'src/telemetry.ts': '0'.repeat(64) } }]) {
+    { ...settings, replace: { 'src/telemetry.ts': '0'.repeat(64) } },
+    { ...settings, ads: { ...settings.ads, placements: { double: 0 } } },
+    { ...settings, ads: { ...settings.ads, dailyCap: { count: 5 } } }]) {
     assert.throws(() => install(root, bad));
     assert.equal(existsSync(join(root, 'src/purchases.ts')), false);
     assert.equal(existsSync(join(root, '.ongame/services.json')), false);

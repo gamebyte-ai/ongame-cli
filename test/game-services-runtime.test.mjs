@@ -113,6 +113,36 @@ test('ads enforce level, concurrency, cooldown and cancellation/failure', async 
   });
 });
 
+test('Cube Land rules: x2 waits for level 11, the saved daily cap starts at level 54 and resets next day', async () => {
+  await withRuntime(async ({ createFakeAds }) => {
+    let time = 0;
+    const saved = new Map();
+    const storage = { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, String(v)) };
+    const cubeLand = { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } };
+    const open = (gameId = config.gameId) => createFakeAds({ ...config, gameId, ads: cubeLand }, { confirm: () => true, now: () => time, storage });
+    const ads = open();
+    ads.setLevel(10);
+    assert.equal(ads.rewardedReady('life'), true);
+    assert.equal(ads.rewardedReady('double'), false);
+    ads.setLevel(11);
+    assert.equal(ads.rewardedReady('double'), true);
+    for (let i = 0; i < 6; i++) assert.equal(await ads.showRewarded('life'), true, 'no cap before level 54');
+    time = 86_400_000; // a new UTC day
+    ads.setLevel(54);
+    for (let i = 0; i < 5; i++) assert.equal(await ads.showRewarded('life'), true);
+    assert.equal(await ads.showRewarded('double'), false);
+    const reloaded = open();
+    reloaded.setLevel(54);
+    assert.equal(reloaded.rewardedReady('double'), false, 'a reload keeps the daily count');
+    const other = open('other-game');
+    other.setLevel(54);
+    assert.equal(other.rewardedReady('double'), true, 'another game has its own count');
+    time = 2 * 86_400_000;
+    assert.equal(ads.rewardedReady('double'), true);
+    assert.equal(reloaded.rewardedReady('double'), true);
+  });
+});
+
 test('default confirmation explicitly labels tests, respects cancel, and platform detection fails closed', async () => {
   await withRuntime(async ({ createFakePurchases, createFakeAds, confirmTest, isNativePlatform }) => {
     const oldConfirm = Object.getOwnPropertyDescriptor(globalThis, 'confirm');

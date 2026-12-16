@@ -48,9 +48,9 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "5c695751103380d58cad53dc31048eea58b8b9a215590d16c006553314285ea4",
-      "bytes": 8773,
-      "lines": 98
+      "sha256": "1f44d36a4fdc52879f9288acee75cfb255aa57ada7625e9cf5d1d931d9d8e155",
+      "bytes": 8965,
+      "lines": 100
     },
     "game-concept": {
       "sha256": "18327e50db39135ccc6e637af53d6a0eaa70f89d5743112c7d45a6e2fd75b595",
@@ -63,9 +63,9 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "0cc881088a5236b49dcb77db56af84fad67cd6c09b60e4d4e0955e7bb162fdf6",
-      "bytes": 8477,
-      "lines": 95
+      "sha256": "2ebb1b7ed90b933e5fb319dd69e0a9256bcc55898fca595c0bf2f158c8ecba0c",
+      "bytes": 9777,
+      "lines": 114
     },
     "game-verify": {
       "sha256": "232d848eb6504a8c63ee62e7f8b358e84fd78cd9f8ff503402127d0c2ffa844c",
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "2df6941ccba2f96de08e64258081b861c90afd9c39e7d197b45eccc9bcc3a2f5",
-      "bytes": 54088,
-      "lines": 537
+      "sha256": "36c9a33e6e29bbd4d897eb96049faf0a2563c5e21fc585e13eb32a7f950ce5ab",
+      "bytes": 54575,
+      "lines": 542
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -198,14 +198,14 @@
       "lines": 103
     },
     "studio-effects": {
-      "sha256": "1619095fa8e871c06c0dd94783acbd820ce2854cbf00fd2639e0d73b982977b2",
-      "bytes": 3503,
-      "lines": 76
+      "sha256": "2a23810cc05297b13eda1cac9e77bddbfabed4733afdcc8844bf06f05da6d4c4",
+      "bytes": 4918,
+      "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "f8ecba49686b8f7dd471a9e1b2f40b11bf82d1254ef318dc1c3c0d9eab71a716",
-      "bytes": 5758,
-      "lines": 109
+      "sha256": "7a60644eae66b3c5e62d088f9b9647dc432869a3377a732776e6f21ea3dd5981",
+      "bytes": 6532,
+      "lines": 116
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",
