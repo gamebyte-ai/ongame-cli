@@ -6,6 +6,12 @@ description: Before tutorial guidance or breakable tiles ship — use the studio
 **Every gamelabs web game uses the house tutorial finger and tile-shatter juice by default.** A generic
 cursor, emoji hand, flat burst or one-colour shard stack is not done.
 
+**The tutorial hand is always `assets/tutorial-hand.webp`** (the white glove from our Endless Punchy game).
+- Never draw a hand in code: no Canvas or Pixi paths, SVG, CSS shapes or emoji. Code-drawn hands always look wrong.
+- Never forge a new hand by default. `StudioTutorialFinger` already shows this file.
+- An engine without Pixi (Unity, another web engine) copies `assets/tutorial-hand.webp` itself.
+- Use another hand only when the user asks for a different hand. Then make it as a bitmap asset, never in code.
+
 Read `references/visual-spec.md` and the PNGs beside it before tuning.
 
 ## 1. Install the shell modules
@@ -14,7 +20,7 @@ Read `references/visual-spec.md` and the PNGs beside it before tuning.
 node <this skill's dir>/apply.mjs <gameDir>
 ```
 
-Writes `src/shell/tutorialFinger.ts`, `src/shell/tutorialFingerArt.ts` (the glove bitmap) and
+Writes `src/shell/tutorialFinger.ts`, `src/shell/tutorialFingerArt.ts` (`assets/tutorial-hand.webp`, embedded) and
 `src/shell/tileShatterFeel.ts`. A second run refreshes stale copies.
 It never overwrites a same-named file without the `// ongame:studio-effects` marker: it exits 2 and writes nothing.
 
@@ -30,6 +36,7 @@ finger.aimAt(targetX, targetY, dt);
 ```
 
 - The glove is 110 px tall at `scale: 1` on a 390 px wide layout. It loads from the embedded WebP; no asset file.
+  Its fingertip lands on the target; the finger points up and to the left.
 - Mount on `HudLayer.Overlay`.
 - Emit `ongame:onboarding` `guidance` when the finger is visible (`skills/game-design/onboarding.md`).
 - Honour `prefers-reduced-motion` via `finger.setReducedMotion(true)`.

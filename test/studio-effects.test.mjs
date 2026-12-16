@@ -33,7 +33,7 @@ export class Graphics extends Container { constructor(context = new GraphicsCont
 chain(Graphics, ['moveTo', 'lineTo', 'stroke']);
 export const Texture = { EMPTY: { height: 1 } };
 export class Sprite extends Container { constructor(texture) { super(); this.texture = texture; this.anchor = new ObservablePoint(); } }
-export const Assets = { load: async () => ({ height: 288 }) };
+export const Assets = { load: async () => ({ height: 256 }) };
 `;
 
 /** Loads shell modules as plain JS against PIXI_FAKE; returns main's exports. */
@@ -74,6 +74,14 @@ test('make-game and game-rules name studio-effects', () => {
 test('onboarding requires the studio finger for guidance', () => {
   const text = read('skills/game-design/onboarding.md');
   assert.ok(text.includes('StudioTutorialFinger'));
+});
+
+test('the finger shows the bundled game hand, and the rules forbid code-drawn hands', () => {
+  const art = read('skills/studio-effects/shell/tutorialFingerArt.ts');
+  const b64 = art.match(/data:image\/webp;base64,([A-Za-z0-9+/=]+)'/)[1];
+  const file = readFileSync(join(root, 'skills/studio-effects/assets/tutorial-hand.webp'));
+  assert.ok(Buffer.from(b64, 'base64').equals(file), 'tutorialFingerArt.ts embeds assets/tutorial-hand.webp');
+  assert.ok(read('skills/studio-effects/SKILL.md').includes('Never draw a hand in code'));
 });
 
 test('apply writes the shell files and check passes', () => {

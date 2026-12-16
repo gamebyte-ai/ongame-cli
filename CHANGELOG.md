@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.149 — 2026-12-16
+## 1.7.151 — 2026-12-16
 
 - New skill `concept-diff`: compares a built game with its approved concept, region by region, and names each
   mismatch. `concept_diff.py` has 7 modes: `screen`, `text`, `edges`, `object`, `clip`, `motion` and `labels`.
@@ -14,6 +14,14 @@
 - `text-overlap.js` lists Pixi labels drawn on top of each other, and labels drawn on art. `labels` shows each label
   on art with the labels shown and hidden, so a number painted into the art is seen.
 - `game-verify` and `/make-game` point at the skill; `test/concept-diff.test.mjs` covers each mode.
+
+## 1.7.150 — 2026-12-16
+
+- `studio-effects`: the tutorial hand is now the white glove from our Endless Punchy game, bundled as
+  `skills/studio-effects/assets/tutorial-hand.webp`. `tutorialFingerArt.ts` embeds that file and replaces the
+  forge-drawn glove.
+- The rules forbid any hand drawn in code (Canvas or Pixi paths, SVG, CSS, emoji). Another hand is made only when
+  the user asks for one, and then as a bitmap asset.
 
 ## 1.7.148 — 2026-12-15
 
