@@ -54,7 +54,7 @@ test('check fails a stale or partial kit', () => {
   const r = checkGame(game);
   assert.equal(r.status, 1);
   assert.ok(r.fails.some((f) => f.includes('differs')));
-  assert.ok(r.fails.some((f) => f.includes(`missing src/shell/${FILES[1]}`)));
+  assert.ok(r.fails.some((f) => f.replaceAll('\\', '/').includes(`missing src/shell/${FILES[1]}`)));
 });
 
 test('apply refuses a game-owned file without the marker and writes nothing', () => {
