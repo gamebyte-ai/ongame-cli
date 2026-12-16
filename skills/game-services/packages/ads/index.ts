@@ -1,6 +1,6 @@
 /** Rewarded-only fake ads for web development. The caller pauses and resumes its game.
  *  `placements` gives a placement its own first level (Cube Land: `double` from 11). `dailyCap` limits rewarded
- *  ads per UTC day once the player reaches `fromLevel` (Cube Land: 5 a day from level 54). */
+ *  ads per UTC day once the player reaches `fromLevel` (Cube Land: 5 a day from level 54); the count is saved per game and save. */
 import config from './ongame-services/config';
 import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-services/confirm';
 
@@ -14,6 +14,7 @@ export function createFakeAds(settings: AdsConfig, options: {
   confirm?: TestConfirmation;
   isNative?: () => boolean;
   now?: () => number;
+  storage?: Storage | null;
 } = {}) {
   const confirm = options.confirm ?? confirmTest;
   const native = options.isNative ?? isNativePlatform;
@@ -21,10 +22,15 @@ export function createFakeAds(settings: AdsConfig, options: {
   let level = 1;
   let busy = false;
   let nextReward = -Infinity;
-  let capDay = -1;
-  let watched = 0;
+  const storage = options.storage === undefined ? globalThis.localStorage ?? null : options.storage;
+  const capKey = `ongame:${settings.gameId}:${settings.storageNamespace}:ads-daily`;
   const today = () => Math.floor(now() / 86_400_000);
-  const watchedToday = () => (capDay === today() ? watched : 0);
+  function watchedToday() {
+    try {
+      const saved = JSON.parse(storage?.getItem(capKey) ?? 'null');
+      return saved?.day === today() && Number.isFinite(saved.count) ? saved.count : 0;
+    } catch { return 0; }
+  }
   function rewardedReady(placement?: string) {
     try {
       const { firstLevel, placements, dailyCap } = settings.ads;
@@ -50,8 +56,7 @@ export function createFakeAds(settings: AdsConfig, options: {
       if (await confirm(`Simulate rewarded ad for ${placement}? Confirm to earn the test reward.`) !== true) return false;
       if (settings.mode !== 'fake' || native()) return false;
       nextReward = now() + settings.ads.cooldownMs;
-      watched = watchedToday() + 1;
-      capDay = today();
+      try { storage?.setItem(capKey, JSON.stringify({ day: today(), count: watchedToday() + 1 })); } catch {}
       return true;
     } catch { return false; }
     finally { busy = false; }
