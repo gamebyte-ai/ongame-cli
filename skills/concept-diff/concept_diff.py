@@ -18,6 +18,8 @@ screen  Layout first: each box is compared where the layout puts it (--anchor to
         "fixed UI" scores skip it, "full" scores keep it.
 text    One text element: top/middle/bottom colour of the letters (a gradient), the 1-4 px rings inside the letter
         edge (outline) and outside it (shadow, glow), and the plate behind the letters (its colour and any shine).
+        Each side's letters are found on their own, so a changed value (Level 1 vs Level 12) is no finding.
+        TEXT_MISSING when live shows no letters.
 edges   One asset or frame by its edges only, so colour cannot hide a moved line: EDGE_SHIFT when the frame lines
         sit elsewhere, LINE_MISSING|MOVED|EXTRA for one straight frame line (a pill border, a 9-slice seam),
         CUT_<side> when a side lacks its edges (a coin cut on the right, or drawn under the pill).
@@ -327,61 +329,66 @@ def cmd_screen(a):
         page(rows, a.out)
 
 
-def cmd_text(a):
-    """Letters are found on the concept; the live crop is aligned to it and read through the same mask, so the
-    numbers say what colour the live game draws where the concept has letters, outline, glow and plate."""
-    C, L = load_pair(a)
-    name, b = a.box
-    c, l, _, _ = pair_crops(C, L, b, a.live_box, 12)
-    m = ink(c)
-    if m.sum() < 30:
-        raise SystemExit(f'{name}: no letters found; the box border must cross only the plate around the text')
-
-    def report(part, mask, code):
-        if not mask.any():
-            return
-        de, msg = describe(c[mask].mean(axis=0), l[mask].mean(axis=0))
-        if de > DE_TEXT:
-            find(code, f'{name} {part} {msg}')
-        else:
-            print(f'{name}: {part} {msg}')
-        return lab(c[mask].mean(axis=0))[0], lab(l[mask].mean(axis=0))[0]
-
+def text_parts(x, m):
+    """One side's text read through its own letter mask m: {part: mean RGB, or None when the part is empty} for the
+    letter fill thirds, the 1-4 px rings inside and outside the letter edge and the plate, and the share of plate
+    pixels lighter than their own row's plate by SHINE_L+ (gloss, a shine stripe)."""
     fill = grow(m, -2)
     fill = fill if fill.any() else m
     ys = np.nonzero(fill.any(axis=1))[0]
     cuts = np.linspace(ys[0], ys[-1] + 1, 4).astype(int)
-    light = []
+    parts = {}
     for i, part in enumerate(('top', 'middle', 'bottom')):
         band = np.zeros_like(fill)
         band[cuts[i]:cuts[i + 1]] = True
-        light.append(report(f'letter fill {part}', band & fill, 'TEXT_COLOUR'))
-    if light[0] and light[2]:
-        cg, lg = light[0][0] - light[2][0], light[0][1] - light[2][1]
-        print(f'{name}: letter fill top minus bottom L: concept {cg:+.0f}, live {lg:+.0f}')
-        if abs(cg) >= 8 and abs(lg) < abs(cg) / 2:
-            find('GRADIENT_MISSING', f'{name} concept letters change {cg:+.0f} L top to bottom, live {lg:+.0f}; add it')
-        elif abs(lg) >= 8 and abs(cg) < abs(lg) / 2:
-            find('GRADIENT_EXTRA', f'{name} live letters change {lg:+.0f} L top to bottom, concept {cg:+.0f}; remove it')
+        parts[f'letter fill {part}'] = band & fill
     for r in range(1, 5):
-        report(f'outline ring {r} px inside the letter edge', grow(m, -(r - 1)) & ~grow(m, -r), 'TEXT_EDGE')
-        report(f'shadow/glow ring {r} px outside the letter edge', grow(m, r) & ~grow(m, r - 1), 'TEXT_EDGE')
-    plate = trim(~grow(m, 5))
-    report('plate', plate, 'PLATE_COLOUR')
+        parts[f'outline ring {r} px inside the letter edge'] = grow(m, -(r - 1)) & ~grow(m, -r)
+        parts[f'shadow/glow ring {r} px outside the letter edge'] = grow(m, r) & ~grow(m, r - 1)
+    plate = parts['plate'] = trim(~grow(m, 5))
+    L_ = lab(x)[..., 0]
+    with warnings.catch_warnings():  # rows with no plate pixel give NaN and never count
+        warnings.simplefilter('ignore', RuntimeWarning)
+        row = np.nanmedian(np.where(plate, L_, np.nan), axis=1)[:, None]
+    return ({k: x[v].mean(axis=0) if v.any() else None for k, v in parts.items()},
+            float(((L_ - row) > SHINE_L)[plate].mean() * 100))
 
-    def shine(x):  # plate pixels lighter than their own row's plate by SHINE_L+: gloss, a shine stripe
-        L_ = lab(x)[..., 0]
-        with warnings.catch_warnings():  # rows with no plate pixel give NaN and never count
-            warnings.simplefilter('ignore', RuntimeWarning)
-            row = np.nanmedian(np.where(plate, L_, np.nan), axis=1)[:, None]
-        return float(((L_ - row) > SHINE_L)[plate].mean() * 100)
 
-    sc, sl = shine(c), shine(l)
-    print(f'{name}: plate highlight share concept {sc:.1f}%, live {sl:.1f}%')
-    if abs(sc - sl) > 3:
-        find('PLATE_SHINE', f'{name} plate highlights cover {sl:.1f}% live vs {sc:.1f}% concept; match the shine')
-    page([(f'{name}: text style', [('concept', c), ('live (aligned)', l), ('letters (concept mask)', m[..., None] * c),
-                                    ('live through that mask', m[..., None] * l), ('difference', heat(c, l))])],
+def cmd_text(a):
+    """Letters are found on each side on its own, so a changed value in the same style (Level 1 against Level 12) is
+    no finding. The numbers say what colour each side draws its letters, outline, glow and plate."""
+    C, L = load_pair(a)
+    name, b = a.box
+    c, l, _, _ = pair_crops(C, L, b, a.live_box, 12)
+    mc, ml = ink(c), ink(l)
+    if mc.sum() < 30:
+        raise SystemExit(f'{name}: no letters found; the box border must cross only the plate around the text')
+    if ml.sum() < 30:
+        find('TEXT_MISSING', f'{name}: live shows no letters in the box: the text is missing or nearly its plate colour')
+    else:
+        (pc, sc), (pl, sl) = text_parts(c, mc), text_parts(l, ml)
+        for part, cm in pc.items():
+            if cm is None or pl[part] is None:
+                continue
+            de, msg = describe(cm, pl[part])
+            if de > DE_TEXT:
+                code = 'TEXT_COLOUR' if part.startswith('letter') else 'PLATE_COLOUR' if part == 'plate' else 'TEXT_EDGE'
+                find(code, f'{name} {part} {msg}')
+            else:
+                print(f'{name}: {part} {msg}')
+        ends = [p[f'letter fill {k}'] for p in (pc, pl) for k in ('top', 'bottom')]
+        if all(e is not None for e in ends):  # letters under 3 px tall have no top or bottom third
+            cg, lg = lab(ends[0])[0] - lab(ends[1])[0], lab(ends[2])[0] - lab(ends[3])[0]
+            print(f'{name}: letter fill top minus bottom L: concept {cg:+.0f}, live {lg:+.0f}')
+            if abs(cg) >= 8 and abs(lg) < abs(cg) / 2:
+                find('GRADIENT_MISSING', f'{name} concept letters change {cg:+.0f} L top to bottom, live {lg:+.0f}; add it')
+            elif abs(lg) >= 8 and abs(cg) < abs(lg) / 2:
+                find('GRADIENT_EXTRA', f'{name} live letters change {lg:+.0f} L top to bottom, concept {cg:+.0f}; remove it')
+        print(f'{name}: plate highlight share concept {sc:.1f}%, live {sl:.1f}%')
+        if abs(sc - sl) > 3:
+            find('PLATE_SHINE', f'{name} plate highlights cover {sl:.1f}% live vs {sc:.1f}% concept; match the shine')
+    page([(f'{name}: text style', [('concept', c), ('live (aligned)', l), ('letters found in concept', mc[..., None] * c),
+                                    ('letters found in live', ml[..., None] * l), ('difference', heat(c, l))])],
          a.out, a.zoom)
 
 

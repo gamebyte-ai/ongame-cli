@@ -34,11 +34,11 @@ d.rounded_rectangle((50, 150 + dy, 250, 330 + dy), 18, fill=(250, 238, 210), out
 d.rectangle((70, 175 + dy, 230, 200 + dy), fill=(80, 170, 60))
 if kind == 'pieces':
     d.ellipse((100, 230, 140, 270), fill=(220, 40, 40))
-if kind in ('flat', 'gradient'):  # a label: cream letters on a green plate; concept letters fade top to bottom
-    im = Image.new('RGB', (120, 60), (60, 160, 60)); a = np.asarray(im).copy()
-    for x0 in (20, 50, 80):
+if kind in ('flat', 'gradient', 'short', 'plate'):  # a label: cream letters on a green plate; 'gradient' fades top
+    im = Image.new('RGB', (120, 60), (60, 160, 60)); a = np.asarray(im).copy()  # to bottom, 'short' is a shorter
+    for x0 in {'short': (20, 50), 'plate': ()}.get(kind, (20, 50, 80)):  # value, 'plate' has no letters
         for y in range(15, 45):
-            a[y, x0:x0 + 18] = (255, 250, 220) if kind == 'flat' else (255, 250 - 3 * (y - 15), 220 - 5 * (y - 15))
+            a[y, x0:x0 + 18] = (255, 250 - 3 * (y - 15), 220 - 5 * (y - 15)) if kind == 'gradient' else (255, 250, 220)
     im = Image.fromarray(a)
 if kind in ('frame', 'frame-moved'):  # a pill with an inner border line
     im = Image.new('RGB', (120, 60), (250, 238, 210)); d = ImageDraw.Draw(im)
@@ -89,6 +89,12 @@ test('flat letters against gradient letters are GRADIENT_MISSING', { skip }, () 
   const r = diff('text', pic('grad', 'gradient'), pic('flat', 'flat'), '--out', at('t.png'), '--box', 'label=0,0,120,60');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /GRADIENT_MISSING: label/);
+  // a shorter value in the same style (Level 1 against Level 12) is no finding: each side's letters are its own
+  const v = diff('text', pic('flat', 'flat'), pic('short', 'short'), '--out', at('t2.png'), '--box', 'label=0,0,120,60');
+  assert.equal(v.status, 0, v.stdout + v.stderr);
+  const gone = diff('text', pic('flat', 'flat'), pic('plate', 'plate'), '--out', at('t3.png'), '--box', 'label=0,0,120,60');
+  assert.equal(gone.status, 1, gone.stdout + gone.stderr);
+  assert.match(gone.stdout, /TEXT_MISSING: label/);
 });
 
 test('a frame line 4 px lower is LINE_MOVED; a coin cut on the right is CUT_RIGHT', { skip }, () => {
