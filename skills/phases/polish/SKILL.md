@@ -245,6 +245,10 @@ improvise a half-version), and continue.
     colorStops: [{ offset: 0, color: rgba(0.8) }, { offset: 0.3, color: rgba(0.56) },
                  { offset: 0.6, color: rgba(0.24) }, { offset: 1, color: rgba(0) }] }));
   ```
+- **Every earned star and every coin on the end card sparkles at random** (Can, request 695092). Use
+  `StudioRewardSparkle` from `skills/studio-effects/SKILL.md`: each glint picks its own place, size, wait and spin.
+  A static glint, a baked shine or glints on a fixed loop are not done.
+- The win card's "Watch ad: x2" follows the Cube Land rules (`skills/game-services/SKILL.md`): from level 11 only.
 - Buttons: `ButtonComponent({label:'RETRY'})` → state reset + `createScreen(GameScreen)`;
   `ButtonComponent({label:'MENU'})` → `createScreen(MainMenu)`. Panel gsap pop-in in `onOpen`.
 
@@ -405,7 +409,8 @@ did not clearly improve, keep its old assets.
      publishes it for the PixiJS HUD) after every phone step. Then open both footage images and call `play_review`.
      In the win frame, look at the light rays: rays that keep one flat colour out to their tips are a failed
      check. Give them the centre-to-edge gradient (Sub-phase 8), rebuild and play again. Rays, glows or a sky that
-     show rings or bands are failed the same way. Before the play gate, run
+     show rings or bands are failed the same way. Stars or coins on the end card with no moving sparkle are a
+     failed check too. Before the play gate, run
      `echo '{"key":"template:shell-bottom-nav"}' | <this skill's folder>/../../../bin/ongame-launcher tool-call template_get - | node <this skill's folder>/../../menu-icons/check.mjs {gameDir} --template -`:
      exit 1 names each bottom menu whose icons do not move part by part. Follow `skills/menu-icons/SKILL.md`, rebuild and run it again. Before the play gate, run
      `node <this skill's folder>/../../gradients/check.mjs {gameDir}`: exit 1 names each fade made of stacked shapes. Draw

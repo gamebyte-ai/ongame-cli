@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.152 — 2026-12-16
+
+- `studio-effects`: new `rewardSparkle.ts` (`StudioRewardSparkle`, `feel:studio-reward-sparkle`). Glints twinkle
+  over a star or a coin. Each glint picks a random place, size, wait, life and spin. Every earned star and coin on an
+  end card must sparkle; a static glint fails. `apply.mjs` copies it and `check.mjs` fails a game without it.
+- `studio-ui-kit`: the win card sparkles its earned stars and reward coin. Call its new `update(dt)` each frame.
+  The new `doubleOffer` option hides "Watch ad: x2".
+- `game-services`: the fake ads take Cube Land's rules. `placements` gives a placement its own first level
+  (x2 coins from level 11). `dailyCap` allows 5 rewarded ads a day from level 54. `config.example.json` holds the
+  Cube Land values. The SKILL.md table lists the full Cube Land ad rule set.
+- `make-game`, `polish`, `game-code`, `game-rules` and `visual-quality` name both rules.
+
 ## 1.7.150 — 2026-12-16
 
 - `studio-effects`: the tutorial hand is now the white glove from our Endless Punchy game, bundled as

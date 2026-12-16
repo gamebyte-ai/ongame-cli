@@ -58,7 +58,9 @@ directly; the code phase points here.
   for a reward, `showRewarded(placement)` from a "Watch an ad" button. On screen open, call
   `const stop = watchRewardedReady(ready => { watchButton.visible = ready; })`; call `stop()` on close or destruction.
   A single `rewardedReady()` check misses offers that arrive later. The watcher only updates visibility; the player
-  must still tap to show the ad. These helpers come from `src/ads.ts`. Ad calls do nothing until the game has an ad id,
+  must still tap to show the ad. The win card's x2 coins ad follows the Cube Land rules in
+  `skills/game-services/SKILL.md`: from level 11, with `watchRewardedReady(onChange, 'double')` where the helper
+  takes a placement. These helpers come from `src/ads.ts`. Ad calls do nothing until the game has an ad id,
   and must be awaited with the game paused; grant a reward
   only on `true`. The settings screen gets a "Privacy choices" button, shown only while `privacyOptionsRequired()`,
   that calls `showPrivacyOptions()`.

@@ -273,8 +273,8 @@ new game and in a change to a finished one:
 - a bottom menu (tab bar) — `skills/menu-icons/SKILL.md`: by default every icon is cut into parts that move on their
   own, with an idle loop, a press reaction and a staggered pick; its `apply.mjs` writes the code from the paid
   `template:shell-bottom-nav`, the only place it comes from.
-- tutorial guidance and breakable tiles — `skills/studio-effects/SKILL.md`: the studio tutorial finger
-  (reference `m_qwcwy3bn`) and layered tile shatter (reference `m_dgxouzrg`).
+- tutorial guidance, breakable tiles and end-card stars and coins — `skills/studio-effects/SKILL.md`: the studio
+  tutorial finger (reference `m_qwcwy3bn`), layered tile shatter (reference `m_dgxouzrg`) and random reward sparkles.
   Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}` during the code or polish phase for every
   gamelabs web game.
 - the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
@@ -392,6 +392,9 @@ them, as one angled banner, never flat text on a flat band. Freeze the win celeb
 frame before calling it done. When `knowledge_get` is available, `pattern:celebration-and-reward-art` has the
 layers and checks. Light rays behind the end card fade from bright at the centre to transparent at the edge: fill
 them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code.
+Every earned star and coin on the end card sparkles at random with `StudioRewardSparkle`
+(`skills/studio-effects/SKILL.md`), never a static glint. The win card's "Watch ad: x2" follows the Cube Land ad
+rules in `skills/game-services/SKILL.md`: not before level 11.
 
 **Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
 use this exception only for the standard `src/`, `index.html` and `dist/index.html` project layout.
@@ -490,7 +493,8 @@ again. `layout_fits` measures the phone layout at 360x640 and 390x844 (cut-off o
 check the user asks to skip, or one wrong for this game. For a prototype, waive a failing `layout_fits` or
 `nothing_offscreen` with the reason and report it as advice. On `"awaiting_review"`, open both footage
 images, then call `play_review` with what you saw. Rays on the end card that keep one flat colour out to their tips
-are a failed check: give them the gradient, rebuild and play again. `build.done` and `profile_record_build` are refused until it passed.
+are a failed check: give them the gradient, rebuild and play again. End-card stars or coins with no moving sparkle
+fail the same way. `build.done` and `profile_record_build` are refused until it passed.
 A Unity game is played the same way: build it for WebGL into `{gameDir}/dist` (`-buildTarget WebGL`). It prints
 `pass boot` when its first scene is ready and `pass goal` at the win (`pattern:unity-self-check`); tap by `tapAt`.
 A game with no web build to play (Unity with no WebGL build support, a docs-only change) calls `play_gate` with
