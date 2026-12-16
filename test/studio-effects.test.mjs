@@ -76,6 +76,14 @@ test('onboarding requires the studio finger for guidance', () => {
   assert.ok(text.includes('StudioTutorialFinger'));
 });
 
+test('the finger shows the bundled game hand, and the rules forbid code-drawn hands', () => {
+  const art = read('skills/studio-effects/shell/tutorialFingerArt.ts');
+  const b64 = art.match(/data:image\/webp;base64,([A-Za-z0-9+/=]+)'/)[1];
+  const file = readFileSync(join(root, 'skills/studio-effects/assets/tutorial-hand.webp'));
+  assert.ok(Buffer.from(b64, 'base64').equals(file), 'tutorialFingerArt.ts embeds assets/tutorial-hand.webp');
+  assert.ok(read('skills/studio-effects/SKILL.md').includes('Never draw a hand in code'));
+});
+
 test('apply writes the shell files and check passes', () => {
   const game = makeGame('game-ok', GAMELABS_APP);
   assert.equal(applyTo(game).ok, true);

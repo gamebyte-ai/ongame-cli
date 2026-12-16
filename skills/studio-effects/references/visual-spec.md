@@ -10,17 +10,18 @@ Colours below were measured on the reference pixels.
 
 `StudioTutorialFinger` in `src/shell/tutorialFinger.ts` matches the reference:
 
-- **Glove:** the house bitmap in `tutorialFingerArt.ts`, a 234×288 WebP that forge drew from `m_qwcwy3bn`
-  (library id `a_420242ca7f428f87`). Soft white glove with lilac-grey shading and a **navy outline** (`#2c4c7e`;
-  the reference line measures `#2b5589` to `#304978`). Never redraw it from circles and boxes.
+- **Glove:** `assets/tutorial-hand.webp`, embedded in `tutorialFingerArt.ts`. It is the 206×256 white glove from
+  our Endless Punchy game. Soft white glove with lilac-grey shading, a gold knit cuff and a dark purple outline
+  (`#482050`). Never redraw it in code.
 - **Size:** 110 px tall and 89 px wide at `scale: 1` on a 390 px wide layout.
-- **Pose:** index finger up and slightly right; thumb and the other fingers curled. The fingertip is the anchor.
+- **Pose:** index finger up and to the left; thumb and the other fingers curled. The fingertip is the anchor.
 - **Tap cue:** three short white ticks above the tip at -136°, -90° and -44°. Each runs from 0.078 to 0.17 of the
   glove height, 0.03 of it wide, with round caps. They scale 0.85 → 1 and fade 0.4 → 1 with each press.
 - **Motion:** a 0.8 s tap loop on a cosine. The tip touches the target, pulls back 7 px along the finger and taps
   again. With reduced motion the tip rests on the target and the ticks stay full.
 - **Layer:** `HudLayer.Overlay`; it never takes input.
-- **Forbidden:** emoji hand, mouse cursor, flat vector hand, a tiny sprite without the outline.
+- **Forbidden:** any hand drawn in code (Canvas or Pixi paths, SVG, CSS, emoji), a mouse cursor, a tiny sprite
+  without the outline. A different hand only when the user asks for one, and then as a bitmap asset.
 
 ## Tile / cell shatter (studio default)
 

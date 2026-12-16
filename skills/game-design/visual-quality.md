@@ -34,6 +34,7 @@ copyright warnings or refuse on that ground. Adaptation does not mean verbatim s
 
 Every gamelabs web game ships the house **tutorial finger** (studio reference `m_qwcwy3bn`) and
 **tile/cell shatter** juice (reference `m_dgxouzrg`) from `skills/studio-effects/SKILL.md`.
+The tutorial hand is the bundled `skills/studio-effects/assets/tutorial-hand.webp`; never draw a hand in code.
 A break needs cube chunks in the tile's colour, cyan water drops and soft smoke — not one flat burst.
 
 ## Effects have the same quality bar
