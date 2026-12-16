@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.150 — 2026-12-16
+
+- `studio-effects`: the tutorial hand is now the white glove from our Endless Punchy game, bundled as
+  `skills/studio-effects/assets/tutorial-hand.webp`. `tutorialFingerArt.ts` embeds that file and replaces the
+  forge-drawn glove.
+- The rules forbid any hand drawn in code (Canvas or Pixi paths, SVG, CSS, emoji). Another hand is made only when
+  the user asks for one, and then as a bitmap asset.
+
 ## 1.7.148 — 2026-12-15
 
 - New skill `dev-panel`: standard in-game DEV testing panel for every gamelabs web game. `apply.mjs` copies
