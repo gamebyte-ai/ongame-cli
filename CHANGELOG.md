@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.153 — 2026-12-16
+
+- New skill `soft-launch-end-card`: standard soft-launch win end-card choreography measured from `com.pg.slice`
+  (`v_332x520b`, `v_wro3lhza`) plus a required game-specific pre-end-card dimensional logo transition.
+- `apply.mjs` copies `src/shell/endCardChoreography.ts` (pure timings, easing, layout and per-frame evaluators)
+  and `src/shell/softLaunchEndCard.ts` (PixiJS v8 `SoftLaunchEndCard`, `DimensionalLogoIntro`, `PreEndCardTransition`
+  hook, pooled fireworks, 8-coin cascade, concurrent letter-by-letter header, milestone crate + right-to-left bar
+  reveal and increment, and bottom-up green Continue CTA with optional ad-labelled multiplier CTA).
+- `check.mjs` fails gamelabs web games missing or drifting from the shell modules unless opted out via
+  `// ongame:custom-end-card` or `// ongame:studio-ui-kit`.
+- `/make-game`, `game-rules`, `game-code`, `phases/code`, `phases/polish`, `scene-transitions` and `studio-ui-kit`
+  point at the skill; `test/soft-launch-end-card.test.mjs` and `test/entry-through-symlink.test.mjs` cover it.
+
 ## 1.7.152 — 2026-12-16
 
 - `studio-effects`: new `rewardSparkle.ts` (`StudioRewardSparkle`, `feel:studio-reward-sparkle`). Glints twinkle

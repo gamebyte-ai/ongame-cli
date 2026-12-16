@@ -60,6 +60,10 @@ Call `resize` on every layout change.
   `setDoubleOffer(shown)` sets it by hand; the `doubleOffer: false` option hides it at first.
 - The earned stars and the reward coin sparkle at random (`StudioRewardSparkle`). Call the card's `update(dt)`
   every frame while it is open, and `setReducedMotion(true)` when the player asks for less motion.
+- **Interaction with `skills/soft-launch-end-card/`:** soft-launch web games default to `soft-launch-end-card`
+  for the post-win pre-end-card logo transition and animated end-card choreography. When this kit is installed
+  (`// ongame:studio-ui-kit`), `soft-launch-end-card/check.mjs` treats `StudioResultCard('win')` as an explicit
+  end-card choice automatically (or you can run `SoftLaunchEndCard` with `titleLine1: 'Perfect!', titleLine2: ''`).
 - Fail buttons: the extra-moves offer, Give Up and the × close. Pass `lives: false` for a game with no lives.
 - Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
 

@@ -282,6 +282,12 @@ new game and in a change to a finished one:
 - the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
   palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there) and the Splash, Lobby,
   Win ("Perfect!") and Fail screens. Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+- the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
+  default win end card for every soft-launch game unless a custom end-card design was requested. Keeps the exact
+  `com.pg.slice` choreography (`v_332x520b`: dark scrim, fireworks, coin stack cascade, concurrent 2-line letter-by-letter
+  "Level N / Completed" title, milestone bar + crate, glossy green Continue CTA) and parameterizes only the game's logo
+  and its dimensional letter-by-letter pre-end-card logo transition (`v_wro3lhza`, themed to the game's core mechanic).
+  Run `node <pluginRoot>/skills/soft-launch-end-card/apply.mjs {gameDir}` for every soft-launch gamelabs web game.
 - the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
   slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from
   store builds (`MODE !== 'store'`). Run `node <pluginRoot>/skills/dev-panel/apply.mjs {gameDir}` for every gamelabs
@@ -467,7 +473,9 @@ not only published ones: run `node <pluginRoot>/skills/credit/apply.mjs {gameDir
 `node <pluginRoot>/skills/gradients/check.mjs {gameDir}` and replace every stacked-shape fade it names with one
 gradient fill (exit 1 lists them). Run `node <pluginRoot>/skills/studio-effects/check.mjs {gameDir}` and copy in
 missing modules with `skills/studio-effects/apply.mjs` (exit 1). Run `node <pluginRoot>/skills/studio-ui-kit/check.mjs {gameDir}` and re-run its `apply.mjs` when it names a stale
-kit file (exit 1). Run `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` and copy in a missing or stale module
+kit file (exit 1). Run `node <pluginRoot>/skills/soft-launch-end-card/check.mjs {gameDir}` and copy in missing or stale
+modules with `skills/soft-launch-end-card/apply.mjs` (exit 1, unless a custom end card carries `// ongame:custom-end-card`).
+Run `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` and copy in a missing or stale module
 with `skills/dev-panel/apply.mjs` (exit 1). Run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`: exit 1 names each
 bottom menu whose icons do not move part by part; follow `skills/menu-icons/SKILL.md` for it. Open the built page at 360×640 and 414×896 with DPR 3, and walk
 `pattern:gamelabs-shell-contract` §14 — pause halts the sim, background suspends audio, back key, pixel ratio
