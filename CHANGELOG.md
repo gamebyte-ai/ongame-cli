@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.149 — 2026-12-16
+
+- New skill `concept-diff`: compares a built game with its approved concept, region by region, and names each
+  mismatch. `concept_diff.py` has 6 modes: `screen`, `text`, `edges`, `object`, `clip` and `motion`.
+- `screen` never slides the live shot to fit. A box off its concept place is `LAYOUT_SHIFT` with the offset in px.
+  `--mask` hides level content (pieces, level number, coins), so the fixed-UI score covers only the fixed UI.
+- `text` compares letter fill, gradient, outline and plate shine. `edges` reports moved, missing and extra frame lines
+  and art cut at a side. `clip` finds asset files whose art touches the border.
+- `object` compares one item (a bead, an icon) in 6 rings from rim to centre, plus where its highlight sits.
+  `motion` reports a carousel that does not move. `text-overlap.js` lists Pixi labels drawn on top of each other.
+- `game-verify` and `/make-game` point at the skill; `test/concept-diff.test.mjs` covers each mode.
+
 ## 1.7.148 — 2026-12-15
 
 - New skill `dev-panel`: standard in-game DEV testing panel for every gamelabs web game. `apply.mjs` copies

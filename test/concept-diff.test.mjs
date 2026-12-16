@@ -1,0 +1,143 @@
+/**
+ * skills/concept-diff on synthetic pictures: a window 48 px off its layout place is LAYOUT_SHIFT (the old slide-to-fit
+ * tool scored it as a match); masked level content leaves the fixed-UI score at 100%; flat letters against gradient
+ * letters, a moved frame line, a coin cut on the right, a darker bead body, a cut asset file and a carousel that does
+ * not move are each reported. text-overlap.js lists two stacked Pixi labels.
+ *
+ * The picture tests need python3 with numpy + Pillow; without them they are skipped, not passed.
+ * Run: node --test test/concept-diff.test.mjs
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
+import { after, test } from 'node:test';
+
+const DIR = path.resolve(import.meta.dirname, '../skills/concept-diff');
+const ready = spawnSync('python3', ['-c', 'import numpy, PIL'], { encoding: 'utf8' }).status === 0;
+const skip = ready ? false : 'needs python3 with numpy + Pillow';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'concept-diff-'));
+after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+const at = (f) => path.join(tmp, f);
+const diff = (...args) => spawnSync('python3', [path.join(DIR, 'concept_diff.py'), ...args], { encoding: 'utf8' });
+
+// Each picture: a sky-blue screen with a cream window; `kind` picks what differs.
+const MAKE = `
+import sys, numpy as np
+from PIL import Image, ImageDraw
+out, kind = sys.argv[1], sys.argv[2]
+im = Image.new('RGB', (300, 500), (120, 190, 240)); d = ImageDraw.Draw(im)
+dy = 48 if kind == 'moved' else 0
+d.rounded_rectangle((50, 150 + dy, 250, 330 + dy), 18, fill=(250, 238, 210), outline=(150, 90, 40), width=4)
+d.rectangle((70, 175 + dy, 230, 200 + dy), fill=(80, 170, 60))
+if kind == 'pieces':
+    d.ellipse((100, 230, 140, 270), fill=(220, 40, 40))
+if kind in ('flat', 'gradient'):  # a label: cream letters on a green plate; concept letters fade top to bottom
+    im = Image.new('RGB', (120, 60), (60, 160, 60)); a = np.asarray(im).copy()
+    for x0 in (20, 50, 80):
+        for y in range(15, 45):
+            a[y, x0:x0 + 18] = (255, 250, 220) if kind == 'flat' else (255, 250 - 3 * (y - 15), 220 - 5 * (y - 15))
+    im = Image.fromarray(a)
+if kind in ('frame', 'frame-moved'):  # a pill with an inner border line
+    im = Image.new('RGB', (120, 60), (250, 238, 210)); d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 119, 59), outline=(150, 90, 40), width=3)
+    y = 14 if kind == 'frame' else 18
+    d.line((6, y, 113, y), fill=(150, 90, 40), width=2)
+if kind in ('coin', 'coin-cut'):
+    im = Image.new('RGB', (80, 80), (120, 190, 240)); d = ImageDraw.Draw(im)
+    d.ellipse((15, 15, 65, 65), fill=(240, 190, 40), outline=(160, 100, 20), width=3)
+    if kind == 'coin-cut':
+        d.rectangle((52, 0, 80, 80), fill=(120, 190, 240))
+if kind in ('bead', 'bead-dark'):
+    im = Image.new('RGB', (200, 200), (250, 238, 210)); d = ImageDraw.Draw(im)
+    x = 20 if kind == 'bead' else 110
+    d.ellipse((x, 60, x + 64, 124), fill=(40, 180, 220) if kind == 'bead' else (20, 90, 120))
+    d.ellipse((x + 16, 70, x + 30, 84), fill=(255, 255, 255))
+if kind in ('asset', 'asset-cut'):
+    im = Image.new('RGBA', (40, 40), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.ellipse((5, 5, 35 if kind == 'asset' else 50, 35), fill=(240, 190, 40, 255))
+im.save(out)
+`;
+const pic = (name, kind) => {
+  const out = at(`${name}.png`);
+  if (!fs.existsSync(out)) assert.equal(spawnSync('python3', ['-c', MAKE, out, kind]).status, 0);
+  return out;
+};
+
+test('a window 48 px below its concept place is LAYOUT_SHIFT, not a match', { skip }, () => {
+  const r = diff('screen', pic('concept', 'base'), pic('moved', 'moved'), '--out', at('s.png'),
+    '--box', 'window=40,140,260,340', '--anchor', 'top');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /LAYOUT_SHIFT: window sits \+0,\+48 px/);
+  assert.ok(fs.existsSync(at('s.png')));
+  const same = diff('screen', pic('concept', 'base'), pic('concept', 'base'), '--out', at('s0.png'));
+  assert.equal(same.status, 0, same.stdout + same.stderr);
+});
+
+test('masked level content keeps the fixed-UI score at 100% while the full score drops', { skip }, () => {
+  const r = diff('screen', pic('concept', 'base'), pic('pieces', 'pieces'), '--out', at('m.png'),
+    '--box', 'window=40,140,260,340', '--mask', 'board pieces=90,220,150,280');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const [, full, fixed] = r.stdout.match(/layout full ([\d.]+)% \/ fixed UI ([\d.]+)%/);
+  assert.equal(Number(fixed), 100);
+  assert.ok(Number(full) < 100);
+});
+
+test('flat letters against gradient letters are GRADIENT_MISSING', { skip }, () => {
+  const r = diff('text', pic('grad', 'gradient'), pic('flat', 'flat'), '--out', at('t.png'), '--box', 'label=0,0,120,60');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /GRADIENT_MISSING: label/);
+});
+
+test('a frame line 4 px lower is LINE_MOVED; a coin cut on the right is CUT_RIGHT', { skip }, () => {
+  const f = diff('edges', pic('frame', 'frame'), pic('frame-moved', 'frame-moved'), '--out', at('e.png'),
+    '--box', 'pill=0,0,120,60');
+  const [, was, now] = f.stdout.match(/LINE_MOVED: pill: the horizontal line at (\d+) px sits at (\d+) px/) ?? [];
+  assert.equal(now - was, 4, f.stdout + f.stderr);
+  const c = diff('edges', pic('coin', 'coin'), pic('coin-cut', 'coin-cut'), '--out', at('c.png'), '--box', 'coin=0,0,80,80');
+  assert.match(c.stdout, /CUT_RIGHT: coin/, c.stdout + c.stderr);
+  const same = diff('edges', pic('coin', 'coin'), pic('coin', 'coin'), '--out', at('c0.png'), '--box', 'coin=0,0,80,80');
+  assert.equal(same.status, 0, same.stdout + same.stderr);
+});
+
+test('a darker bead body elsewhere on the screen is OBJECT_RING darker', { skip }, () => {
+  const r = diff('object', pic('bead', 'bead'), pic('bead-dark', 'bead-dark'), '--out', at('o.png'),
+    '--pair', 'blue idle=16,56,88,128@104,54,176,126');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /OBJECT_RING: blue idle body dE \d+: live is darker/);
+});
+
+test('an asset whose art touches its border is CLIPPED_ASSET', { skip }, () => {
+  const r = diff('clip', pic('asset', 'asset'), pic('asset-cut', 'asset-cut'));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /asset\.png: every border is transparent/);
+  assert.match(r.stdout, /CLIPPED_ASSET: .*asset-cut\.png .* right border/);
+});
+
+test('a carousel that does not move after a swipe is STATIC', { skip }, () => {
+  const r = diff('motion', pic('concept', 'base'), pic('concept', 'base'), '--expect', 'moving');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /STATIC/);
+  assert.equal(diff('motion', pic('concept', 'base'), pic('moved', 'moved'), '--expect', 'moving').status, 0);
+});
+
+test('text-overlap.js lists two visible labels on one spot and skips hidden ones', () => {
+  const box = (x, y, w, h) => () => ({ x, y, width: w, height: h });
+  const label = (text, b, extra = {}) => ({ text, getBounds: b, children: [], ...extra });
+  const stage = {
+    children: [
+      label('2,000', box(100, 300, 80, 30)),
+      label('2,500', box(104, 302, 80, 30)),
+      label('Shop', box(10, 10, 60, 30)),
+      label('hidden', box(100, 300, 80, 30), { visible: false }),
+    ],
+  };
+  const run = (app) => vm.runInNewContext(fs.readFileSync(path.join(DIR, 'text-overlap.js'), 'utf8'),
+    { __PIXI_APP__: app, Math });
+  const out = run({ stage });
+  assert.equal(out.length, 1);
+  assert.deepEqual([out[0].a.text, out[0].b.text], ['2,000', '2,500']);
+  assert.throws(() => run(undefined), /__PIXI_APP__ is not set/);
+});

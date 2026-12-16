@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.148",
-  "generatedAt": "2026-12-15",
+  "pluginVersion": "1.7.149",
+  "generatedAt": "2026-12-16",
   "skills": {
     "analytics": {
       "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
@@ -21,6 +21,11 @@
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",
       "bytes": 1540,
       "lines": 23
+    },
+    "concept-diff": {
+      "sha256": "729710335b1f68734e198440e8fab14a2641373d5194fb70ac8b202cd0a1ed29",
+      "bytes": 6907,
+      "lines": 105
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -63,9 +68,9 @@
       "lines": 95
     },
     "game-verify": {
-      "sha256": "7108f15db2778f279f382e5a850eede49866d35c90a16763439da8f006a3d8de",
-      "bytes": 6248,
-      "lines": 86
+      "sha256": "232d848eb6504a8c63ee62e7f8b358e84fd78cd9f8ff503402127d0c2ffa844c",
+      "bytes": 6437,
+      "lines": 88
     },
     "gradients": {
       "sha256": "7f435eeed457d5bbdcf2619c1a8d6df2338064896e2a57b734476d62c4396b21",
