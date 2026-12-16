@@ -1,37 +1,60 @@
-// Lists visible text objects that sit on top of each other in a running Pixi game: a value drawn twice, or a new
-// label over an old one (a coin amount over a baked number). Pixels cannot tell that apart from a changed value; the
-// scene can. Run it in the page on every screen you compare, e.g. with Playwright:
+// Finds visible Pixi labels that can hide a wrong value. Pixels cannot tell a label drawn twice, or a live number over
+// a number painted into the art, from a changed value; the scene can, with one capture taken with the labels hidden.
+// Run it in the page on every screen you compare, e.g. with Playwright:
 //
-//   const overlaps = await page.evaluate(fs.readFileSync('skills/concept-diff/text-overlap.js', 'utf8'));
+//   const { stacked, onArt } = await page.evaluate(fs.readFileSync('skills/concept-diff/text-overlap.js', 'utf8'));
 //
 // It reads the app from globalThis.__PIXI_APP__ (the analytics package publishes it; else set it in main.ts).
-// Returns [{ a, b, share }] where a and b are the two texts and share is how much of the smaller box the overlap
-// covers (0-1). Two texts overlap when share > 0.3. An empty list means no stacked labels.
+// stacked: [{ a, b, share }] two texts on one spot; share is how much of the smaller box the overlap covers (0-1),
+//   listed above 0.3. An empty list clears only text over text: a number painted into art has no text node.
+// onArt: [{ text, label, box, art }] each text over textured art (a sprite, a 9-slice) by more than 0.3 of the smaller
+//   box; art names those textures. Run __liveTexts.hide(), wait two frames, capture, run __liveTexts.show(), then read
+//   each box on a `concept_diff.py labels SHOWN HIDDEN` page: a letter left in the hidden crop is baked into the art.
+// box is "x0,y0,x1,y1" in the pixels of a full-page screenshot at the default device scale, ready for --box.
 (() => {
   const app = globalThis.__PIXI_APP__;
   if (!app || !app.stage) throw new Error('text-overlap: globalThis.__PIXI_APP__ is not set');
-  const texts = [];
+  const r = (app.canvas || app.view).getBoundingClientRect();
+  const k = r.width / app.screen.width, dpr = globalThis.devicePixelRatio || 1;
+  const texts = [], nodes = [], arts = [];
   const walk = (o, alpha) => {
     if (!o || o.visible === false || o.renderable === false) return;
     const a = alpha * (o.alpha ?? 1);
     if (a <= 0.02) return;
-    if (typeof o.text === 'string' && o.text.trim() && typeof o.getBounds === 'function') {
-      const b = o.getBounds();
-      if (b.width > 0 && b.height > 0) texts.push({ text: o.text, label: o.label || o.name || '', x: b.x, y: b.y, w: b.width, h: b.height });
+    const isText = typeof o.text === 'string';  // a Pixi v7 Text also has a texture: it is never art
+    if ((isText ? o.text.trim() : o.texture) && typeof o.getBounds === 'function') {
+      const { x, y, width: w, height: h } = o.getBounds();
+      if (w > 0 && h > 0) {
+        if (isText) {
+          const box = [x, y, x + w, y + h].map((v, i) => Math.round((v * k + (i % 2 ? r.top : r.left)) * dpr));
+          texts.push({ text: o.text, label: o.label || o.name || '', x, y, w, h, box: box.join(',') });
+          nodes.push(o);
+        } else {
+          const name = o.texture.label || o.texture.source?.label || o.label || o.name || 'unnamed sprite';
+          arts.push({ name, x, y, w, h });
+        }
+      }
     }
     for (const c of o.children || []) walk(c, a);
   };
   walk(app.stage, 1);
-  const out = [];
-  for (let i = 0; i < texts.length; i++) {
-    for (let j = i + 1; j < texts.length; j++) {
-      const p = texts[i], q = texts[j];
-      const w = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x);
-      const h = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y);
-      if (w <= 0 || h <= 0) continue;
-      const share = (w * h) / Math.min(p.w * p.h, q.w * q.h);
-      if (share > 0.3) out.push({ a: p, b: q, share: Math.round(share * 100) / 100 });
+  const share = (p, q) => {
+    const w = Math.min(p.x + p.w, q.x + q.w) - Math.max(p.x, q.x);
+    const h = Math.min(p.y + p.h, q.y + q.h) - Math.max(p.y, q.y);
+    return w > 0 && h > 0 ? (w * h) / Math.min(p.w * p.h, q.w * q.h) : 0;
+  };
+  const stacked = [], onArt = [];
+  texts.forEach((p, i) => {
+    for (const q of texts.slice(i + 1)) {
+      const s = share(p, q);
+      if (s > 0.3) stacked.push({ a: p, b: q, share: Math.round(s * 100) / 100 });
     }
-  }
-  return out;
+    const art = arts.filter((q) => share(p, q) > 0.3).map((q) => q.name);
+    if (art.length) onArt.push({ ...p, art });
+  });
+  globalThis.__liveTexts = {  // the found text nodes stay here, never in the returned data
+    hide: () => nodes.forEach((n) => { n.visible = false; }),
+    show: () => nodes.forEach((n) => { n.visible = true; }),
+  };
+  return { stacked, onArt };
 })();

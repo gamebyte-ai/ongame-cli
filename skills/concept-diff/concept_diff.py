@@ -8,6 +8,7 @@ prints one line per finding. Exit 0 = no finding, 1 = at least one finding, 2 = 
     concept_diff.py object CONCEPT LIVE --out P --pair name=CONCEPT_BOX@LIVE_BOX...
     concept_diff.py clip   ASSET...
     concept_diff.py motion BEFORE AFTER [--box x0,y0,x1,y1] --expect still|moving
+    concept_diff.py labels SHOWN HIDDEN --out P --box name=x0,y0,x1,y1...
 
 All boxes are in concept pixels. LIVE is scaled to the concept's width first; --live-box is in those scaled pixels.
 
@@ -25,10 +26,13 @@ edges   One asset or frame by its edges only, so colour cannot hide a moved line
         CUT_<side> when a side lacks its edges (a coin cut on the right, or drawn under the pill).
 object  One object (a bead, a tile, a gem), each side scaled to 128x128: colour by ring from the centre out
         (highlight, body, rim, edge) and the position of the brightest spot. One pair per state.
-        Two labels stacked on one spot are found in the running game, not in pixels: text-overlap.js.
 clip    Asset files with alpha: CLIPPED_ASSET when visible pixels touch the file's border (the art was cut).
 motion  Two captures of one region: STATIC when it should move (a carousel after a swipe), MOVING when it should be
         still (a capture taken mid-animation is not a fair compare; capture again).
+labels  Live labels on art, listed by text-overlap.js in the running game: one capture as shown and one with the
+        labels hidden, boxes in the captures' own pixels. The page shows each box both ways; a letter left in the
+        hidden crop is painted into the art. NOT_HIDDEN when a box did not change: the hide missed the label, or the
+        art has the same value painted under it.
 
 Needs python3 with numpy + Pillow.
 """
@@ -502,6 +506,27 @@ def cmd_motion(a):
                        'again before comparing')
 
 
+def cmd_labels(a):
+    """Pixels cannot tell a live number from one painted into the art under it; with the labels hidden they can."""
+    S, H = load(a.shown), load(a.hidden)
+    if S.shape != H.shape:
+        raise SystemExit(f'{a.hidden} is {H.shape[1]}x{H.shape[0]}, {a.shown} is {S.shape[1]}x{S.shape[0]}: '
+                         'capture both the same way')
+    rows = []
+    for name, b in a.box:
+        changed = float((gap(crop(S, b), crop(H, b)) > CLOSE).mean() * 100)
+        if changed < 1:
+            find('NOT_HIDDEN', f'{name}: only {changed:.2f}% of the box changed. Either the hide missed the label '
+                               '(capture again), or the art has the same value painted under it (open the art file)')
+        else:
+            print(f'{name}: read its hidden crop on the page; a letter or number left there is painted into the art')
+        x0, y0, x1, y1 = b
+        m = (y1 - y0) // 2  # a baked value can be larger than the live label
+        wide = (max(0, x0 - m), max(0, y0 - m), min(S.shape[1], x1 + m), min(S.shape[0], y1 + m))
+        rows.append((f'{name}: {changed:.0f}% changed', [('shown', crop(S, wide)), ('labels hidden', crop(H, wide))]))
+    page(rows, a.out, a.zoom)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='mode', required=True)
@@ -544,6 +569,13 @@ def main(argv=None):
     s.add_argument('after')
     s.add_argument('--box', type=box_only)
     s.add_argument('--expect', choices=('still', 'moving'), required=True)
+    s = sub.add_parser('labels')
+    s.set_defaults(fn=cmd_labels)
+    s.add_argument('shown')
+    s.add_argument('hidden')
+    s.add_argument('--out', required=True)
+    s.add_argument('--box', type=parse_box, action='append', required=True)
+    s.add_argument('--zoom', type=int, default=3)
     a = p.parse_args(argv)
     try:
         a.fn(a)

@@ -2,7 +2,8 @@
  * skills/concept-diff on synthetic pictures: a window 48 px off its layout place is LAYOUT_SHIFT (the old slide-to-fit
  * tool scored it as a match); masked level content leaves the fixed-UI score at 100%; flat letters against gradient
  * letters, a moved frame line, a coin cut on the right, a darker bead body, a cut asset file and a carousel that does
- * not move are each reported. text-overlap.js lists two stacked Pixi labels.
+ * not move are each reported. text-overlap.js lists stacked Pixi labels and labels on art; `labels` shows a label's
+ * box shown and hidden.
  *
  * The picture tests need python3 with numpy + Pillow; without them they are skipped, not passed.
  * Run: node --test test/concept-diff.test.mjs
@@ -129,23 +130,39 @@ test('a carousel that does not move after a swipe is STATIC', { skip }, () => {
   assert.equal(diff('motion', pic('concept', 'base'), pic('moved', 'moved'), '--expect', 'moving').status, 0);
 });
 
-test('text-overlap.js lists two visible labels on one spot and skips hidden ones', () => {
+test('text-overlap.js lists stacked labels and labels on art, and hides and shows them', () => {
   const box = (x, y, w, h) => () => ({ x, y, width: w, height: h });
   const label = (text, b, extra = {}) => ({ text, getBounds: b, children: [], ...extra });
-  const stage = {
-    children: [
-      label('2,000', box(100, 300, 80, 30)),
-      label('2,500', box(104, 302, 80, 30)),
-      label('Shop', box(10, 10, 60, 30)),
-      label('hidden', box(100, 300, 80, 30), { visible: false }),
-    ],
-  };
-  const run = (app) => vm.runInNewContext(fs.readFileSync(path.join(DIR, 'text-overlap.js'), 'utf8'),
-    { __PIXI_APP__: app, Math });
-  const out = run({ stage });
-  assert.equal(out.length, 1);
-  assert.deepEqual([out[0].a.text, out[0].b.text], ['2,000', '2,500']);
+  const coin = { texture: { label: 'coin.png' }, getBounds: box(100, 300, 80, 30), children: [] };
+  const app = (children) => ({ stage: { children }, screen: { width: 400 },
+    canvas: { getBoundingClientRect: () => ({ left: 10, top: 20, width: 800 }) } });
+  const run = (a, ctx = {}) => JSON.parse(JSON.stringify(vm.runInNewContext(
+    fs.readFileSync(path.join(DIR, 'text-overlap.js'), 'utf8'), Object.assign(ctx, { __PIXI_APP__: a, Math }))));
+  const labels = [label('2,000', box(100, 300, 80, 30)), label('2,500', box(104, 302, 80, 30)),
+    label('Shop', box(10, 10, 60, 30)), label('hidden', box(100, 300, 80, 30), { visible: false })];
+  const ctx = {};
+  const out = run(app([coin, ...labels]), ctx);
+  assert.deepEqual(out.stacked.map((s) => [s.a.text, s.b.text]), [['2,000', '2,500']]);
+  assert.deepEqual(out.onArt.map((t) => [t.text, t.art]), [['2,000', ['coin.png']], ['2,500', ['coin.png']]]);
+  assert.equal(out.onArt[0].box, '210,620,370,680');  // stage px x2 (800 css px / 400 screen px) + canvas offset
+  ctx.__liveTexts.hide();
+  assert.deepEqual(labels.map((l) => l.visible), [false, false, false, false]);
+  ctx.__liveTexts.show();
+  assert.deepEqual(labels.map((l) => l.visible), [true, true, true, false]);
+  // the review's case: a number painted into the coin art under one live label has no second text to stack with
+  const one = run(app([coin, label('2,000', box(100, 300, 80, 30))]));
+  assert.deepEqual([one.stacked.length, one.onArt.length], [0, 1]);
   assert.throws(() => run(undefined), /__PIXI_APP__ is not set/);
+});
+
+test('labels shows each label box shown and hidden; a box that did not change is NOT_HIDDEN', { skip }, () => {
+  const r = diff('labels', pic('flat', 'flat'), pic('plate', 'plate'), '--out', at('l.png'), '--box', '2,000=10,10,110,50');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /2,000: read its hidden crop/);
+  assert.ok(fs.existsSync(at('l.png')));
+  const same = diff('labels', pic('flat', 'flat'), pic('flat', 'flat'), '--out', at('l2.png'), '--box', '2,000=10,10,110,50');
+  assert.equal(same.status, 1, same.stdout + same.stderr);
+  assert.match(same.stdout, /NOT_HIDDEN: 2,000/);
 });
 
 test('a missing picture or a box outside the picture exits 2 with one error line, not a traceback', { skip }, () => {

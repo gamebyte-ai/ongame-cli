@@ -1,6 +1,6 @@
 ---
 name: concept-diff
-description: After a game's concept is approved and before calling a screen done — compare each live screen with its concept element by element, with layout never auto-aligned, level-specific content masked, and special checks for text style, asset edges and cuts, single objects per state, stacked labels and a dead carousel. Fix every finding, then run it again.
+description: After a game's concept is approved and before calling a screen done — compare each live screen with its concept element by element, with layout never auto-aligned, level-specific content masked, and special checks for text style, asset edges and cuts, single objects per state, stacked labels, numbers painted into art and a dead carousel. Fix every finding, then run it again.
 ---
 
 Read and apply [the mandatory game rules](../game-design/game-rules.md) for every build and later change.
@@ -22,10 +22,12 @@ python3 $D/concept_diff.py object CONCEPT LIVE --out bead.png \
   --pair "red idle=172,96,228,152@155,240,211,296" --pair "red placed=60,40,116,96@300,200,356,256"
 python3 $D/concept_diff.py clip   public/assets/ui/*.png
 python3 $D/concept_diff.py motion before-swipe.png after-swipe.png --box "carousel=0,330,573,418" --expect moving
+python3 $D/concept_diff.py labels shown.png hidden.png --out labels.png --box "coin amount=598,1012,702,1050"
 ```
 
 Each mode prints one line per finding and writes one page. Exit 0 means no finding, 1 means findings, 2 means bad
-input. Boxes are `name=x0,y0,x1,y1` in concept pixels. The live capture is scaled to the concept's width first.
+input. Boxes are `name=x0,y0,x1,y1` in concept pixels (`labels`: in the captures' pixels). The live capture is
+scaled to the concept's width first.
 Needs python3 with numpy and Pillow.
 
 ## 1. Capture fairly
@@ -92,12 +94,22 @@ body, outer body, rim, edge. `OBJECT_RING` names the ring and the change. `HIGHL
 elsewhere. Fix the object's art or its shader, then compare every state again. Two states of one colour must
 differ the way the concept's two states differ.
 
-## 7. Stacked labels and a dead carousel
+## 7. Stacked labels, painted numbers and a dead carousel
 
-- **Stacked labels** cannot be told apart from a changed value in pixels. Check the running game: run
-  `text-overlap.js` in the page (`page.evaluate`) on every screen you compare. It lists visible Pixi texts whose
-  boxes overlap by more than 30%. Remove the extra label, or the number baked into the art under it. A deliberate
-  shadow copy of the same text is fine. Say so in your report.
+- **A label drawn twice, or a live number over a number painted into the art,** looks like a changed value in
+  pixels. On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
+  - `stacked`: two visible Pixi texts on one spot. Remove the extra label. A deliberate shadow copy of the same
+    text is fine. Say so in your report.
+  - `onArt`: each text drawn on textured art (a sprite, a 9-slice), with the art's name and the text's `box` in
+    screenshot pixels. A number painted into art has no text node. An empty `stacked` list never clears it
+    ([visual-quality.md](../game-design/visual-quality.md), "Limits").
+- **Check every `onArt` label with its labels hidden.** Capture the screen. Run `__liveTexts.hide()` in the page,
+  wait two frames and capture again. Run `__liveTexts.show()`. Then run `labels SHOWN HIDDEN` with one
+  `--box "NAME=BOX"` per `onArt` entry, and open the page.
+  - A letter or number in a hidden crop is painted into the art. Remove it from the art; the live label shows the
+    value.
+  - `NOT_HIDDEN` means the box did not change. Open the art file that `onArt` names. A number painted in it is
+    the fault. Otherwise the hide missed the label: capture again.
 - **A carousel or a scrolling row** must move. Capture it, swipe it with real input, wait 500 ms, and capture it
   again. Then run `motion BEFORE AFTER --box ... --expect moving`. `STATIC` means the swipe did nothing. Fix the
   input handler or the ticker. Also count the page dots against the concept on the `screen` page.
