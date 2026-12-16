@@ -19,7 +19,7 @@ The UI language is Turkish.
    Waiting blocks of that colour fly up into the slot.
 5. Win: every block is cleared. Loss: the waiting tray is full once every move has settled `[S]`.
 
-Fun moment: a deep tap frees a hidden block whose colour matches an open slot. The slot clears and the waiting tray empties in one chain.
+Fun moment `[C]` (design aim, not measured): a deep tap frees a hidden block whose colour matches an open slot. The slot clears and the waiting tray empties in one chain.
 
 ## Numbers
 
