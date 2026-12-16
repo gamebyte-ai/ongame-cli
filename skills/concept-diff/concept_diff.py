@@ -45,6 +45,7 @@ SHIFT_TOL = 3     # px a box may sit off its layout place before it is LAYOUT_SH
 EDGE_TOL = 1      # px the edges may move before it is EDGE_SHIFT
 DE_TEXT = 10      # Lab colour gap of a letter part before it is reported
 DE_RING = 10      # Lab colour gap of an object ring before it is reported
+STYLE_MIN = 80    # % of fixed-UI pixels within CLOSE, after the shift, below which a box is STYLE_MISMATCH
 MAX_SHIFT = 200   # px searched to MEASURE (never to hide) how far a box sits off its layout place
 INK = 48          # channel gap from the row's plate colour that makes a pixel a letter
 SHINE_L = 12      # L a plate pixel must be above its row's plate to count as shine
@@ -301,6 +302,9 @@ def cmd_screen(a):
         print(line)
         if max(abs(dx), abs(dy)) > SHIFT_TOL:
             find('LAYOUT_SHIFT', f'{name} sits {dx:+d},{dy:+d} px from the concept place; move it, do not re-crop')
+        if style[1] < STYLE_MIN:  # NaN (all masked) compares False and never fires
+            find('STYLE_MISMATCH', f'{name}: only {style[1]:.0f}% of the fixed UI matches the concept even after the '
+                                   'shift: an element is missing or drawn differently; check it with text, edges or object')
         shade = c.copy()
         shade[~keep] = shade[~keep] * 0.35 + np.array([40, 60, 160]) * 0.65
         rows.append((line, [('concept (blue = masked)', shade), ('live at layout place', l),
@@ -416,13 +420,16 @@ def cmd_object(a):
     for name, cb, lb in a.pair:
         c = crop(C, cb)
         # bring the live object and a margin around it to the concept's size, then centre it on the concept
-        f = c.shape[1] / (lb[2] - lb[0])
+        fx, fy = c.shape[1] / (lb[2] - lb[0]), c.shape[0] / (lb[3] - lb[1])
         mx, my = (lb[2] - lb[0]) // 6, (lb[3] - lb[1]) // 6
         wb = [max(lb[0] - mx, 0), max(lb[1] - my, 0), min(lb[2] + mx, L.shape[1]), min(lb[3] + my, L.shape[0])]
-        w = resize(crop(L, wb), round((wb[2] - wb[0]) * f), round((wb[3] - wb[1]) * f))
-        x0, y0 = round((lb[0] - wb[0]) * f), round((lb[1] - wb[1]) * f)
+        w = resize(crop(L, wb), round((wb[2] - wb[0]) * fx), round((wb[3] - wb[1]) * fy))
+        x0, y0 = round((lb[0] - wb[0]) * fx), round((lb[1] - wb[1]) * fy)
         sb = [x0, y0, x0 + c.shape[1], y0 + c.shape[0]]
-        _, dx, dy = best_shift(c, w, sb, (c.shape[1] // 6, c.shape[0] // 6))
+        fit = best_shift(c, w, sb, (c.shape[1] // 6, c.shape[0] // 6))
+        if fit is None:
+            raise SystemExit(f'{name}: the live box {lb} does not fit the live picture once scaled to the concept box')
+        _, dx, dy = fit
         c, l = resize(c, S, S), resize(crop(w, sb, dx, dy), S, S)
         for i, ring in enumerate(names):
             m = (r >= bands[i]) & (r < bands[i + 1])

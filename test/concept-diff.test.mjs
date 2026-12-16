@@ -141,3 +141,21 @@ test('text-overlap.js lists two visible labels on one spot and skips hidden ones
   assert.deepEqual([out[0].a.text, out[0].b.text], ['2,000', '2,500']);
   assert.throws(() => run(undefined), /__PIXI_APP__ is not set/);
 });
+
+test('a missing picture or a box outside the picture exits 2 with one error line, not a traceback', { skip }, () => {
+  const r = diff('screen', at('nope.png'), pic('concept', 'base'), '--out', at('x.png'));
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /^error: /);
+  const off = diff('screen', pic('concept', 'base'), pic('concept', 'base'), '--out', at('x.png'), '--box', 'w=0,0,900,900');
+  assert.equal(off.status, 2, off.stdout + off.stderr);
+  assert.ok(!fs.existsSync(at('x.png')), 'no page is written for bad input');
+});
+
+test('a fixed UI drawn differently in place is STYLE_MISMATCH; object boxes of different shapes still compare', { skip }, () => {
+  const r = diff('screen', pic('concept', 'base'), pic('bead', 'bead'), '--out', at('y.png'), '--box', 'w=0,0,200,200');
+  assert.match(r.stdout, /STYLE_MISMATCH: w: only \d+% of the fixed UI matches/, r.stdout + r.stderr);
+  const o = diff('object', pic('bead', 'bead'), pic('bead', 'bead'), '--out', at('o2.png'),
+    '--pair', 'tall=16,40,88,140@16,56,88,128');
+  assert.ok(o.status === 0 || o.status === 1, o.stdout + o.stderr);
+  assert.match(o.stdout, /tall: brightest spot/);
+});

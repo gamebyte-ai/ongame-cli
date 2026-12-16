@@ -45,6 +45,8 @@ Needs python3 with numpy and Pillow.
   and prints it. More than 3 px off is `LAYOUT_SHIFT`: move the element in code, never re-crop the
   picture to make it fit.
 - The **style** score is taken after that shift. Use it only for colour and look, never as a layout pass.
+  Below 80% fixed UI it is `STYLE_MISMATCH`: an element is missing or drawn differently. Find which with `text`,
+  `edges` or `object`.
 
 ## 3. Level-specific content: `--mask`
 
@@ -101,4 +103,4 @@ differ the way the concept's two states differ.
 ## 8. Done means
 
 Each element's page has been opened and read. Every finding is fixed or named as level-specific. The fixed-UI
-layout scores show no `LAYOUT_SHIFT`. Put the pages in the report beside the concept.
+layout scores show no `LAYOUT_SHIFT` and no `STYLE_MISMATCH`. Put the pages in the report beside the concept.
