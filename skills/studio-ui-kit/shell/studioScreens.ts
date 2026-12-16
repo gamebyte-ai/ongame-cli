@@ -146,7 +146,8 @@ export interface StudioResultOptions {
   continueOffer?: { label: string; price: number };
   /** Fail: false for a game with no lives; hides "You will lose a life". */
   lives?: boolean;
-  /** Win: false hides "Watch ad: x2". Cube Land offers it from level 11 while a rewarded ad is ready. */
+  /** Win: false hides "Watch ad: x2" at first. Cube Land offers it from level 11 while a rewarded ad is ready;
+   *  keep it live with `bindDoubleOffer`. */
   doubleOffer?: boolean;
 }
 
@@ -170,6 +171,9 @@ export class StudioResultCard extends PIXI.Container {
   private readonly sparkles: { fx: StudioRewardSparkle; on: PIXI.Container }[] = [];
   private glowFill: PIXI.FillGradient | null = null;
   private close?: PIXI.Graphics;
+  private double?: StudioButton;
+  private unwatchDouble?: () => void;
+  private size?: { width: number; height: number };
   public constructor(public readonly mode: StudioResultMode, private readonly slots: StudioResultSlots = {}, private readonly options: StudioResultOptions = {}) {
     super();
     this.label = `studio-${mode}`;
@@ -195,11 +199,26 @@ export class StudioResultCard extends PIXI.Container {
     for (const { fx } of this.sparkles) fx.setReducedMotion(reduced);
   }
 
-  private button(label: string, kind: 'green' | 'red' | 'blue', press: () => void, icon?: PIXI.Container): void {
+  /** Win: shows or hides "Watch ad: x2" while the card is open. */
+  public setDoubleOffer(shown: boolean): void {
+    if (!this.double || this.double.visible === shown) return;
+    this.double.visible = shown;
+    if (this.size) this.resize(this.size.width, this.size.height);
+  }
+
+  /** Win: follows a readiness watcher, e.g. `card.bindDoubleOffer(cb => watchRewardedReady(cb, 'double'))`.
+   *  The card stops the watcher when it is destroyed. */
+  public bindDoubleOffer(watch: (onChange: (ready: boolean) => void) => () => void): void {
+    this.unwatchDouble?.();
+    this.unwatchDouble = watch(ready => this.setDoubleOffer(ready));
+  }
+
+  private button(label: string, kind: 'green' | 'red' | 'blue', press: () => void, icon?: PIXI.Container): StudioButton {
     const b = new StudioButton(label, kind, { width: 230, height: 60 }, icon);
     b.onPress = press;
     this.buttons.push(b);
     this.addChild(b);
+    return b;
   }
 
   private buildWin(): void {
@@ -225,9 +244,8 @@ export class StudioResultCard extends PIXI.Container {
     }
     this.body.addChild(reward);
     this.button(STUDIO_COPY.continue, 'green', () => this.onContinue());
-    if (this.options.doubleOffer !== false) {
-      this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon);
-    }
+    this.double = this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon);
+    this.double.visible = this.options.doubleOffer !== false;
   }
 
   private buildFail(): void {
@@ -246,6 +264,7 @@ export class StudioResultCard extends PIXI.Container {
   }
 
   public resize(width: number, height: number): void {
+    this.size = { width, height };
     this.scrim.clear().rect(0, 0, width, height).fill({ color: 0x000000, alpha: this.mode === 'win' ? 0.35 : 0.55 });
     const win = this.mode === 'win';
     const cw = Math.min(330, width - 40), ch = win ? 420 : 440, cx = width / 2, cy = height / 2 + 10;
@@ -277,8 +296,9 @@ export class StudioResultCard extends PIXI.Container {
       c.position.set(cx, y);
       y += 64;
     }
-    y = Math.max(y + 10, top + ch - 30 - this.buttons.length * 70);
-    for (const b of this.buttons) { b.position.set(cx, y + 30); y += 70; }
+    const shown = this.buttons.filter(b => b.visible);
+    y = Math.max(y + 10, top + ch - 30 - shown.length * 70);
+    for (const b of shown) { b.position.set(cx, y + 30); y += 70; }
     this.close?.position.set(cx + cw / 2 - 4, top - 30);
     for (const { fx, on } of this.sparkles) {
       let x = 0, y = 0; // the target's centre in card space, without waiting for a render
@@ -291,6 +311,8 @@ export class StudioResultCard extends PIXI.Container {
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {
+    this.unwatchDouble?.();
+    this.unwatchDouble = undefined;
     for (const k of ['onContinue', 'onDouble', 'onBuyMoves', 'onGiveUp', 'onClose'] as const) this[k] = () => {};
     this.glowFill?.destroy();
     this.removeAllListeners();
