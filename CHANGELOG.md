@@ -6,11 +6,29 @@
   over a star or a coin. Each glint picks a random place, size, wait, life and spin. Every earned star and coin on an
   end card must sparkle; a static glint fails. `apply.mjs` copies it and `check.mjs` fails a game without it.
 - `studio-ui-kit`: the win card sparkles its earned stars and reward coin. Call its new `update(dt)` each frame.
-  The new `doubleOffer` option hides "Watch ad: x2".
+  `bindDoubleOffer(watch)` shows or hides "Watch ad: x2" as rewarded-ad readiness changes, and stops the watcher
+  when the card is destroyed. `setDoubleOffer(shown)` sets it by hand; the `doubleOffer: false` option hides it at first.
 - `game-services`: the fake ads take Cube Land's rules. `placements` gives a placement its own first level
-  (x2 coins from level 11). `dailyCap` allows 5 rewarded ads a day from level 54. `config.example.json` holds the
-  Cube Land values. The SKILL.md table lists the full Cube Land ad rule set.
+  (x2 coins from level 11). `dailyCap` allows 5 rewarded ads a day from level 54. The day's count is saved per
+  game and save, so a reload keeps it. `config.example.json` holds the Cube Land values. The SKILL.md table lists
+  the full Cube Land ad rule set.
 - `make-game`, `polish`, `game-code`, `game-rules` and `visual-quality` name both rules.
+
+## 1.7.151 — 2026-12-16
+
+- New skill `concept-diff`: compares a built game with its approved concept, region by region, and names each
+  mismatch. `concept_diff.py` has 7 modes: `screen`, `text`, `edges`, `object`, `clip`, `motion` and `labels`.
+- `screen` never slides the live shot to fit. A box off its concept place is `LAYOUT_SHIFT` with the offset in px.
+  `--mask` hides level content (pieces, level number, coins), so the fixed-UI score covers only the fixed UI.
+- `text` compares letter fill, gradient, outline and plate shine. It finds each side's letters on their own, so a
+  changed value (Level 1 against Level 12) is no finding. A shine stripe that reaches the box border is plate, not
+  letters. `edges` reports moved, missing and extra frame lines and art cut at a side. `clip` finds asset files
+  whose art touches the border.
+- `object` compares one item (a bead, an icon) in 6 rings from rim to centre, plus where its highlight sits.
+  `motion` reports a carousel that does not move.
+- `text-overlap.js` lists Pixi labels drawn on top of each other, and labels drawn on art. `labels` shows each label
+  on art with the labels shown and hidden, so a number painted into the art is seen.
+- `game-verify` and `/make-game` point at the skill; `test/concept-diff.test.mjs` covers each mode.
 
 ## 1.7.150 — 2026-12-16
 
