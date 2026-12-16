@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Copies studio-standard tutorial finger and tile-shatter feel modules into a web game:
- * src/shell/tutorialFinger.ts (with its glove art, tutorialFingerArt.ts) and src/shell/tileShatterFeel.ts
+ * src/shell/tutorialFinger.ts (with its glove art, tutorialFingerArt.ts), src/shell/tileShatterFeel.ts and
+ * src/shell/rewardSparkle.ts
  *
  *   node apply.mjs <gameDir>
  *
@@ -12,7 +13,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MARKER = '// ongame:studio-effects';
-export const FILES = Object.freeze(['tutorialFinger.ts', 'tutorialFingerArt.ts', 'tileShatterFeel.ts']);
+export const FILES = Object.freeze(['tutorialFinger.ts', 'tutorialFingerArt.ts', 'tileShatterFeel.ts', 'rewardSparkle.ts']);
 export const SHELL_DIR = join('src', 'shell');
 export const SKILL_SHELL = join(fileURLToPath(new URL('.', import.meta.url)), 'shell');
 

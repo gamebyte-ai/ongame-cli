@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fails a gamelabs web game that is missing the studio tutorial finger or tile-shatter modules.
+ * Fails a gamelabs web game that is missing the studio tutorial finger, tile-shatter or reward-sparkle modules.
  *
  *   node check.mjs <gameDir>   # 0 pass or not a web game; 1 missing modules; 2 usage
  */

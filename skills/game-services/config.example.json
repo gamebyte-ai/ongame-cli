@@ -6,7 +6,7 @@
     { "id": "your-existing-coins-sku", "title": "Coins", "kind": "consumable" },
     { "id": "your-existing-levels-sku", "title": "Extra levels", "kind": "entitlement", "entitlement": "extra-levels" }
   ],
-  "ads": { "firstLevel": 2, "cooldownMs": 60000 },
+  "ads": { "firstLevel": 1, "cooldownMs": 0, "placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 } },
   "wallet": {
     "currencies": [{ "id": "coins", "start": 100 }],
     "items": [{ "id": "hammer", "start": 1 }],

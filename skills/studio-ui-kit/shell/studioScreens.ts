@@ -7,6 +7,7 @@
  * and the kit's royal backdrop shows. Coordinates are viewport CSS pixels; call resize on every layout change.
  */
 import * as PIXI from 'pixi.js';
+import { StudioRewardSparkle } from './rewardSparkle.js';
 import {
   STUDIO_COPY, STUDIO_KIT, StudioButton, paintStudioBackdrop, paintStudioPanel, paintStudioRibbon, studioText,
 } from './studioKitTheme.js';
@@ -145,10 +146,13 @@ export interface StudioResultOptions {
   continueOffer?: { label: string; price: number };
   /** Fail: false for a game with no lives; hides "You will lose a life". */
   lives?: boolean;
+  /** Win: false hides "Watch ad: x2". Cube Land offers it from level 11 while a rewarded ad is ready. */
+  doubleOffer?: boolean;
 }
 
 /** The end card over the game: "Perfect!" on a win, "Out of Moves" on a fail. Win buttons: Continue and
- *  "Watch ad: x2" (an ad is always labelled as one). Fail buttons: the extra-moves offer and Give Up, plus ×. */
+ *  "Watch ad: x2" (an ad is always labelled as one). Fail buttons: the extra-moves offer and Give Up, plus ×.
+ *  Earned stars and the reward coin twinkle (studio-effects rewardSparkle.ts): call update(dt) every frame. */
 export class StudioResultCard extends PIXI.Container {
   public onContinue: () => void = () => {};
   public onDouble: () => void = () => {};
@@ -162,6 +166,8 @@ export class StudioResultCard extends PIXI.Container {
   private readonly title: PIXI.Text;
   private readonly body = new PIXI.Container();
   private readonly buttons: StudioButton[] = [];
+  private readonly sparkleLayer = new PIXI.Container();
+  private readonly sparkles: { fx: StudioRewardSparkle; on: PIXI.Container }[] = [];
   private glowFill: PIXI.FillGradient | null = null;
   private close?: PIXI.Graphics;
   public constructor(public readonly mode: StudioResultMode, private readonly slots: StudioResultSlots = {}, private readonly options: StudioResultOptions = {}) {
@@ -169,8 +175,24 @@ export class StudioResultCard extends PIXI.Container {
     this.label = `studio-${mode}`;
     this.title = studioText(mode === 'win' ? STUDIO_COPY.win : STUDIO_COPY.fail, mode === 'win' ? 48 : 34, mode === 'win' ? STUDIO_KIT.gold : STUDIO_KIT.text);
     this.scrim.eventMode = 'static'; // swallows taps on the game behind
-    this.addChild(this.scrim, this.glow, this.card, this.ribbon, this.title, this.body);
+    this.addChild(this.scrim, this.glow, this.card, this.ribbon, this.title, this.body, this.sparkleLayer);
     if (mode === 'win') this.buildWin(); else this.buildFail();
+  }
+
+  private sparkle(on: PIXI.Container, size: number, count: number): void {
+    const fx = new StudioRewardSparkle({ size, count });
+    this.sparkles.push({ fx, on });
+    this.sparkleLayer.addChild(fx);
+  }
+
+  /** Call every frame with the frame time in seconds: it twinkles the stars and the coin. */
+  public update(dt: number): void {
+    for (const { fx } of this.sparkles) fx.update(dt);
+  }
+
+  /** Honour prefers-reduced-motion: the glints stop. */
+  public setReducedMotion(reduced: boolean): void {
+    for (const { fx } of this.sparkles) fx.setReducedMotion(reduced);
   }
 
   private button(label: string, kind: 'green' | 'red' | 'blue', press: () => void, icon?: PIXI.Container): void {
@@ -187,6 +209,7 @@ export class StudioResultCard extends PIXI.Container {
         .stroke({ width: 4, color: STUDIO_KIT.goldEdge });
       s.label = `star-${i}`;
       this.body.addChild(s);
+      if (i < stars) this.sparkle(s, i === 1 ? 82 : 68, 3);
     }
     const reward = new PIXI.Container();
     reward.label = 'reward';
@@ -198,10 +221,13 @@ export class StudioResultCard extends PIXI.Container {
       this.slots.coin.x = -40;
       amount.x = 18;
       reward.addChild(this.slots.coin);
+      this.sparkle(this.slots.coin, 36, 2);
     }
     this.body.addChild(reward);
     this.button(STUDIO_COPY.continue, 'green', () => this.onContinue());
-    this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon);
+    if (this.options.doubleOffer !== false) {
+      this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon);
+    }
   }
 
   private buildFail(): void {
@@ -254,6 +280,14 @@ export class StudioResultCard extends PIXI.Container {
     y = Math.max(y + 10, top + ch - 30 - this.buttons.length * 70);
     for (const b of this.buttons) { b.position.set(cx, y + 30); y += 70; }
     this.close?.position.set(cx + cw / 2 - 4, top - 30);
+    for (const { fx, on } of this.sparkles) {
+      let x = 0, y = 0; // the target's centre in card space, without waiting for a render
+      for (let c: PIXI.Container | null = on; c && c !== this; c = c.parent) {
+        x = c.x + x * c.scale.x;
+        y = c.y + y * c.scale.y;
+      }
+      fx.position.set(x, y);
+    }
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {

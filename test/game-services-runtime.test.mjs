@@ -113,6 +113,26 @@ test('ads enforce level, concurrency, cooldown and cancellation/failure', async 
   });
 });
 
+test('Cube Land rules: x2 waits for level 11, the daily cap starts at level 54 and resets next day', async () => {
+  await withRuntime(async ({ createFakeAds }) => {
+    let time = 0;
+    const ads = createFakeAds({ ...config, ads: { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } } },
+      { confirm: () => true, now: () => time });
+    ads.setLevel(10);
+    assert.equal(ads.rewardedReady('life'), true);
+    assert.equal(ads.rewardedReady('double'), false);
+    ads.setLevel(11);
+    assert.equal(ads.rewardedReady('double'), true);
+    for (let i = 0; i < 6; i++) assert.equal(await ads.showRewarded('life'), true, 'no cap before level 54');
+    time = 86_400_000; // a new UTC day
+    ads.setLevel(54);
+    for (let i = 0; i < 5; i++) assert.equal(await ads.showRewarded('life'), true);
+    assert.equal(await ads.showRewarded('double'), false);
+    time = 2 * 86_400_000;
+    assert.equal(ads.rewardedReady('double'), true);
+  });
+});
+
 test('default confirmation explicitly labels tests, respects cancel, and platform detection fails closed', async () => {
   await withRuntime(async ({ createFakePurchases, createFakeAds, confirmTest, isNativePlatform }) => {
     const oldConfirm = Object.getOwnPropertyDescriptor(globalThis, 'confirm');
