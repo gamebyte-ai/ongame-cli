@@ -322,4 +322,23 @@ test('SoftLaunchEndCard runs logo intro, choreography, watch-ad labeling, and cu
   customCard.skipToSettled();
   assert.equal(customCard.elapsed, 3500);
   customCard.destroy();
+
+  // Custom coinTexture preserves fitted scale, long labels refit after resize-before-show, and resize rescales open titles
+  const texturedCard = new SoftLaunchEndCard({ coinTexture: { width: 100, height: 100 } });
+  texturedCard.resize(900, 900);
+  texturedCard.show({
+    level: 7,
+    rewardCoins: 100,
+    watchAdOffer: { label: 'Watch ad: Double All Bonus Coins', onWatchAd() {} },
+  });
+  texturedCard.skipToSettled();
+  const tLayer = texturedCard.children[3];
+  const firstCoin = tLayer.children[3].children[0];
+  assert.ok(firstCoin.scale.x < 0.6, `fitted coin scale preserved (got ${firstCoin.scale.x})`);
+  const longWatchBtn = tLayer.children[7];
+  const caption = longWatchBtn.children[1];
+  assert.ok(caption.scale.x < 1, `long watch-ad label refit inside button (got scale ${caption.scale.x})`);
+  texturedCard.resize(320, 640);
+  assert.ok(tLayer.children[0].scale.x < 1, `open title rescaled on narrower viewport (got ${tLayer.children[0].scale.x})`);
+  texturedCard.destroy();
 });

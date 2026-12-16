@@ -279,6 +279,7 @@ class GlossyPillButton extends PIXI.Container {
   private readonly fillGrad: PIXI.FillGradient;
   private readonly lipColor: number;
   private baseScale = 1;
+  private buttonWidth = 0;
 
   public constructor(label: string, kind: 'green' | 'blue') {
     super();
@@ -309,6 +310,14 @@ class GlossyPillButton extends PIXI.Container {
 
   public setLabel(label: string): void {
     this.caption.text = label;
+    this.fitCaption();
+  }
+
+  private fitCaption(): void {
+    if (this.buttonWidth <= 0) return;
+    this.caption.scale.set(1);
+    const maxTextW = Math.max(40, this.buttonWidth - 28);
+    this.caption.scale.set(Math.min(1, maxTextW / Math.max(1, this.caption.width)));
   }
 
   public setInteractive(ready: boolean): void {
@@ -322,6 +331,7 @@ class GlossyPillButton extends PIXI.Container {
   }
 
   public layout(w: number, h: number): void {
+    this.buttonWidth = w;
     const lip = Math.round(h * 0.12);
     const radius = Math.round(h * 0.32);
     this.face
@@ -336,9 +346,7 @@ class GlossyPillButton extends PIXI.Container {
 
     const fontSize = Math.round(Math.max(18, Math.min(30, h * 0.44)));
     this.caption.style.fontSize = fontSize;
-    this.caption.scale.set(1);
-    const maxTextW = Math.max(40, w - 28);
-    this.caption.scale.set(Math.min(1, maxTextW / Math.max(1, this.caption.width)));
+    this.fitCaption();
     this.caption.position.set(0, -lip / 2);
     const hitH = Math.max(44, h);
     this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
@@ -728,6 +736,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly starNodes: PIXI.Graphics[] = [];
   private readonly coinsLayer = new PIXI.Container();
   private readonly coinNodes: PIXI.Container[] = [];
+  private readonly coinBaseScales: number[] = [];
   private readonly sparkleNodes: PIXI.Graphics[] = [];
   private readonly rewardText: PIXI.Text;
   private readonly milestoneLayer = new PIXI.Container();
@@ -778,6 +787,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private reducedMotion = false;
   private lastFillDrawn = -1;
   private lastMilestoneLabel = '';
+  private titleBuiltFontSize = 0;
 
   // Deterministic 3-pile offsets matching the settled coin stack in v_332x520b f_0120.png.
   private static readonly COIN_TARGETS: readonly (readonly [number, number])[] = [
@@ -864,10 +874,12 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private buildPooledCoins(): void {
     for (let i = 0; i < SOFT_LAUNCH_TIMING.coinCount; i++) {
       let node: PIXI.Container;
+      let baseScale = 1;
       if (this.slots.coinTexture) {
         const sp = new PIXI.Sprite(this.slots.coinTexture);
         sp.anchor.set(0.5);
         fitToBox(sp, 38, 38);
+        baseScale = sp.scale.x;
         node = sp;
       } else {
         node = new PIXI.Graphics()
@@ -881,6 +893,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
       }
       node.visible = false;
       this.coinNodes.push(node);
+      this.coinBaseScales.push(baseScale);
       this.coinsLayer.addChild(node);
     }
     for (let i = 0; i < SoftLaunchEndCard.SPARKLE_OFFSETS.length; i++) {
@@ -958,6 +971,9 @@ export class SoftLaunchEndCard extends PIXI.Container {
 
     const line1 = options.titleLine1 ?? `Level ${options.level}`;
     const line2 = options.titleLine2 ?? 'Completed';
+    this.titleBuiltFontSize = this.layoutData.titleFontSize;
+    this.titleLine1.scale.set(1);
+    this.titleLine2.scale.set(1);
     this.titleLine1.setLine(line1, this.layoutData.titleFontSize, this.titleGrad, SOFT_LAUNCH_PALETTE.titleOutline, SOFT_LAUNCH_PALETTE.titleShadow);
     this.titleLine2.setLine(line2, this.layoutData.titleFontSize, this.titleGrad, SOFT_LAUNCH_PALETTE.titleOutline, SOFT_LAUNCH_PALETTE.titleShadow);
 
@@ -1011,6 +1027,11 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.scrim.clear().rect(0, 0, L.width, L.height).fill(SOFT_LAUNCH_PALETTE.scrim);
     this.titleLine1.position.set(L.cx, L.titleLine1Y);
     this.titleLine2.position.set(L.cx, L.titleLine2Y);
+    if (this.titleBuiltFontSize > 0) {
+      const ratio = L.titleFontSize / this.titleBuiltFontSize;
+      this.titleLine1.scale.set(ratio);
+      this.titleLine2.scale.set(ratio);
+    }
 
     this.starsLayer.position.set(L.cx, L.starsY);
     const starGap = Math.round(68 * L.scale);
@@ -1141,7 +1162,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
       const bounce = this.reducedMotion ? 1 : easeOutBounce(p);
       const dropStartY = -74 * coinScale;
       coin.position.set(tx * coinScale, dropStartY + (ty * coinScale - dropStartY) * bounce);
-      coin.scale.set(coinScale * (0.45 + 0.55 * easeOutCubic(p)));
+      coin.scale.set(this.coinBaseScales[i] * coinScale * (0.45 + 0.55 * easeOutCubic(p)));
       coin.alpha = clamp01(p * 3);
     }
 
