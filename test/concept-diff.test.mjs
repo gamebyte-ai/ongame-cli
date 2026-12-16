@@ -35,9 +35,15 @@ d.rounded_rectangle((50, 150 + dy, 250, 330 + dy), 18, fill=(250, 238, 210), out
 d.rectangle((70, 175 + dy, 230, 200 + dy), fill=(80, 170, 60))
 if kind == 'pieces':
     d.ellipse((100, 230, 140, 270), fill=(220, 40, 40))
-if kind in ('flat', 'gradient', 'short', 'plate'):  # a label: cream letters on a green plate; 'gradient' fades top
-    im = Image.new('RGB', (120, 60), (60, 160, 60)); a = np.asarray(im).copy()  # to bottom, 'short' is a shorter
-    for x0 in {'short': (20, 50), 'plate': ()}.get(kind, (20, 50, 80)):  # value, 'plate' has no letters
+# A label: cream letters on a green plate. 'gradient' fades them top to bottom, 'short' is a shorter value, 'plate'
+# has no letters, 'outlined' draws them in a dark outline, 'stripe' adds a light shine stripe touching that outline.
+if kind in ('flat', 'gradient', 'short', 'plate', 'outlined', 'stripe'):
+    im = Image.new('RGB', (120, 60), (60, 160, 60)); a = np.asarray(im).copy()
+    if kind == 'stripe':
+        a[:, 100:108] = (170, 230, 170)
+    if kind in ('outlined', 'stripe'):
+        a[13:47, 18:100] = (20, 70, 20)
+    for x0 in {'short': (20, 50), 'plate': ()}.get(kind, (20, 50, 80)):
         for y in range(15, 45):
             a[y, x0:x0 + 18] = (255, 250 - 3 * (y - 15), 220 - 5 * (y - 15)) if kind == 'gradient' else (255, 250, 220)
     im = Image.fromarray(a)
@@ -96,6 +102,14 @@ test('flat letters against gradient letters are GRADIENT_MISSING', { skip }, () 
   const gone = diff('text', pic('flat', 'flat'), pic('plate', 'plate'), '--out', at('t3.png'), '--box', 'label=0,0,120,60');
   assert.equal(gone.status, 1, gone.stdout + gone.stderr);
   assert.match(gone.stdout, /TEXT_MISSING: label/);
+});
+
+test('a light stripe on the live plate is PLATE_SHINE; letters whose outline it touches still count', { skip }, () => {
+  const r = diff('text', pic('outlined', 'outlined'), pic('stripe', 'stripe'), '--out', at('t4.png'),
+    '--box', 'label=0,0,120,60');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /PLATE_SHINE: label/);
+  assert.doesNotMatch(r.stdout, /TEXT_MISSING|TEXT_COLOUR/);
 });
 
 test('a frame line 4 px lower is LINE_MOVED; a coin cut on the right is CUT_RIGHT', { skip }, () => {

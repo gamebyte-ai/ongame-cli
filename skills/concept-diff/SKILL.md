@@ -62,8 +62,10 @@ and user name. Mask each with `--mask why=x0,y0,x1,y1`. The page shows masked ar
 
 ## 4. Text style: `text`
 
-Draw the box so its border crosses only the plate behind the text. The tool aligns the live crop, then finds the
-letters on each side on its own. So a different value in the same style (Level 1 against Level 12) is no finding.
+Draw the box so its border crosses only the plate behind the text. Leave 6 px or more of plate between the letters
+and the border: ink that reaches the outer 5 px is plate art (a shine stripe, a gloss band), not letters. The tool
+aligns the live crop, then finds the letters on each side on its own. So a different value in the same style
+(Level 1 against Level 12) is no finding.
 It reports:
 - `TEXT_MISSING` when live shows no letters in the box: the text is missing, or nearly its plate's colour.
 - the letter fill colour in the top, middle and bottom third. `GRADIENT_MISSING` and `GRADIENT_EXTRA` compare the

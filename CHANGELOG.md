@@ -7,8 +7,9 @@
 - `screen` never slides the live shot to fit. A box off its concept place is `LAYOUT_SHIFT` with the offset in px.
   `--mask` hides level content (pieces, level number, coins), so the fixed-UI score covers only the fixed UI.
 - `text` compares letter fill, gradient, outline and plate shine. It finds each side's letters on their own, so a
-  changed value (Level 1 against Level 12) is no finding. `edges` reports moved, missing and extra frame lines and
-  art cut at a side. `clip` finds asset files whose art touches the border.
+  changed value (Level 1 against Level 12) is no finding. A shine stripe that reaches the box border is plate, not
+  letters. `edges` reports moved, missing and extra frame lines and art cut at a side. `clip` finds asset files
+  whose art touches the border.
 - `object` compares one item (a bead, an icon) in 6 rings from rim to centre, plus where its highlight sits.
   `motion` reports a carousel that does not move.
 - `text-overlap.js` lists Pixi labels drawn on top of each other, and labels drawn on art. `labels` shows each label

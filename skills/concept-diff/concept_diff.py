@@ -20,7 +20,8 @@ screen  Layout first: each box is compared where the layout puts it (--anchor to
 text    One text element: top/middle/bottom colour of the letters (a gradient), the 1-4 px rings inside the letter
         edge (outline) and outside it (shadow, glow), and the plate behind the letters (its colour and any shine).
         Each side's letters are found on their own, so a changed value (Level 1 vs Level 12) is no finding.
-        TEXT_MISSING when live shows no letters.
+        Ink that reaches the box's outer 5 px is plate art (a shine stripe), not letters. TEXT_MISSING when live
+        shows no letters.
 edges   One asset or frame by its edges only, so colour cannot hide a moved line: EDGE_SHIFT when the frame lines
         sit elsewhere, LINE_MISSING|MOVED|EXTRA for one straight frame line (a pill border, a 9-slice seam),
         CUT_<side> when a side lacks its edges (a coin cut on the right, or drawn under the pill).
@@ -236,11 +237,25 @@ def trim(m, n=4):
     return m
 
 
+def flood(seed, m):
+    """The pixels of mask m joined to seed through m (8 neighbours)."""
+    while True:
+        nxt = grow(seed, 1) & m
+        if (nxt == seed).all():
+            return seed
+        seed = nxt
+
+
 def ink(a):
     """Letter pixels of a text box: far from the plate colour of their own row (the plate's left and right 4 px), so a
-    plate with a vertical gradient still separates. The outer 4 px of the box never count as letters."""
+    plate with a vertical gradient still separates. Ink joined to the outer 5 px is plate art (a shine stripe), not
+    letters; light and dark ink are followed apart, so a stripe touching a dark letter outline leaves the letters."""
     plate = np.median(np.concatenate([a[:, :4], a[:, -4:]], 1), axis=1)[:, None, :]
-    return trim(np.abs(a - plate).max(axis=2) > INK)
+    m = np.abs(a - plate).max(axis=2) > INK
+    light = a.sum(axis=2) > plate.sum(axis=2)
+    border = ~trim(np.ones_like(m), 5)
+    keep = [side & ~flood(side & border, side) for side in (m & light, m & ~light)]
+    return keep[0] | keep[1]
 
 
 def sobel_xy(a):
