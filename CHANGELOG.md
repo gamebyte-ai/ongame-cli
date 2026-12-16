@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.7.154 — 2026-12-16
+
+- `soft-launch-end-card`: upgraded the pre-end-card logo transition and end-card coin physics in
+  `shell/endCardChoreography.ts` and `shell/softLaunchEndCard.ts`:
+  - Stroke-aware non-overlapping letter kerning (`computeLetterLineLayout`) and guaranteed two-line vertical clearance
+    (`computeTwoLineLogoMetrics`) across desktop and mobile viewports.
+  - Theme-matched slap-impact splash FX (`vfxTheme: 'splash' | 'slash' | 'shatter' | 'pop' | 'drift'`) with squash-stretch,
+    micro-shake, radial gradient flash, shockwave ring, spreading splash blotches, and 20 pooled theme particles before
+    rapid staggered letter pop-in ("pıtır pıtır") and a deliberate whip-spin exit burst.
+  - Post-splash end-card coin physics (`evaluateCoinDrop`, `evaluateRewardTally`, 10-coin `COIN_STACK_LAYOUT`):
+    gravity drop from above, 3-bounce restitution, impact squash-stretch, bottom-to-top pile clinks, bounce sparkle
+    glints, and live coin counter tally.
+  - Full forged-asset skinning slots (`fontFamily`, `palette`, `cardFrame`, `starTexture`, `emptyStarTexture`,
+    `continueButtonTexture`, `watchAdButtonTexture`, `backplateTexture`, `splashTexture`, `particleTexture`) plus
+    explicit skill guidance across `soft-launch-end-card`, `make-game`, `phases/code`, `phases/polish`, `game-code`,
+    `game-rules`, and `scene-transitions` that the `slice-end-card-demo` look is a motion baseline only and real games
+    must customize every element with their own forged assets and custom NB3 font.
+
 ## 1.7.153 — 2026-12-16
 
 - New skill `soft-launch-end-card`: standard soft-launch win end-card choreography measured from `com.pg.slice`

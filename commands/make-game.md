@@ -283,10 +283,14 @@ new game and in a change to a finished one:
   palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there) and the Splash, Lobby,
   Win ("Perfect!") and Fail screens. Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
-  default win end card for every soft-launch game unless a custom end-card design was requested. Keeps the exact
-  `com.pg.slice` choreography (`v_332x520b`: dark scrim, fireworks, coin stack cascade, concurrent 2-line letter-by-letter
-  "Level N / Completed" title, milestone bar + crate, glossy green Continue CTA) and parameterizes only the game's logo
-  and its dimensional letter-by-letter pre-end-card logo transition (`v_wro3lhza`, themed to the game's core mechanic).
+  default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
+  The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real
+  games MUST NEVER ship with primitive/assetless shapes or the bare demo look — skin every element with the game's
+  own forged assets, custom NB3 font, ribbon/card frame, stars, coins, CTA button, color palette, and theme-matched
+  particles/FX. The pre-end-card logo transition (`v_wro3lhza`) MUST use non-overlapping kerning & two-line clearance,
+  juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter pop-in,
+  and a crisp deliberate exit burst; the post-splash end card (`v_332x520b`) MUST drop coins from above with gravity,
+  multi-bounce stacking/clinking, bounce glints, and live coin counter tally.
   Run `node <pluginRoot>/skills/soft-launch-end-card/apply.mjs {gameDir}` for every soft-launch gamelabs web game.
 - the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
   slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from

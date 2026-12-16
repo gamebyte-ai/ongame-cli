@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.153",
+  "pluginVersion": "1.7.154",
   "generatedAt": "2026-12-16",
   "skills": {
     "analytics": {
@@ -48,8 +48,8 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "1f44d36a4fdc52879f9288acee75cfb255aa57ada7625e9cf5d1d931d9d8e155",
-      "bytes": 8965,
+      "sha256": "9421a599832b90b224c3c8b29ccbb028d46a595a535cf23e711e1db73cfeddb4",
+      "bytes": 9203,
       "lines": 100
     },
     "game-concept": {
@@ -118,9 +118,9 @@
       "lines": 177
     },
     "phases/code": {
-      "sha256": "6847733aeb875f1916dc01c08a3957e83e6841cb812cc87d779ccaed2ddd5b9d",
-      "bytes": 43466,
-      "lines": 443
+      "sha256": "881fbdf266ab7a7d772547e135260247f6f328b5ab3d0ca7f5a04eda285ee523",
+      "bytes": 43895,
+      "lines": 446
     },
     "phases/concept": {
       "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "36c9a33e6e29bbd4d897eb96049faf0a2563c5e21fc585e13eb32a7f950ce5ab",
-      "bytes": 54575,
-      "lines": 542
+      "sha256": "63cd67b12067255416120b0cc2e9c3d4528f8efa9b253bee8995161533e43ced",
+      "bytes": 55253,
+      "lines": 549
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -163,14 +163,14 @@
       "lines": 30
     },
     "scene-transitions": {
-      "sha256": "6dc0fb16349c5eed367d0cd5b824bc0b62adc660b7eb5d0742e796732a975f66",
-      "bytes": 1806,
-      "lines": 27
+      "sha256": "9652fa4bd9386e1ab1c6d2e7bceb3bc6740bcdd934bfa5961595ffa3abcbfec1",
+      "bytes": 2026,
+      "lines": 29
     },
     "soft-launch-end-card": {
-      "sha256": "cb3ae19f84f4b3c8461c52303d94b29106214b122122525f9b4200449a1bd20c",
-      "bytes": 7463,
-      "lines": 119
+      "sha256": "a447e9e6d0e336ca58081a334716fe37ed8fdc2db1c25a596cca4bdf1c2b2239",
+      "bytes": 11405,
+      "lines": 152
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",

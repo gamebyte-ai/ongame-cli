@@ -73,6 +73,11 @@ export class Sprite extends Container {
     this.texture = texture;
     this.anchor = new ObservablePoint();
   }
+  getLocalBounds() {
+    const w = this.texture?.width ?? 100;
+    const h = this.texture?.height ?? 100;
+    return { x: -w * this.anchor.x, y: -h * this.anchor.y, width: w, height: h };
+  }
 }
 export class Rectangle {
   constructor(x = 0, y = 0, width = 0, height = 0) {
@@ -342,3 +347,146 @@ test('SoftLaunchEndCard runs logo intro, choreography, watch-ad labeling, and cu
   assert.ok(tLayer.children[0].scale.x < 1, `open title rescaled on narrower viewport (got ${tLayer.children[0].scale.x})`);
   texturedCard.destroy();
 });
+
+test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and forged asset slots', async () => {
+  const choreo = await loadShell('choreo-juice', 'endCardChoreography');
+  const mod = await loadShell('card-juice', 'softLaunchEndCard', 'endCardChoreography');
+  const { Container } = await import(pathToFileURL(join(scratch, 'card-juice', 'pixi.mjs')).href);
+
+  // 1. Non-overlapping kerning + narrow viewport uniform fitScale + two-line clearance
+  const widths = [34, 30, 18, 30, 38, 32, 30]; // "DRIPWAY"
+  const layoutWide = choreo.computeLetterLineLayout('DRIPWAY', widths, 44, 7, 420);
+  assert.equal(layoutWide.fitScale, 1);
+  for (let i = 0; i < widths.length - 1; i += 1) {
+    const centerGap = layoutWide.offsets[i + 1] - layoutWide.offsets[i];
+    const minNonOverlap = (widths[i] + widths[i + 1]) * 0.5;
+    assert.ok(centerGap >= minNonOverlap, `glyph ${i} and ${i + 1} do not overlap (${centerGap} >= ${minNonOverlap})`);
+  }
+  const layoutNarrow = choreo.computeLetterLineLayout('DRIPWAY', widths, 44, 7, 180);
+  assert.ok(layoutNarrow.fitScale < 1 && layoutNarrow.fitScale > 0, 'narrow maxWidth scales uniformly instead of overlapping');
+  assert.ok(layoutNarrow.totalWidth * layoutNarrow.fitScale <= 180.01);
+
+  const unicodeLayout = choreo.computeLetterLineLayout('A🔥B', [30, 36, 30], 44, 7, 420);
+  assert.equal(unicodeLayout.offsets.length, 3, 'supplementary Unicode characters count as one glyph slot');
+  assert.ok(Math.abs(unicodeLayout.offsets[0] + unicodeLayout.offsets[2]) < 1e-6, 'symmetric Unicode line stays centered');
+
+  const twoLine = choreo.computeTwoLineLogoMetrics(46, true, 128);
+  assert.ok(
+    twoLine.bottomY - twoLine.topY >= (twoLine.topFontSize + twoLine.bottomFontSize) * 0.45,
+    'two logo lines maintain vertical clearance',
+  );
+
+  // 2. Slap impact + deliberate exit burst states
+  const atSlap = choreo.evaluateLogoIntro(55, false);
+  assert.equal(atSlap.active, true);
+  assert.ok(atSlap.impactProgress > 0 && atSlap.splashSpread > 0, 'slap impact & splash spread fire immediately');
+  assert.ok(atSlap.impactSquashX > 1 && atSlap.impactSquashY < 1, 'slap squashes horizontally and compresses vertically');
+
+  const atAnticipation = choreo.evaluateLogoIntro(1700, false);
+  assert.ok(atAnticipation.rootScale > 1 && atAnticipation.exitRotation !== 0, 'anticipation swell + counter-tilt');
+  assert.equal(atAnticipation.exitBurstProgress, 0);
+
+  const atExit = choreo.evaluateLogoIntro(1790, false);
+  assert.ok(atExit.exitBurstProgress > 0, 'exit burst fires during collapse');
+  assert.ok(atExit.exitOffsetY < 0 && atExit.rootAlpha < 1, 'deliberate upward whip exit');
+  assert.equal(choreo.evaluateLogoIntro(1833, false).active, false);
+
+  // 3. Multi-bounce stacking coin drop physics + live reward tally
+  const rest = choreo.COIN_STACK_LAYOUT[0];
+  const inAir = choreo.evaluateCoinDrop(1860, 0, false);
+  assert.equal(inAir.visible, true);
+  assert.ok(inAir.y < rest.y - 40, 'coin drops in from above');
+
+  let sawBounce1 = false;
+  let sawBounce2 = false;
+  let sawSquash = false;
+  let sawFlash = false;
+  for (let ms = 1833; ms <= 2560; ms += 10) {
+    const c = choreo.evaluateCoinDrop(ms, 0, false);
+    if (c.bounceCount >= 1) sawBounce1 = true;
+    if (c.bounceCount >= 2) sawBounce2 = true;
+    if (c.scaleX > 1.05 && c.scaleY < 0.95) sawSquash = true;
+    if (c.impactFlash > 0.2) sawFlash = true;
+  }
+  assert.ok(sawBounce1 && sawBounce2, 'coin performs multiple bounces');
+  assert.ok(sawSquash && sawFlash, 'coin squashes and flashes glint on bounce impact');
+
+  const settledCoin = choreo.evaluateCoinDrop(3500, 0, false);
+  assert.equal(settledCoin.x, rest.x);
+  assert.equal(settledCoin.y, rest.y);
+  assert.equal(settledCoin.scaleX, 1);
+  assert.equal(settledCoin.scaleY, 1);
+
+  assert.equal(choreo.evaluateRewardTally(1800, 50, false), 0);
+  const midTally = choreo.evaluateRewardTally(2250, 50, false);
+  assert.ok(midTally > 0 && midTally <= 50, `live tally climbs during coin drops (got ${midTally})`);
+  assert.equal(choreo.evaluateRewardTally(3000, 50, false), 50);
+  assert.equal(choreo.evaluateRewardTally(1850, 50, true), 50);
+
+  // 4. Forged asset slots, custom NB3 font, all vfxThemes, and exit mechanicVfx phase
+  const fakeTex = { width: 128, height: 128 };
+  const fakeEmptyStar = { width: 512, height: 512 };
+  const fakeHiResParticle = { width: 1024, height: 1024 };
+  const fakeFrame = new Container();
+  const seenPhases = new Set();
+  const skinnedCard = new mod.SoftLaunchEndCard({
+    fontFamily: '"CustomNB3Font", sans-serif',
+    palette: { scrim: 0x091426, goldTop: 0xfff066 },
+    cardFrame: fakeFrame,
+    coinTexture: fakeTex,
+    starTexture: fakeTex,
+    emptyStarTexture: fakeEmptyStar,
+    continueButtonTexture: fakeTex,
+    watchAdButtonTexture: fakeTex,
+  });
+  skinnedCard.resize(1280, 720);
+  skinnedCard.show({
+    level: 3,
+    rewardCoins: 40,
+    stars: 2,
+    watchAdOffer: { label: '2x', onWatchAd() {} },
+    logo: {
+      topWord: 'DRIP',
+      bottomWord: 'WAY',
+      vfxTheme: 'splash',
+      backplateTexture: fakeTex,
+      splashTexture: fakeTex,
+      particleTexture: fakeHiResParticle,
+      mechanicVfx: (ev) => seenPhases.add(ev.phase),
+    },
+  });
+  skinnedCard.update(1 / 60);
+  const logoIntroView = skinnedCard.children[2].children[0];
+  const vfxLayer = logoIntroView.children[1];
+  const sampleParticle = vfxLayer.children[0];
+  assert.ok(sampleParticle.scale.x < 0.04, `hi-res particle keeps fitted scale below 0.04 (got ${sampleParticle.scale.x})`);
+  for (let i = 0; i < 120; i += 1) skinnedCard.update(1 / 60);
+  assert.ok(seenPhases.has('exit'), 'mechanicVfx receives exit phase');
+  skinnedCard.skipToSettled();
+  const layer = skinnedCard.children[3];
+  const starsLayer = layer.children[2];
+  assert.ok(Math.abs(starsLayer.children[0].scale.x - 56 / 128) < 1e-4, 'earned star fits 56px box');
+  assert.ok(Math.abs(starsLayer.children[2].scale.x - 56 / 512) < 1e-4, 'unearned emptyStarTexture refits to 56px box');
+  assert.equal(layer.children[8].zIndex, -10, 'forged cardFrame mounts behind cardLayer contents');
+  assert.equal(layer.children[4].style.fontFamily, '"CustomNB3Font", sans-serif');
+  skinnedCard.destroy();
+
+  // Verify every vfxTheme preset runs cleanly on mobile viewport
+  for (const theme of ['splash', 'slash', 'shatter', 'pop', 'drift']) {
+    const intro = new mod.DimensionalLogoIntro({ topWord: 'TEST', bottomWord: 'GAME', vfxTheme: theme });
+    intro.resize(390, 844);
+    intro.reset();
+    intro.update(60, 1 / 60, false);
+    intro.update(1780, 1 / 60, false);
+    intro.destroy();
+  }
+
+  // 5. Skill docs encode motion-baseline-not-visual-target & Dripway FX/kerning/coin rules
+  const skillDoc = read('skills/soft-launch-end-card/SKILL.md');
+  assert.match(skillDoc, /motion baseline/i);
+  assert.match(skillDoc, /NEVER ship with primitive/i);
+  assert.match(skillDoc, /NB3/);
+  assert.match(skillDoc, /vfxTheme/);
+  assert.match(skillDoc, /3-bounce/);
+});
+

@@ -13,9 +13,12 @@ single assets, effects and additions to an already finished game.
 - In-game DEV panel: use `skills/dev-panel/SKILL.md` for every gamelabs web game; run `apply.mjs`
   then `check.mjs`, and strip it from store builds (`MODE !== 'store'`).
 - Soft-launch standard end card: use `skills/soft-launch-end-card/SKILL.md` by default for every
-  soft-launch game (standard `com.pg.slice` end-card choreography preceded by a game-specific
-  dimensional letter-by-letter logo transition); run `apply.mjs` then `check.mjs` unless a custom
-  end-card design was explicitly requested (`// ongame:custom-end-card`).
+  soft-launch game (`com.pg.slice` / `slice-end-card-demo` motion baseline ONLY — never ship
+  primitive/assetless shapes; skin every element with the game's own forged assets, custom NB3 font,
+  ribbon/card frame, stars, coins, CTA button, palette, and theme-matched FX; include non-overlapping
+  logo kerning, juicy slap-impact splash + spreading particles, staggered letter pop-in, deliberate
+  exit burst, and multi-bounce dropping/stacking end-card coins); run `apply.mjs` then `check.mjs`
+  unless a custom end-card design was explicitly requested (`// ongame:custom-end-card`).
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a looping track. Run the
   coverage count.

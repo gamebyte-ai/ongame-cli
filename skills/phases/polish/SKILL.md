@@ -229,9 +229,16 @@ improvise a half-version), and continue.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Soft-launch default (`skills/soft-launch-end-card/SKILL.md`):** unless a custom end-card design was explicitly
-  requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (exact `com.pg.slice`
-  choreography from `v_332x520b`) preceded by the game's dimensional letter-by-letter pre-end-card logo transition
-  (`v_wro3lhza`, themed to the game's core mechanic). Change only the logo and pre-end-card logo animation per game.
+  requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (`com.pg.slice`
+  motion baseline from `v_332x520b` & `v_wro3lhza`) with:
+  - **Motion baseline only — NEVER primitive/assetless visuals:** skin every visual element with the game's own forged
+    assets (`logoArt`/`backplateTexture`, `splashTexture`/`particleTexture`, `cardFrame`, `coinTexture`, `starTexture`,
+    `milestoneIcon`, `continueButtonTexture`/`watchAdButtonTexture`), custom NB3 font (`fontFamily`), and color palette.
+  - **Pre-end-card logo transition:** non-overlapping letter kerning & two-line clearance across mobile/desktop,
+    juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter
+    pop-in after impact, and a crisp deliberate exit burst (never vanishing abruptly).
+  - **Post-splash end-card coins:** coins drop from above with gravity, multi-bounce restitution, stacking/clinking
+    bounces, bounce sparkle glints, and live coin counter tally.
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
   high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.
