@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.149 — 2026-12-16
+## 1.7.150 — 2026-12-16
 
 - `studio-effects`: the tutorial hand is now the white glove from our Endless Punchy game, bundled as
   `skills/studio-effects/assets/tutorial-hand.webp`. `tutorialFingerArt.ts` embeds that file and replaces the
