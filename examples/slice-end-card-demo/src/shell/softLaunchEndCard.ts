@@ -780,6 +780,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private titleBuiltFontSize = 0;
 
   // Deterministic 3-pile offsets matching the settled coin stack in v_332x520b f_0120.png.
+  private static readonly COIN_START_MS = [1667,1717,1750,1767,1767,1817,1833,1900,2083] as const;
   private static readonly COIN_TARGETS: readonly (readonly [number, number])[] = [
     [-38, 12], [-38, 2], [-38, -8],
     [34, 10], [34, 0], [34, -10],
@@ -1182,7 +1183,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
       const [tx, ty] = SoftLaunchEndCard.COIN_TARGETS[i];
       const p = this.reducedMotion
         ? 1
-        : segmentProgress(this.elapsedMs, [1667,1717,1750,1767,1767,1817,1833,1900,2083][i], i === 8 ? 250 : 666);
+        : segmentProgress(this.elapsedMs, SoftLaunchEndCard.COIN_START_MS[i], i === 8 ? 250 : 666);
       coin.visible = p > 0;
       if (!coin.visible) continue;
       const bounce = this.reducedMotion ? 1 : easeOutBounce(p);
