@@ -133,7 +133,8 @@ def best_shift(c, big, box, reach, keep=None):
 
 
 def measure_shift(c, big, box, reach, keep=None):
-    """Coarse search at quarter size, then a +-4 px search at full size."""
+    """Coarse search at quarter size, then a +-4 px search at full size around both the coarse pick and zero, so a
+    box off the quarter-size grid can never lose its real zero-shift match."""
     q = 4
     small = lambda a: np.asarray(Image.fromarray(a.astype(np.uint8)).reduce(q), np.float32)
     k = None if keep is None else np.asarray(Image.fromarray(keep.astype(np.uint8) * 255).reduce(q)) > 127
@@ -141,11 +142,17 @@ def measure_shift(c, big, box, reach, keep=None):
     cs = small(c)[:cb[3] - cb[1], :cb[2] - cb[0]]
     coarse = best_shift(cs, small(big), [cb[0], cb[1], cb[0] + cs.shape[1], cb[1] + cs.shape[0]],
                         (reach[0] // q, reach[1] // q), None if k is None else k[:cs.shape[0], :cs.shape[1]])
-    if coarse is None:
+    picks = [best_shift(c, big, box, (q, q), keep)]
+    if coarse is not None:
+        cx, cy = coarse[1] * q, coarse[2] * q
+        fine = best_shift(c, big, [box[0] + cx, box[1] + cy, box[2] + cx, box[3] + cy], (q, q), keep)
+        if fine:
+            picks.append((fine[0], cx + fine[1], cy + fine[2]))
+    picks = [p for p in picks if p]
+    if not picks:
         return 0, 0
-    cx, cy = coarse[1] * q, coarse[2] * q
-    fine = best_shift(c, big, [box[0] + cx, box[1] + cy, box[2] + cx, box[3] + cy], (q, q), keep)
-    return (cx + fine[1], cy + fine[2]) if fine else (cx, cy)
+    _, dx, dy = min(picks, key=lambda p: (p[0], abs(p[1]) + abs(p[2])))
+    return dx, dy
 
 
 def heat(c, l):
@@ -293,7 +300,10 @@ def cmd_screen(a):
         l = crop(Lb, b)
         keep = ~crop(masked[..., None], b)[..., 0]
         full, fixed = scores(c, l), scores(c, l, keep)
-        dx, dy = measure_shift(c, Lb, b, reach, keep if keep.any() and not keep.all() else None)
+        if not keep.any():  # all level content: no fixed UI to place or judge
+            print(f'{name}: fully masked; nothing to judge')
+            continue
+        dx, dy = measure_shift(c, Lb, b, reach, None if keep.all() else keep)
         styled = crop(Lb, b, dx, dy)
         style = scores(c, styled, keep)
         line = (f'{name}: layout full {full[1]:.1f}% / fixed UI {fixed[1]:.1f}% within {CLOSE} levels '
@@ -310,7 +320,8 @@ def cmd_screen(a):
         rows.append((line, [('concept (blue = masked)', shade), ('live at layout place', l),
                             ('overlay 50/50', (c + l) / 2), ('difference, layout', heat(c, l) * keep[..., None]),
                             (f'difference, style ({dx:+d},{dy:+d})', heat(c, styled) * keep[..., None])]))
-    page(rows, a.out)
+    if rows:
+        page(rows, a.out)
 
 
 def cmd_text(a):
@@ -384,7 +395,7 @@ def cmd_edges(a):
             sl = np.roll(np.roll(le, -dy, 0), -dx, 1)
             hits.append(((ce & sl).sum(), -abs(dx) - abs(dy), dx, dy))
     _, _, dx, dy = max(hits)
-    near = lambda x, y: (x & grow(y, 1)).sum() / max(x.sum(), 1) * 100
+    near = lambda x, y: (x & grow(y, 1)).sum() / x.sum() * 100 if x.any() else 100.0  # no edges: nothing missing
     found, extra = near(ce, le), near(le, ce)
     print(f'{name}: placed {px:+d},{py:+d} px from the box; concept edges found in live {found:.1f}%, live edges '
           f'found in concept {extra:.1f}%; lines line up best at {dx:+d},{dy:+d}')

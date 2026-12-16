@@ -159,3 +159,17 @@ test('a fixed UI drawn differently in place is STYLE_MISMATCH; object boxes of d
   assert.ok(o.status === 0 || o.status === 1, o.stdout + o.stderr);
   assert.match(o.stdout, /tall: brightest spot/);
 });
+
+test('identical textured pictures, a fully masked box and two flat crops give no finding', { skip }, () => {
+  const noise = at('noise.png');
+  assert.equal(spawnSync('python3', ['-c', `import numpy as np; from PIL import Image
+Image.fromarray(np.random.default_rng(3).integers(0, 256, (100, 100, 3), dtype=np.uint8)).save('${noise}')`]).status, 0);
+  const n = diff('screen', noise, noise, '--out', at('n.png'), '--box', 'tex=19,19,39,39');
+  assert.equal(n.status, 0, n.stdout + n.stderr);
+  const m = diff('screen', pic('concept', 'base'), pic('pieces', 'pieces'), '--out', at('m2.png'),
+    '--box', 'board=90,220,150,280', '--mask', 'pieces=90,220,150,280');
+  assert.equal(m.status, 0, m.stdout + m.stderr);
+  assert.match(m.stdout, /board: fully masked/);
+  const f = diff('edges', pic('concept', 'base'), pic('concept', 'base'), '--out', at('f.png'), '--box', 'sky=0,0,40,40');
+  assert.equal(f.status, 0, f.stdout + f.stderr);
+});
