@@ -22,6 +22,7 @@ A second run refreshes stale copies. It never overwrites a same-named file witho
 
 `studioNavSkin.ts` imports `./BottomNav.js` from the paid `template:shell-bottom-nav`. Install that first
 with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
+`studioScreens.ts` imports `./rewardSparkle.js` from `skills/studio-effects/SKILL.md`. Run its `apply.mjs` first.
 
 ## 2. Palette and parts (`studioKitTheme.ts`)
 
@@ -53,6 +54,12 @@ Call `resize` on every layout change.
 
 - Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
 - Win buttons: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
+  Show x2 by the Cube Land rule: from level 11, while a rewarded ad is ready (`skills/game-services/SKILL.md`).
+  Keep the button live: `card.bindDoubleOffer(cb => watchRewardedReady(cb, 'double'))`. The ads package holds the
+  level-11 gate (`placements.double`). The card shows or hides the button as readiness changes, and stops the watcher on destroy.
+  `setDoubleOffer(shown)` sets it by hand; the `doubleOffer: false` option hides it at first.
+- The earned stars and the reward coin sparkle at random (`StudioRewardSparkle`). Call the card's `update(dt)`
+  every frame while it is open, and `setReducedMotion(true)` when the player asks for less motion.
 - Fail buttons: the extra-moves offer, Give Up and the × close. Pass `lives: false` for a game with no lives.
 - Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
 

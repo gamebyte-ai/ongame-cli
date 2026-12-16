@@ -134,3 +134,24 @@ test('tile shatter burst shows every layer, then clears', async () => {
   fx.update(0.01);
   assert.ok(fx.children[4].children.every((g) => !g.visible), 'the replaced burst leaves no streaks');
 });
+test('reward sparkles twinkle at random places and sizes, and stop for reduced motion', async () => {
+  const { StudioRewardSparkle, STUDIO_REWARD_SPARKLE_FEEL_ID } = await loadShell('sparkle-lib', 'rewardSparkle');
+  assert.equal(STUDIO_REWARD_SPARKLE_FEEL_ID, 'feel:studio-reward-sparkle');
+  const fx = new StudioRewardSparkle({ size: 80, count: 3 });
+  const places = new Set();
+  let peak = 0;
+  for (let i = 0; i < 600; i++) { // 10 s at 60 fps
+    fx.update(1 / 60);
+    for (const g of fx.children) {
+      if (!g.visible) continue;
+      places.add(`${g.x.toFixed(1)},${g.y.toFixed(1)}`);
+      peak = Math.max(peak, g.scale.x);
+      assert.ok(Math.hypot(g.x, g.y) <= 32 + 1e-9, 'stays on the target');
+    }
+  }
+  assert.ok(places.size >= 9, `glints moved to ${places.size} places`);
+  assert.ok(peak > 80 * 0.14 * 0.9 && peak <= 80 * 0.3, `peak size ${peak}`);
+  fx.setReducedMotion(true);
+  fx.update(0.5);
+  assert.ok(fx.children.every((g) => !g.visible));
+});

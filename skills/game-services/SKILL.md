@@ -49,6 +49,25 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 - `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`.
   Rewarded ads require confirmation, respect level/cooldown and refuse concurrent requests. Interstitials
   are disabled. Dispose readiness subscriptions when their UI is removed.
+  Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
+  `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Pass the placement to `rewardedReady(placement)`
+  and `watchRewardedReady(onChange, placement)`; a placement not in `placements` uses `firstLevel`.
+
+## Cube Land ad rules: the studio standard
+
+Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the user sets others (Can, request
+695092). `config.example.json` holds them. Source: the Cube Land teardown's ads config.
+
+| ad | rule |
+|---|---|
+| x2 coins on the win card (`double`) | Not on levels 1-10. Offered from level 11, while a rewarded ad is ready. |
+| Rewarded for lives, boosters and the continue | From level 1. No cooldown between them. |
+| Daily cap on rewarded ads | From level 54: at most 5 a day, counted per UTC day. Before level 54: no cap. |
+| Interstitial | From level 20, after a win's Next, a retry or a quit. None in a session's first 30 s, then at most one per 90 s. Never with No Ads. |
+| Banner | None. |
+
+- The x2 button says **"Watch ad: x2"** and doubles only that level's coin reward. Hide it while no ad is ready.
+- The fake package has no interstitials. The interstitial row is for the game's own ad timing code.
 - `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.
   Config `wallet`: `currencies` and `items` (`id`, `start`), optional `lives` (`max`, `refillMs`); omit lives
   for a game without them. Every reward source calls `grant(grantId, bundle, source)` with a durable id that

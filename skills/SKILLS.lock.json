@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.151",
+  "pluginVersion": "1.7.152",
   "generatedAt": "2026-12-16",
   "skills": {
     "analytics": {
@@ -48,9 +48,9 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "a1df3d7ecb900290d42de4344d0497b9f4f0f25f437fe279287294262e6fa9e3",
-      "bytes": 8266,
-      "lines": 97
+      "sha256": "83035461aa562c840e7be3ff35b633d9404a627c49986d2a9a46ae99dd772294",
+      "bytes": 8458,
+      "lines": 99
     },
     "game-concept": {
       "sha256": "18327e50db39135ccc6e637af53d6a0eaa70f89d5743112c7d45a6e2fd75b595",
@@ -63,9 +63,9 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "0cc881088a5236b49dcb77db56af84fad67cd6c09b60e4d4e0955e7bb162fdf6",
-      "bytes": 8477,
-      "lines": 95
+      "sha256": "2ebb1b7ed90b933e5fb319dd69e0a9256bcc55898fca595c0bf2f158c8ecba0c",
+      "bytes": 9777,
+      "lines": 114
     },
     "game-verify": {
       "sha256": "232d848eb6504a8c63ee62e7f8b358e84fd78cd9f8ff503402127d0c2ffa844c",
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "ca901297c4db91f6e2c322a81ba591d6a85fda073041982d5ebd40c7fb8a7c68",
-      "bytes": 53622,
-      "lines": 533
+      "sha256": "dbf34459ddf5e907d0c394a860e101f07f7b5f48b819d97ec8df1c952b5e375d",
+      "bytes": 54109,
+      "lines": 538
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -193,14 +193,14 @@
       "lines": 103
     },
     "studio-effects": {
-      "sha256": "1619095fa8e871c06c0dd94783acbd820ce2854cbf00fd2639e0d73b982977b2",
-      "bytes": 3503,
-      "lines": 76
+      "sha256": "2a23810cc05297b13eda1cac9e77bddbfabed4733afdcc8844bf06f05da6d4c4",
+      "bytes": 4918,
+      "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "a38daf404bd0bed8699f336f9ed2cb8db33a529862943a820cd43ef4649ea613",
-      "bytes": 5308,
-      "lines": 105
+      "sha256": "a89ef9007d104683c8139a79b10f08114fc70cab5aa02272d6804ba99d327f4a",
+      "bytes": 6082,
+      "lines": 112
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",
