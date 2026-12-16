@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.150",
+  "pluginVersion": "1.7.151",
   "generatedAt": "2026-12-16",
   "skills": {
     "analytics": {
@@ -43,9 +43,9 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "a1df3d7ecb900290d42de4344d0497b9f4f0f25f437fe279287294262e6fa9e3",
-      "bytes": 8266,
-      "lines": 97
+      "sha256": "5c695751103380d58cad53dc31048eea58b8b9a215590d16c006553314285ea4",
+      "bytes": 8773,
+      "lines": 98
     },
     "game-concept": {
       "sha256": "18327e50db39135ccc6e637af53d6a0eaa70f89d5743112c7d45a6e2fd75b595",
@@ -113,9 +113,9 @@
       "lines": 177
     },
     "phases/code": {
-      "sha256": "08093699f05ebb649cff6a282be7389f9eb0d66585b77861d3f54b680c096316",
-      "bytes": 43216,
-      "lines": 440
+      "sha256": "6847733aeb875f1916dc01c08a3957e83e6841cb812cc87d779ccaed2ddd5b9d",
+      "bytes": 43466,
+      "lines": 443
     },
     "phases/concept": {
       "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
@@ -133,9 +133,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "ca901297c4db91f6e2c322a81ba591d6a85fda073041982d5ebd40c7fb8a7c68",
-      "bytes": 53622,
-      "lines": 533
+      "sha256": "2df6941ccba2f96de08e64258081b861c90afd9c39e7d197b45eccc9bcc3a2f5",
+      "bytes": 54088,
+      "lines": 537
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -158,9 +158,14 @@
       "lines": 30
     },
     "scene-transitions": {
-      "sha256": "bc59ffdb7992312e6c3a0fde9aaf42401ef45307d10e35d3c809480015088d69",
-      "bytes": 1558,
-      "lines": 25
+      "sha256": "6dc0fb16349c5eed367d0cd5b824bc0b62adc660b7eb5d0742e796732a975f66",
+      "bytes": 1806,
+      "lines": 27
+    },
+    "soft-launch-end-card": {
+      "sha256": "350703e236c2921a2ca1807886761beed1cf7b1c753d1e458c43680782b7b2af",
+      "bytes": 7191,
+      "lines": 117
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",
@@ -193,9 +198,9 @@
       "lines": 76
     },
     "studio-ui-kit": {
-      "sha256": "a38daf404bd0bed8699f336f9ed2cb8db33a529862943a820cd43ef4649ea613",
-      "bytes": 5308,
-      "lines": 105
+      "sha256": "b02b3a91fe7435fb185421e1c77ec3e975391e7e403b8aa73932a1f701e4d566",
+      "bytes": 5682,
+      "lines": 109
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",

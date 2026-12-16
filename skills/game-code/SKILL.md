@@ -75,6 +75,7 @@ directly; the code phase points here.
 
 - **Lives and a shop:** take `template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy.
 - **In-game DEV panel:** every gamelabs web game installs `src/dev/DevPanel.ts` with `skills/dev-panel/apply.mjs` (`skills/dev-panel/SKILL.md`) and mounts it behind `if (import.meta.env.MODE !== 'store')` with a dynamic `import('./dev/DevPanel.js')` so store builds ship zero dev-panel code.
+- **Soft-launch standard end card:** every soft-launch gamelabs web game installs `src/shell/endCardChoreography.ts` and `src/shell/softLaunchEndCard.ts` with `skills/soft-launch-end-card/apply.mjs` (`skills/soft-launch-end-card/SKILL.md`) unless a custom end-card design was requested (`// ongame:custom-end-card`). Keep the standard `com.pg.slice` choreography and parameterize only the game logo and its dimensional letter-by-letter pre-end-card logo transition (`PreEndCardTransition` / `mechanicVfx`).
 
 ## 60fps mobile-first performance (NO alloc on the hot path)
 - Target **60 fps mobile**. In every-frame `mainLoop`/`update`, do NOT `new` up new objects, create

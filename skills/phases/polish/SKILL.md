@@ -228,6 +228,10 @@ improvise a half-version), and continue.
   If `template_get` answers gated, keep the gradient: never write a shader from memory.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
+- **Soft-launch default (`skills/soft-launch-end-card/SKILL.md`):** unless a custom end-card design was explicitly
+  requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (exact `com.pg.slice`
+  choreography from `v_332x520b`) preceded by the game's dimensional letter-by-letter pre-end-card logo transition
+  (`v_wro3lhza`, themed to the game's core mechanic). Change only the logo and pre-end-card logo animation per game.
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
   high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.

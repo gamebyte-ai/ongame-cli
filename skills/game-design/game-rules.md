@@ -12,6 +12,10 @@ single assets, effects and additions to an already finished game.
   `skills/studio-effects/SKILL.md` for every gamelabs web game; run `apply.mjs` then `check.mjs`.
 - In-game DEV panel: use `skills/dev-panel/SKILL.md` for every gamelabs web game; run `apply.mjs`
   then `check.mjs`, and strip it from store builds (`MODE !== 'store'`).
+- Soft-launch standard end card: use `skills/soft-launch-end-card/SKILL.md` by default for every
+  soft-launch game (standard `com.pg.slice` end-card choreography preceded by a game-specific
+  dimensional letter-by-letter logo transition); run `apply.mjs` then `check.mjs` unless a custom
+  end-card design was explicitly requested (`// ongame:custom-end-card`).
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a looping track. Run the
   coverage count.

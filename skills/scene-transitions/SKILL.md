@@ -19,6 +19,8 @@ mapped and each one gets a chosen style, rather than being left as they came out
    directory. Show the user the summary.
 3. Route every path that changes screen through one entry and keep the stepped checks it names as
    tests, so a new path cannot slip in as a hard cut.
+4. On a soft-launch game (unless a custom end-card design was requested), the gameplay-win → result-card edge runs the
+   game-specific pre-end-card dimensional logo transition into the standard end card (`skills/soft-launch-end-card/SKILL.md`).
 
 If `knowledge_get` is unavailable, gated or fails, say so and report the transitions as not reviewed.
 Do not substitute a remembered or improvised version of the procedure.

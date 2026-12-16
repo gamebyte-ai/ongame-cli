@@ -53,6 +53,10 @@ Call `resize` on every layout change.
 
 - Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
 - Win buttons: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
+- **Interaction with `skills/soft-launch-end-card/`:** soft-launch web games default to `soft-launch-end-card`
+  for the post-win pre-end-card logo transition and animated end-card choreography. When this kit is installed
+  (`// ongame:studio-ui-kit`), `soft-launch-end-card/check.mjs` treats `StudioResultCard('win')` as an explicit
+  end-card choice automatically (or you can run `SoftLaunchEndCard` with `titleLine1: 'Perfect!', titleLine2: ''`).
 - Fail buttons: the extra-moves offer, Give Up and the × close. Pass `lives: false` for a game with no lives.
 - Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
 

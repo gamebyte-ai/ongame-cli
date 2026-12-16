@@ -260,6 +260,9 @@ hidden, the core mechanic must still feel good to perform.*
   (`skills/studio-effects/SKILL.md`, `apply.mjs` copies the shell modules).
   For every gamelabs web game, install the studio in-game DEV panel with `skills/dev-panel/apply.mjs`
   (`skills/dev-panel/SKILL.md`) and gate its dynamic import behind `if (import.meta.env.MODE !== 'store')`.
+  For every soft-launch gamelabs web game (unless a custom end-card design was requested), install the standard end
+  card and pre-end-card logo transition hook with `skills/soft-launch-end-card/apply.mjs`
+  (`skills/soft-launch-end-card/SKILL.md`).
 
 ## 7–8. Input lock and restart cleanup
 Follow `skills/game-code/SKILL.md`, "Input lock" and "Restart cleanup".
