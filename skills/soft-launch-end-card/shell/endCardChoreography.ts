@@ -1,9 +1,10 @@
 // ongame:soft-launch-end-card - written by the onGame soft-launch-end-card skill (apply.mjs). Change the skill, not this copy.
-/** Pure timing, easing, layout and choreography evaluator for the soft-launch standard end card.
+/** Pure timing, easing, layout, kerning, and choreography evaluator for the soft-launch standard end card.
  *
  * Measured frame-by-frame from com.pg.slice reference footage (v_332x520b: 146 frames / 4.863 s,
- * v_wro3lhza: 62 frames / 2.070 s at 720x1558). Zero renderer dependencies so Pixi, Three, DOM,
- * Unity ports and unit tests share one source of truth.
+ * v_wro3lhza: 62 frames / 2.070 s at 720x1558), extended with slap-impact splash FX, non-overlapping
+ * letter kerning, deliberate exit motion, and multi-bounce stacking coin physics. Zero renderer
+ * dependencies so Pixi, Three, DOM, Unity ports and unit tests share one source of truth.
  */
 
 export const SOFT_LAUNCH_TIMING = Object.freeze({
@@ -12,12 +13,16 @@ export const SOFT_LAUNCH_TIMING = Object.freeze({
   scrimMaxAlpha: 0.86,
 
   /** Phase 1: game-specific dimensional logo intro (0 -> 1833 ms). */
+  logoImpactSlapMs: 150,
+  logoImpactFlashMs: 260,
+  logoSplashSpreadMs: 420,
+  logoImpactParticleMs: 560,
   logoBackplateStartMs: 0,
   logoBackplateDurationMs: 167,
   logoFirstPassVfxStartMs: 0,
   logoFirstPassVfxDurationMs: 167,
-  logoTopWordStartMs: 100,
-  logoLetterStaggerMs: 38,
+  logoTopWordStartMs: 140,
+  logoLetterStaggerMs: 36,
   logoLetterPopMs: 140,
   logoSecondPassVfxStartMs: 333,
   logoSecondPassVfxDurationMs: 100,
@@ -34,10 +39,10 @@ export const SOFT_LAUNCH_TIMING = Object.freeze({
 
   /** Phase 2: standard soft-launch end card (1833 ms -> settled ~3500 ms). */
   coinsStartMs: 1833,
-  coinsDurationMs: 467,
-  coinCount: 8,
-  coinStaggerMs: 42,
-  coinDropMs: 190,
+  coinsDurationMs: 726,
+  coinCount: 10,
+  coinStaggerMs: 34,
+  coinDropMs: 420,
   rewardCountPopStartMs: 2300,
   rewardCountPopMs: 67,
 
@@ -76,8 +81,8 @@ export const SOFT_LAUNCH_TIMING = Object.freeze({
 /** Normalized viewport anchors measured from settled reference frame (720x1558). */
 export const SOFT_LAUNCH_LAYOUT = Object.freeze({
   logoCy: 0.39,
-  logoMaxWidthRatio: 0.72,
-  logoMaxHeightRatio: 0.24,
+  logoMaxWidthRatio: 0.76,
+  logoMaxHeightRatio: 0.25,
   titleLine1Cy: 0.172,
   titleLine2Cy: 0.258,
   starsCy: 0.375,
@@ -89,6 +94,49 @@ export const SOFT_LAUNCH_LAYOUT = Object.freeze({
   ctaWidthRatio: 0.44,
   secondaryCtaCy: 0.87,
 });
+
+export interface CoinStackSlot {
+  /** Pile index (0 = left, 1 = right, 2 = center hero pile). */
+  readonly pile: number;
+  /** Bottom-to-top rank inside the pile (0 = base coin). */
+  readonly rank: number;
+  /** Settled X offset relative to coinsLayer center (at scale 1). */
+  readonly x: number;
+  /** Settled Y offset relative to coinsLayer center (at scale 1). */
+  readonly y: number;
+  /** Horizontal launch offset so coins arc organically into each pile. */
+  readonly spawnOffsetX: number;
+  /** Vertical drop height above settled Y (positive px, subtracted at launch). */
+  readonly dropHeight: number;
+  /** Initial airborne spin in radians. */
+  readonly initialSpin: number;
+}
+
+/** Deterministic 3-pile bottom-to-top coin stack (10 coins) so upper coins visibly bounce on top of lower ones. */
+export const COIN_STACK_LAYOUT: readonly CoinStackSlot[] = Object.freeze([
+  Object.freeze({ pile: 0, rank: 0, x: -40, y: 14, spawnOffsetX: -26, dropHeight: 205, initialSpin: -0.45 }),
+  Object.freeze({ pile: 1, rank: 0, x: 38, y: 12, spawnOffsetX: 28, dropHeight: 215, initialSpin: 0.48 }),
+  Object.freeze({ pile: 2, rank: 0, x: -1, y: 16, spawnOffsetX: -12, dropHeight: 225, initialSpin: -0.35 }),
+  Object.freeze({ pile: 0, rank: 1, x: -40, y: 3, spawnOffsetX: -18, dropHeight: 215, initialSpin: 0.42 }),
+  Object.freeze({ pile: 1, rank: 1, x: 38, y: 1, spawnOffsetX: 20, dropHeight: 220, initialSpin: -0.44 }),
+  Object.freeze({ pile: 2, rank: 1, x: -1, y: 5, spawnOffsetX: 14, dropHeight: 230, initialSpin: 0.38 }),
+  Object.freeze({ pile: 0, rank: 2, x: -40, y: -8, spawnOffsetX: -14, dropHeight: 225, initialSpin: -0.36 }),
+  Object.freeze({ pile: 1, rank: 2, x: 38, y: -10, spawnOffsetX: 16, dropHeight: 225, initialSpin: 0.36 }),
+  Object.freeze({ pile: 2, rank: 2, x: -1, y: -6, spawnOffsetX: -10, dropHeight: 238, initialSpin: -0.32 }),
+  Object.freeze({ pile: 2, rank: 3, x: -1, y: -17, spawnOffsetX: 8, dropHeight: 248, initialSpin: 0.46 }),
+]);
+
+/** Precomputed index of the coin directly above each slot in the same pile (-1 if top of pile). */
+const COIN_ABOVE_INDEX: readonly number[] = Object.freeze(
+  COIN_STACK_LAYOUT.map((slot, i) => {
+    for (let j = i + 1; j < COIN_STACK_LAYOUT.length; j += 1) {
+      if (COIN_STACK_LAYOUT[j].pile === slot.pile && COIN_STACK_LAYOUT[j].rank === slot.rank + 1) {
+        return j;
+      }
+    }
+    return -1;
+  }),
+);
 
 export interface EndCardInsets {
   top?: number;
@@ -123,6 +171,24 @@ export interface EndCardLayout {
   secondaryCtaHeight: number;
 }
 
+export interface LetterLineLayout {
+  /** Horizontal centers of each character relative to the line center (0). */
+  offsets: number[];
+  /** Unscaled line width including stroke & tracking clearance. */
+  totalWidth: number;
+  /** Uniform scale (<= 1) to fit within maxWidth without compressing letter spacing. */
+  fitScale: number;
+}
+
+export interface TwoLineLogoMetrics {
+  topFontSize: number;
+  bottomFontSize: number;
+  topY: number;
+  bottomY: number;
+  /** Minimum guaranteed vertical gap between visual line bounds in px. */
+  lineGap: number;
+}
+
 export interface LetterPopState {
   visible: boolean;
   scale: number;
@@ -135,12 +201,47 @@ export interface LogoIntroState {
   phase: 'enter' | 'hold' | 'exit' | 'done';
   active: boolean;
   backplateScale: number;
+  /** 0 -> 1 slap impact slam progress (0 -> logoImpactSlapMs). */
+  impactProgress: number;
+  /** 0 -> 1 radial splash/particles spread progress (0 -> logoSplashSpreadMs). */
+  splashSpread: number;
+  /** Horizontal squash/stretch multiplier on slap impact (widens on hit, settles to 1). */
+  impactSquashX: number;
+  /** Vertical squash/stretch multiplier on slap impact (flattens on hit, settles to 1). */
+  impactSquashY: number;
+  /** Decaying impact micro-shake offset in px. */
+  impactShakeX: number;
+  impactShakeY: number;
   firstVfxT: number;
   secondVfxT: number;
   ringProgress: number;
   glintProgress: number;
   rootScale: number;
   rootAlpha: number;
+  /** Deliberate exit vertical lift/dip in px during anticipation & collapse. */
+  exitOffsetY: number;
+  /** Deliberate exit whip tilt in radians during anticipation & collapse. */
+  exitRotation: number;
+  /** 0 -> 1 exit shockwave/particle burst progress during collapse. */
+  exitBurstProgress: number;
+}
+
+export interface CoinDropState {
+  visible: boolean;
+  /** Local X in coinsLayer coordinates (at scale 1). */
+  x: number;
+  /** Local Y in coinsLayer coordinates (at scale 1; includes bounce height + stack clink dip). */
+  y: number;
+  /** Horizontal squash/stretch multiplier (widens on bounce impact, settles to 1). */
+  scaleX: number;
+  /** Vertical squash/stretch multiplier (flattens on bounce impact, settles to 1). */
+  scaleY: number;
+  rotation: number;
+  alpha: number;
+  /** Number of stack impacts completed (0 = airborne first fall, 1..3 = post-bounce). */
+  bounceCount: number;
+  /** 0 -> 1 sparkle glint peak right on bounce contact. */
+  impactFlash: number;
 }
 
 export interface EndCardEvalOptions {
@@ -189,19 +290,15 @@ export function easeInBack(t: number, overshoot = 1.70158): number {
   return (overshoot + 1) * x * x * x - overshoot * x * x;
 }
 
-export function easeOutBounce(t: number): number {
-  const x = clamp01(t);
-  const n1 = 7.5625;
-  const d1 = 2.75;
-  if (x < 1 / d1) return n1 * x * x;
-  if (x < 2 / d1) { const u = x - 1.5 / d1; return n1 * u * u + 0.75; }
-  if (x < 2.5 / d1) { const u = x - 2.25 / d1; return n1 * u * u + 0.9375; }
-  const u = x - 2.625 / d1;
-  return n1 * u * u + 0.984375;
-}
-
 function popScale(t: number, overshoot: number): number {
   return t > 0 ? Math.max(0, easeOutBack(t, overshoot)) : 0;
+}
+
+function impactPulse(u: number, center: number, halfWidth: number): number {
+  const dist = Math.abs(u - center);
+  if (dist >= halfWidth) return 0;
+  const x = 1 - dist / halfWidth;
+  return x * x;
 }
 
 /** Normalized progress within [startMs, startMs + durationMs]. */
@@ -210,14 +307,87 @@ export function segmentProgress(elapsedMs: number, startMs: number, durationMs: 
   return clamp01((elapsedMs - startMs) / durationMs);
 }
 
-/** Evaluates a single character's dimensional letter-by-letter pop-in. Pass `out` to avoid allocation. */
+const NARROW_GLYPHS = new Set(['I', 'i', 'l', '1', '!', '.', '|', "'", 'j', 't']);
+
+/** Computes non-overlapping horizontal centers for letter-by-letter display text.
+ *  Guarantees at least `trackingPx` clearance between every pair of adjacent non-space glyphs
+ *  (accounting for thick rounded strokes) and uniformly scales the line to fit `maxWidth`
+ *  instead of compressing kerning.
+ */
+export function computeLetterLineLayout(
+  text: string,
+  measuredWidths: readonly number[],
+  fontSize: number,
+  strokeWidth: number,
+  maxWidth = Infinity,
+): LetterLineLayout {
+  const trackingPx = Math.max(2, Math.round(strokeWidth * 0.45 + fontSize * 0.05));
+  const offsets: number[] = [];
+  let cursor = 0;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const measured = measuredWidths[i] ?? 0;
+    let slotW: number;
+    if (ch === ' ') {
+      slotW = Math.max(fontSize * 0.36, measured);
+    } else {
+      const floorRatio = NARROW_GLYPHS.has(ch) ? 0.30 : 0.46;
+      const minW = fontSize * floorRatio + strokeWidth * 0.5;
+      slotW = Math.max(minW, measured > 0 ? measured : fontSize * 0.64 + strokeWidth * 0.5);
+    }
+    if (i > 0 && ch !== ' ' && text[i - 1] !== ' ') {
+      cursor += trackingPx;
+    }
+    offsets.push(cursor + slotW / 2);
+    cursor += slotW;
+  }
+
+  const half = cursor / 2;
+  for (let i = 0; i < offsets.length; i++) offsets[i] -= half;
+
+  const fitScale = maxWidth > 0 && Number.isFinite(maxWidth) && cursor > maxWidth
+    ? maxWidth / cursor
+    : 1;
+
+  return { offsets, totalWidth: cursor, fitScale };
+}
+
+/** Computes non-overlapping vertical positions and font sizes for a two-line logo inside `maxHeight`. */
+export function computeTwoLineLogoMetrics(
+  baseFontSize: number,
+  hasBottomWord: boolean,
+  maxHeight: number,
+): TwoLineLogoMetrics {
+  if (!hasBottomWord) {
+    const singleMax = Math.max(20, Math.floor(maxHeight / 1.25));
+    const topFontSize = Math.min(baseFontSize, singleMax);
+    return { topFontSize, bottomFontSize: 0, topY: 0, bottomY: 0, lineGap: 0 };
+  }
+  const bottomRatio = 0.92;
+  const visualHeightFactor = 1.22; // cap height + thick round stroke + drop shadow
+  const gapFactor = 0.12;
+  const totalUnitH = (1 + bottomRatio) * visualHeightFactor + gapFactor;
+  const maxAllowedBase = Math.max(18, Math.floor(maxHeight / totalUnitH));
+  const topFontSize = Math.min(baseFontSize, maxAllowedBase);
+  const bottomFontSize = Math.round(topFontSize * bottomRatio);
+  const topVisualH = topFontSize * visualHeightFactor;
+  const bottomVisualH = bottomFontSize * visualHeightFactor;
+  const lineGap = Math.max(4, Math.round(topFontSize * gapFactor));
+  const centerDist = (topVisualH + bottomVisualH) / 2 + lineGap;
+  const topY = -centerDist * (bottomVisualH / (topVisualH + bottomVisualH));
+  const bottomY = centerDist + topY;
+  return { topFontSize, bottomFontSize, topY, bottomY, lineGap };
+}
+
+/** Evaluates a single character's dimensional letter-by-letter pop-in ("pıtır pıtır"). Pass `out` to avoid allocation. */
 export function evaluateLetterPop(
   elapsedMs: number,
   startMs: number,
   index: number,
   staggerMs: number,
   popMs: number,
-  overshoot = 2.1,
+  overshoot = 2.25,
   reducedMotion = false,
   out: LetterPopState = { visible: false, scale: 0, alpha: 0, offsetY: 0, rotation: 0 },
 ): LetterPopState {
@@ -235,21 +405,21 @@ export function evaluateLetterPop(
     out.visible = false;
     out.scale = 0;
     out.alpha = 0;
-    out.offsetY = 10;
-    out.rotation = -0.14;
+    out.offsetY = 12;
+    out.rotation = -0.15;
     return out;
   }
   const t = segmentProgress(elapsedMs, charStart, popMs);
   const eased = easeOutCubic(t);
   out.visible = true;
   out.scale = Math.max(0, easeOutBack(t, overshoot));
-  out.alpha = clamp01(t * 3);
-  out.offsetY = (1 - eased) * 10;
-  out.rotation = (1 - eased) * 0.14 * (index % 2 === 0 ? -1 : 1);
+  out.alpha = clamp01(t * 3.2);
+  out.offsetY = (1 - eased) * 12;
+  out.rotation = (1 - eased) * 0.15 * (index % 2 === 0 ? -1 : 1);
   return out;
 }
 
-/** Evaluates Phase 1 (0 -> 1833 ms): the pre-end-card game-specific logo transition. Pass `out` to avoid allocation. */
+/** Evaluates Phase 1 (0 -> 1833 ms): slap-impact splash FX, staggered logo intro, hold, and deliberate exit. */
 export function evaluateLogoIntro(
   elapsedMs: number,
   reducedMotion = false,
@@ -257,12 +427,21 @@ export function evaluateLogoIntro(
     phase: 'enter',
     active: false,
     backplateScale: 0,
+    impactProgress: 0,
+    splashSpread: 0,
+    impactSquashX: 1,
+    impactSquashY: 1,
+    impactShakeX: 0,
+    impactShakeY: 0,
     firstVfxT: 0,
     secondVfxT: 0,
     ringProgress: 0,
     glintProgress: 0,
     rootScale: 0,
     rootAlpha: 0,
+    exitOffsetY: 0,
+    exitRotation: 0,
+    exitBurstProgress: 0,
   },
 ): LogoIntroState {
   const T = SOFT_LAUNCH_TIMING;
@@ -271,12 +450,21 @@ export function evaluateLogoIntro(
     out.phase = 'done';
     out.active = false;
     out.backplateScale = 0;
+    out.impactProgress = 1;
+    out.splashSpread = 1;
+    out.impactSquashX = 1;
+    out.impactSquashY = 1;
+    out.impactShakeX = 0;
+    out.impactShakeY = 0;
     out.firstVfxT = 1;
     out.secondVfxT = 1;
     out.ringProgress = 1;
     out.glintProgress = 1;
     out.rootScale = 0;
     out.rootAlpha = 0;
+    out.exitOffsetY = -38;
+    out.exitRotation = 0.27;
+    out.exitBurstProgress = 1;
     return out;
   }
 
@@ -285,17 +473,51 @@ export function evaluateLogoIntro(
     out.phase = elapsedMs >= T.logoExitAnticipationStartMs ? 'exit' : 'hold';
     out.active = true;
     out.backplateScale = 1;
+    out.impactProgress = 1;
+    out.splashSpread = 1;
+    out.impactSquashX = 1;
+    out.impactSquashY = 1;
+    out.impactShakeX = 0;
+    out.impactShakeY = 0;
     out.firstVfxT = 1;
     out.secondVfxT = 1;
     out.ringProgress = 1;
     out.glintProgress = 1;
     out.rootScale = 1;
     out.rootAlpha = 1 - exitT;
+    out.exitOffsetY = 0;
+    out.exitRotation = 0;
+    out.exitBurstProgress = 0;
     return out;
   }
 
   const backplateT = segmentProgress(elapsedMs, T.logoBackplateStartMs, T.logoBackplateDurationMs);
-  out.backplateScale = backplateT <= 0 ? 0 : 0.25 + 0.75 * easeOutBack(backplateT, 1.5);
+  out.backplateScale = backplateT <= 0 ? 0 : 0.25 + 0.75 * easeOutBack(backplateT, 1.7);
+  out.impactProgress = segmentProgress(elapsedMs, 0, T.logoImpactSlapMs);
+  out.splashSpread = easeOutCubic(segmentProgress(elapsedMs, 0, T.logoSplashSpreadMs));
+
+  // Slap squash-and-stretch right as the splash hits the screen (widens horizontally, compresses vertically, rebounds).
+  const squashT = segmentProgress(elapsedMs, 20, 240);
+  if (squashT > 0 && squashT < 1) {
+    const decay = (1 - squashT) * (1 - squashT);
+    const wave = Math.sin(squashT * Math.PI * 2.5) * decay;
+    out.impactSquashX = 1 + 0.34 * wave;
+    out.impactSquashY = 1 - 0.28 * wave;
+  } else {
+    out.impactSquashX = 1;
+    out.impactSquashY = 1;
+  }
+
+  const shakeT = segmentProgress(elapsedMs, 20, 190);
+  if (shakeT > 0 && shakeT < 1) {
+    const shakeDecay = (1 - shakeT) * (1 - shakeT);
+    out.impactShakeX = Math.sin(elapsedMs * 0.095) * 6 * shakeDecay;
+    out.impactShakeY = Math.cos(elapsedMs * 0.125) * 4.5 * shakeDecay;
+  } else {
+    out.impactShakeX = 0;
+    out.impactShakeY = 0;
+  }
+
   out.firstVfxT = segmentProgress(elapsedMs, T.logoFirstPassVfxStartMs, T.logoFirstPassVfxDurationMs);
   out.secondVfxT = segmentProgress(elapsedMs, T.logoSecondPassVfxStartMs, T.logoSecondPassVfxDurationMs);
   out.ringProgress = easeOutCubic(segmentProgress(elapsedMs, T.logoRingStartMs, T.logoRingDurationMs));
@@ -304,16 +526,25 @@ export function evaluateLogoIntro(
   let phase: LogoIntroState['phase'] = 'enter';
   let rootScale = 1;
   let rootAlpha = 1;
+  let exitOffsetY = 0;
+  let exitRotation = 0;
+  let exitBurstProgress = 0;
 
   if (elapsedMs >= T.logoExitCollapseStartMs) {
     phase = 'exit';
     const ct = segmentProgress(elapsedMs, T.logoExitCollapseStartMs, T.logoExitCollapseMs);
-    rootScale = Math.max(0, 1.16 * (1 - easeInBack(ct, 1.1)));
+    rootScale = Math.max(0, 1.16 * (1 - easeInBack(ct, 1.2)));
     rootAlpha = clamp01(1 - ct * 1.15);
+    exitOffsetY = 6 - 44 * ct * ct;
+    exitRotation = -0.07 + 0.34 * easeOutCubic(ct);
+    exitBurstProgress = ct;
   } else if (elapsedMs >= T.logoExitAnticipationStartMs) {
     phase = 'exit';
     const at = segmentProgress(elapsedMs, T.logoExitAnticipationStartMs, T.logoExitAnticipationMs);
-    rootScale = 1 + 0.16 * easeOutCubic(at);
+    const easedAt = easeOutCubic(at);
+    rootScale = 1 + 0.16 * easedAt;
+    exitOffsetY = 6 * easedAt;
+    exitRotation = -0.07 * easedAt;
   } else if (elapsedMs >= T.logoRingStartMs + T.logoRingDurationMs) {
     phase = 'hold';
   }
@@ -322,7 +553,136 @@ export function evaluateLogoIntro(
   out.active = true;
   out.rootScale = rootScale;
   out.rootAlpha = rootAlpha;
+  out.exitOffsetY = exitOffsetY;
+  out.exitRotation = exitRotation;
+  out.exitBurstProgress = exitBurstProgress;
   return out;
+}
+
+const COIN_HIT_1 = 0.42;
+const COIN_HIT_2 = 0.72;
+const COIN_HIT_3 = 0.90;
+
+/** Evaluates gravity fall, 3-bounce restitution, squash-stretch, spin, and pile-clink reaction for one coin. */
+export function evaluateCoinDrop(
+  elapsedMs: number,
+  coinIndex: number,
+  reducedMotion = false,
+  out: CoinDropState = {
+    visible: false,
+    x: 0,
+    y: 0,
+    scaleX: 1,
+    scaleY: 1,
+    rotation: 0,
+    alpha: 0,
+    bounceCount: 0,
+    impactFlash: 0,
+  },
+): CoinDropState {
+  const slot = COIN_STACK_LAYOUT[coinIndex % COIN_STACK_LAYOUT.length];
+  const T = SOFT_LAUNCH_TIMING;
+  const startMs = T.coinsStartMs + coinIndex * T.coinStaggerMs;
+
+  if (reducedMotion) {
+    const visible = elapsedMs >= T.coinsStartMs;
+    out.visible = visible;
+    out.x = slot.x;
+    out.y = slot.y;
+    out.scaleX = 1;
+    out.scaleY = 1;
+    out.rotation = 0;
+    out.alpha = visible ? 1 : 0;
+    out.bounceCount = visible ? 3 : 0;
+    out.impactFlash = 0;
+    return out;
+  }
+
+  if (elapsedMs < startMs) {
+    out.visible = false;
+    out.x = slot.x + slot.spawnOffsetX;
+    out.y = slot.y - slot.dropHeight;
+    out.scaleX = 0.9;
+    out.scaleY = 1.12;
+    out.rotation = slot.initialSpin;
+    out.alpha = 0;
+    out.bounceCount = 0;
+    out.impactFlash = 0;
+    return out;
+  }
+
+  const u = segmentProgress(elapsedMs, startMs, T.coinDropMs);
+  let height = 0;
+  let bounceCount = 3;
+  let stretchX = 1;
+  let stretchY = 1;
+
+  if (u < COIN_HIT_1) {
+    const s = u / COIN_HIT_1;
+    height = slot.dropHeight * (1 - s * s);
+    bounceCount = 0;
+    stretchX = 0.96 - 0.06 * s;
+    stretchY = 1.04 + 0.12 * s;
+  } else if (u < COIN_HIT_2) {
+    const s = (u - COIN_HIT_1) / (COIN_HIT_2 - COIN_HIT_1);
+    height = slot.dropHeight * 0.26 * (4 * s * (1 - s));
+    bounceCount = 1;
+  } else if (u < COIN_HIT_3) {
+    const s = (u - COIN_HIT_2) / (COIN_HIT_3 - COIN_HIT_2);
+    height = slot.dropHeight * 0.085 * (4 * s * (1 - s));
+    bounceCount = 2;
+  } else if (u < 1) {
+    const s = (u - COIN_HIT_3) / (1 - COIN_HIT_3);
+    height = slot.dropHeight * 0.022 * (4 * s * (1 - s));
+    bounceCount = 3;
+  }
+
+  const p1 = impactPulse(u, COIN_HIT_1, 0.09);
+  const p2 = impactPulse(u, COIN_HIT_2, 0.07);
+  const p3 = impactPulse(u, COIN_HIT_3, 0.05);
+  const squash = p1 * 0.24 + p2 * 0.12 + p3 * 0.05;
+
+  // Stack clink reaction when the next coin directly above in the same pile strikes this pile.
+  const slotIdx = coinIndex % COIN_STACK_LAYOUT.length;
+  const aboveIdx = COIN_ABOVE_INDEX[slotIdx];
+  let clink = 0;
+  if (aboveIdx >= 0) {
+    const aboveU = segmentProgress(elapsedMs, T.coinsStartMs + aboveIdx * T.coinStaggerMs, T.coinDropMs);
+    clink = impactPulse(aboveU, COIN_HIT_1, 0.085);
+  }
+
+  const horizT = clamp01(u / COIN_HIT_2);
+  const xOffset = slot.spawnOffsetX * (1 - easeOutCubic(horizT)) * (1 - horizT * 0.35);
+  const wobbleDecay = clamp01(1 - u / 0.94);
+  const bounceSign = bounceCount % 2 === 0 ? 1 : -0.65;
+
+  out.visible = true;
+  out.x = slot.x + xOffset;
+  out.y = slot.y - height + clink * 2.8;
+  out.scaleX = stretchX + squash + clink * 0.12;
+  out.scaleY = Math.max(0.68, stretchY - squash * 0.92 - clink * 0.1);
+  out.rotation = slot.initialSpin * wobbleDecay * wobbleDecay * bounceSign;
+  out.alpha = clamp01(u * 6);
+  out.bounceCount = bounceCount;
+  out.impactFlash = Math.min(1, p1 + p2 * 0.65);
+  return out;
+}
+
+/** Evaluates the live coin reward count-up as coins land and bounce onto the stack. */
+export function evaluateRewardTally(elapsedMs: number, rewardCoins: number, reducedMotion = false): number {
+  const total = Math.max(0, Math.round(rewardCoins));
+  if (total === 0 || reducedMotion) return total;
+  const T = SOFT_LAUNCH_TIMING;
+  if (elapsedMs < T.coinsStartMs) return 0;
+  if (elapsedMs >= T.rewardCountPopStartMs + T.rewardCountPopMs) return total;
+
+  let landedFraction = 0;
+  const count = COIN_STACK_LAYOUT.length;
+  for (let i = 0; i < count; i++) {
+    const hit1Ms = T.coinsStartMs + i * T.coinStaggerMs + T.coinDropMs * COIN_HIT_1;
+    landedFraction += segmentProgress(elapsedMs, hit1Ms - 45, 70);
+  }
+  return Math.min(total, Math.round((landedFraction / count) * total));
 }
 
 /** Evaluates Phase 2 (1833 ms+): standard soft-launch end card choreography. Pass `out` to avoid allocation. */
@@ -420,7 +780,7 @@ export function computeEndCardLayout(width: number, height: number, insets: EndC
 
   const titleFontSize = Math.round(Math.max(28, Math.min(54, width * 0.115)));
   const titleLine1Y = yAt(SOFT_LAUNCH_LAYOUT.titleLine1Cy);
-  const titleLine2Y = Math.max(titleLine1Y + titleFontSize * 1.18, yAt(SOFT_LAUNCH_LAYOUT.titleLine2Cy));
+  const titleLine2Y = Math.max(titleLine1Y + titleFontSize * 1.24, yAt(SOFT_LAUNCH_LAYOUT.titleLine2Cy));
 
   const ctaWidth = Math.round(Math.max(188, Math.min(300, width * SOFT_LAUNCH_LAYOUT.ctaWidthRatio)));
   const ctaHeight = Math.round(Math.max(52, Math.min(68, usableH * 0.068)));
@@ -440,8 +800,8 @@ export function computeEndCardLayout(width: number, height: number, insets: EndC
   );
   const milestoneY = Math.min(ctaY - ctaHeight * 0.5 - milestoneIconSize * 0.65 - 12, yAt(SOFT_LAUNCH_LAYOUT.milestoneCy));
   const coinsY = Math.min(milestoneY - milestoneIconSize * 0.5 - 56 * Math.max(0.75, scale), yAt(SOFT_LAUNCH_LAYOUT.coinsCy));
-  const rewardLabelY = coinsY + Math.round(30 * Math.max(0.8, scale));
-  const starsY = Math.max(titleLine2Y + titleFontSize * 0.82, Math.min(coinsY - 62 * Math.max(0.75, scale), yAt(SOFT_LAUNCH_LAYOUT.starsCy)));
+  const rewardLabelY = coinsY + Math.round(34 * Math.max(0.8, scale));
+  const starsY = Math.max(titleLine2Y + titleFontSize * 0.86, Math.min(coinsY - 64 * Math.max(0.75, scale), yAt(SOFT_LAUNCH_LAYOUT.starsCy)));
 
   return {
     width,
