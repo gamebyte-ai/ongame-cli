@@ -33,7 +33,7 @@ export class Graphics extends Container { constructor(context = new GraphicsCont
 chain(Graphics, ['moveTo', 'lineTo', 'stroke']);
 export const Texture = { EMPTY: { height: 1 } };
 export class Sprite extends Container { constructor(texture) { super(); this.texture = texture; this.anchor = new ObservablePoint(); } }
-export const Assets = { load: async () => ({ height: 288 }) };
+export const Assets = { load: async () => ({ height: 256 }) };
 `;
 
 /** Loads shell modules as plain JS against PIXI_FAKE; returns main's exports. */
