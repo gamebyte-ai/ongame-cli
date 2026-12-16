@@ -361,6 +361,10 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
   assert.ok(layoutNarrow.fitScale < 1 && layoutNarrow.fitScale > 0, 'narrow maxWidth scales uniformly instead of overlapping');
   assert.ok(layoutNarrow.totalWidth * layoutNarrow.fitScale <= 180.01);
 
+  const unicodeLayout = choreo.computeLetterLineLayout('A🔥B', [30, 36, 30], 44, 7, 420);
+  assert.equal(unicodeLayout.offsets.length, 3, 'supplementary Unicode characters count as one glyph slot');
+  assert.ok(Math.abs(unicodeLayout.offsets[0] + unicodeLayout.offsets[2]) < 1e-6, 'symmetric Unicode line stays centered');
+
   const twoLine = choreo.computeTwoLineLogoMetrics(46, true, 128);
   assert.ok(
     twoLine.bottomY - twoLine.topY >= (twoLine.topFontSize + twoLine.bottomFontSize) * 0.45,

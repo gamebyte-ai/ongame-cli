@@ -206,7 +206,11 @@ export interface SoftLaunchEndCardOptions {
   reducedMotion?: boolean;
 }
 
-function resolvePalette(overrides?: SoftLaunchEndCardPalette): typeof SOFT_LAUNCH_PALETTE {
+interface ResolvedSoftLaunchPalette extends Required<SoftLaunchEndCardPalette> {
+  readonly fireworks: readonly number[];
+}
+
+function resolvePalette(overrides?: SoftLaunchEndCardPalette): ResolvedSoftLaunchPalette {
   if (!overrides) return SOFT_LAUNCH_PALETTE;
   return {
     scrim: overrides.scrim ?? SOFT_LAUNCH_PALETTE.scrim,
@@ -1205,7 +1209,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly watchAdButton: GlossyPillButton;
 
   private readonly fontFamily: string;
-  private readonly palette: typeof SOFT_LAUNCH_PALETTE;
+  private readonly palette: ResolvedSoftLaunchPalette;
   private readonly titleGrad: PIXI.FillGradient;
   private readonly barFillGrad: PIXI.FillGradient;
   private readonly crateGrad: PIXI.FillGradient | null;

@@ -322,11 +322,12 @@ export function computeLetterLineLayout(
   maxWidth = Infinity,
 ): LetterLineLayout {
   const trackingPx = Math.max(2, Math.round(strokeWidth * 0.45 + fontSize * 0.05));
+  const chars = Array.from(text);
   const offsets: number[] = [];
   let cursor = 0;
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
     const measured = measuredWidths[i] ?? 0;
     let slotW: number;
     if (ch === ' ') {
@@ -336,7 +337,7 @@ export function computeLetterLineLayout(
       const minW = fontSize * floorRatio + strokeWidth * 0.5;
       slotW = Math.max(minW, measured > 0 ? measured : fontSize * 0.64 + strokeWidth * 0.5);
     }
-    if (i > 0 && ch !== ' ' && text[i - 1] !== ' ') {
+    if (i > 0 && ch !== ' ' && chars[i - 1] !== ' ') {
       cursor += trackingPx;
     }
     offsets.push(cursor + slotW / 2);
