@@ -1,0 +1,29 @@
+{
+  "name": "slice-end-card-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test scripts/choreography.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "~5.9.3",
+    "vite": "^8.3.5"
+  },
+  "dependencies": {
+    "@gamebyte/gamelabsjs": "^4.2.4",
+    "@pixi/layout": "^3.2.1",
+    "@pixi/ui": "^2.4.1",
+    "pixi.js": "^8.22.0"
+  },
+  "overrides": {
+    "@js-basics/vector": {
+      "@babel/core": "7.29.6"
+    }
+  }
+}

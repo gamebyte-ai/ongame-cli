@@ -1,0 +1,7 @@
+node_modules
+dist
+*.local
+
+# Public RevenueCat keys belong in committed /revenuecat.json, outside this session folder.
+# ongame make-game session marker (per-session, not source)
+.ongame/
