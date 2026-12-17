@@ -77,7 +77,8 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
   - **Coin hitting the top HUD coin counter:** play `coin-hit-hud` on every coin arrival at the HUD counter
     (subtle pitch rise across the burst) **and** fire a short haptic pulse on each hit (web:
     `navigator.vibrate?.(12)` inside `try/catch`, gated by Settings `haptics` / `StudioSettingsHapticsPort`;
-    Unity: `Haptics.Pulse()`), paired with a brief HUD counter pop.
+    Unity: `GameEvents.RaiseHaptic(HapticStrength.Light)`, honouring the haptics setting), paired with a brief
+    HUD counter pop.
 - SFX are short. Call `knowledge_get({ key: "pattern:audio-sound-design" })` for the example sound per action,
   tuned durations and the listening check. If it returns empty, continue with your own judgment.
 

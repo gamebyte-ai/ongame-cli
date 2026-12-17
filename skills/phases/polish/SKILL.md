@@ -263,9 +263,9 @@ improvise a half-version), and continue.
     `skills/phases/audio/assets/coin-count-chime.mp3`).
   - Whenever a flying coin lands on the HUD coin counter (`fx.play('coin-fly', ...)` or the game's coin-fly
     handler), play `coin-hit-hud` (bundled default: `skills/phases/audio/assets/coin-hit-hud.mp3`) and fire a
-    light haptic pulse (12 ms on web via `navigator.vibrate?.(12)` / `Fx`'s `vibrate` callback; `HapticStrength.Light`
-    on Unity), honouring the game's haptics toggle. Use these bundled defaults unless the game's theme calls for
-    custom coin audio.
+    light haptic pulse (12 ms on web via `navigator.vibrate?.(12)` / `Fx`'s `vibrate` callback;
+    `GameEvents.RaiseHaptic(HapticStrength.Light)` on Unity), honouring the game's haptics toggle. Use these
+    bundled defaults unless the game's theme calls for custom coin audio.
 - **Light rays behind the card fade from bright at the centre to transparent at the edge.** Draw every ray in one
   `Graphics` around (0, 0) and fill it once with a radial gradient centred there. Rotate that `Graphics`; the
   gradient turns with it. Never fill rays with one flat colour such as `fill({ color, alpha: 0.18 })`:

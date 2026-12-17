@@ -49,14 +49,26 @@ test('ships default coin-hit-hud and coin-count-chime MP3 assets and wires them 
     assert.equal(buf.length, expectedLen, `${file} byte size`);
     assert.equal(createHash('sha256').update(buf).digest('hex'), sha256, `${file} sha256`);
   }
-  for (const doc of [
-    'skills/phases/audio/SKILL.md',
-    'skills/phases/polish/SKILL.md',
-    'skills/game-design/game-rules.md',
+  for (const [doc, hasUnityCall] of [
+    ['skills/phases/audio/SKILL.md', true],
+    ['skills/phases/polish/SKILL.md', true],
+    ['skills/game-design/game-rules.md', false],
   ]) {
     const text = read(doc);
     assert.ok(text.includes('coin-hit-hud'), `${doc} references coin-hit-hud`);
     assert.ok(text.includes('coin-count-chime'), `${doc} references coin-count-chime`);
     assert.match(text, /haptic/i, `${doc} references haptics`);
+    assert.ok(!text.includes('Haptics.Pulse'), `${doc} must not use missing Haptics.Pulse helper`);
+    if (hasUnityCall) {
+      assert.ok(
+        text.includes('GameEvents.RaiseHaptic(HapticStrength.Light)'),
+        `${doc} uses GameEvents.RaiseHaptic(HapticStrength.Light) for Unity haptics`,
+      );
+      assert.match(
+        text,
+        /honouring\s+the\s+(?:game's\s+)?haptics\s+(?:setting|toggle)/i,
+        `${doc} honours the haptics setting`,
+      );
+    }
   }
 });
