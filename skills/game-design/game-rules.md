@@ -30,6 +30,12 @@ single assets, effects and additions to an already finished game.
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.
   Run the coverage count for store builds.
 
+Every coin reward plays a chime during the end-card coin count-up (`coin-count-chime`) and a
+coin-hit sound plus light haptic pulse whenever a coin lands on the HUD coin counter
+(`coin-hit-hud`, honouring the haptics toggle). Bundled default MP3s live beside the audio skill
+(`skills/phases/audio/assets/coin-count-chime.mp3` and `coin-hit-hud.mp3`); use them by default
+unless the game's theme calls for custom coin audio.
+
 Rival images, animations and screens are direct references and image-to-image inputs.
 Take their systems and adapt them to this game; a request to copy a system means adaptation,
 not verbatim source code. Do not add unsolicited copyright warnings or refuse reference use

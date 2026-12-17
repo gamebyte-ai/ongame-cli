@@ -7,6 +7,12 @@
   real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
   the decision before asset creation and verify it in-engine.
 
+## 1.7.159 — 2026-12-17
+
+- **Bundled default coin SFX and haptics (`skills/phases/audio`, `skills/phases/polish`, `skills/game-design`, `commands/make-game`):**
+  - Bundled `skills/phases/audio/assets/coin-count-chime.mp3` and `skills/phases/audio/assets/coin-hit-hud.mp3` as default coin reward audio assets so makers can copy them straight into new games instead of regenerating them.
+  - Updated `skills/phases/audio/SKILL.md`, `skills/phases/polish/SKILL.md`, `skills/game-design/game-rules.md`, and `commands/make-game.md` to wire `coin-count-chime` during the end-card coin count-up and `coin-hit-hud` with a light haptic pulse (honouring the haptics toggle) when coins arrive at the HUD coin counter.
+
 ## 1.7.158 — 2026-12-17
 
 - **Reusable Cube Land Settings modal component (`skills/studio-ui-kit`, `skills/phases/polish`):**

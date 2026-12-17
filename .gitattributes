@@ -17,3 +17,4 @@ bin/win/*.c     text eol=lf
 # fail as a broken plugin on Windows, not as a visible diff. Marked binary explicitly so git never
 # touches its bytes and never tries to diff it.
 bin/ongame-launcher.exe binary
+*.mp3 binary

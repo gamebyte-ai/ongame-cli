@@ -42,6 +42,8 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
 | `cascade` | chain/combo (rising pitch) | sfx | no |
 | `win` | win fanfare / stinger | sfx | no |
 | `lose` | lose stinger | sfx | no |
+| `coin-count-chime` | end-card coin count-up chime (bundled default) | sfx | no |
+| `coin-hit-hud` | coin arriving at top HUD coin counter (bundled default) | sfx | no |
 | `coin-flow-start` | reward claim launch (coins take off from end card or bundle) | sfx | no |
 | `coin-flow-arrive` | flying reward coin arrives at the coin counter | sfx | no |
 | `coin-collect` | final reward coin tally / completion chime | sfx | no |
@@ -64,6 +66,19 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
 - **Every `text` fits the game and feels good.** Name the game's material and mood (glass gems clink, wooden
   blocks knock, jelly squishes). Aim for soft, tactile, satisfying, ASMR-like sounds: pops, taps, slides, chimes.
   No 8-bit: no square-wave beeps or chiptune, unless the game's style is retro or pixel.
+- **Bundled default coin SFX (reuse, do not regenerate):** two ready-made `.mp3` files ship beside this
+  skill in `assets/` — `coin-count-chime.mp3` and `coin-hit-hud.mp3` (`${CLAUDE_PLUGIN_ROOT}/skills/phases/audio/assets/`).
+  For any game with coins or currency rewards, copy both files straight into the game's audio folder
+  (e.g. `assets/audio/` or `public/audio/` on web, `Assets/Audio/` in Unity) instead of spending
+  `sound_request` calls on coin-count (`coin-count-chime`) or HUD coin-arrival (`coin-hit-hud` /
+  `coin-flow-arrive`) SFX, unless the user explicitly asked for custom coin audio.
+  - **End-card coin count-up:** play `coin-count-chime` on throttled ticks (~55–75 ms apart, slight rising
+    pitch) while the end-card coin reward rolls up.
+  - **Coin hitting the top HUD coin counter:** play `coin-hit-hud` on every coin arrival at the HUD counter
+    (subtle pitch rise across the burst) **and** fire a short haptic pulse on each hit (web:
+    `navigator.vibrate?.(12)` inside `try/catch`, gated by Settings `haptics` / `StudioSettingsHapticsPort`;
+    Unity: `GameEvents.RaiseHaptic(HapticStrength.Light)`, honouring the haptics setting), paired with a brief
+    HUD counter pop.
 - SFX are short. Call `knowledge_get({ key: "pattern:audio-sound-design" })` for the example sound per action,
   tuned durations and the listening check. If it returns empty, continue with your own judgment.
 
@@ -112,10 +127,13 @@ Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabr
   `id → path` map from materialize (the path is `assets/forge/sound-<hash>.mp3`, NOT `audio/<id>.mp3`):
   ```ts
   protected override loadAssets(): void {
-    // assetId stays the manifest id; the file path is the materialized path from the id→path map
+    // assetId stays the manifest id; generated pieces use their materialized paths,
+    // and copied bundled defaults (coin-count-chime, coin-hit-hud) use their copied paths
     this.assetManager.load(AssetTypes.Audio, 'match', 'assets/forge/sound-1a2b3c.mp3');
     this.assetManager.load(AssetTypes.Audio, 'ui-click', 'assets/forge/sound-4d5e6f.mp3');
-    // ... all non-silent ids, each with its resolved materialized path
+    this.assetManager.load(AssetTypes.Audio, 'coin-count-chime', 'assets/audio/coin-count-chime.mp3');
+    this.assetManager.load(AssetTypes.Audio, 'coin-hit-hud', 'assets/audio/coin-hit-hud.mp3');
+    // ... all non-silent ids, each with its resolved path
   }
   ```
 - **Play SFX** — in the controller at the event moment (fire-and-forget): on match
