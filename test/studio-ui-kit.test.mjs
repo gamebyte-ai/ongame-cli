@@ -77,3 +77,56 @@ test('kit carries the measured Cube Land behaviour', () => {
   assert.match(screens, /const stars = this\.options\.stars \?\? 0;/);
   assert.match(popups, /\['music', 'sound', 'vibration'\]/);
 });
+
+test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets, lobby/ingame modes, and plug-in wiring', () => {
+  const popups = read('skills/studio-ui-kit/shell/studioPopups.ts');
+  const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  const skill = read('skills/studio-ui-kit/SKILL.md');
+  const polish = read('skills/phases/polish/SKILL.md');
+
+  // Toggle dimensions and hit area
+  assert.match(popups, /public static readonly W = 96;/);
+  assert.match(popups, /public static readonly H = 48;/);
+  assert.match(popups, /new PIXI\.Rectangle\(-W \/ 2 - 8, -H \/ 2 - 4, W \+ 16, H \+ 8\)/);
+  assert.match(popups, /const KNOB_SECONDS = 0\.15;/);
+
+  // Generous full-row touch target, curved header, unclipped close button
+  assert.match(popups, /const ROW_H = 70;/);
+  assert.match(popups, /curvedTitle\?: boolean/);
+  assert.match(popups, /function buildCurvedTitle/);
+  assert.match(popups, /studioCloseButton\(22,/);
+  assert.match(popups, /row\.hit\.hitArea = new PIXI\.Rectangle\(-half, -ROW_H \/ 2, cw, ROW_H\)/);
+
+  // Lobby vs in-game modes and plug-and-play module factory
+  assert.match(popups, /export type StudioSettingsMode = 'lobby' \| 'ingame';/);
+  assert.match(popups, /public setMode\(mode: StudioSettingsMode\): void/);
+  assert.match(popups, /export function localStorageStudioSettingsStore/);
+  assert.match(popups, /export function createStudioSettingsModule/);
+  assert.match(popups, /setMusicEnabled\(values\.music\)/);
+  assert.match(popups, /setSoundEnabled\(values\.sound\)/);
+
+  // Copy keys and skill documentation
+  for (const key of ["quit: 'Quit'", "support: 'Support'", "privacy: 'Privacy'"]) {
+    assert.ok(theme.includes(key), `studioKitTheme.ts missing ${key}`);
+  }
+  assert.ok(skill.includes('createStudioSettingsModule'), 'studio-ui-kit SKILL.md should document createStudioSettingsModule');
+  assert.ok(polish.includes('createStudioSettingsModule'), 'phases/polish SKILL.md should reference createStudioSettingsModule');
+  assert.ok(polish.includes('template:shell-settings'), 'phases/polish SKILL.md should reference template:shell-settings');
+});
+
+test('Settings survives corrupt data and denied storage writes', async () => {
+  const { stripTypeScriptTypes } = await import('node:module');
+  const source = read('skills/studio-ui-kit/shell/studioPopups.ts');
+  const storeSource = source.slice(source.indexOf('export function localStorageStudioSettingsStore'), source.indexOf('function createUrlAudioDriver'));
+  const storage = {
+    getItem: () => '{',
+    setItem() { throw new Error('QuotaExceededError'); },
+  };
+  const makeStore = new Function('globalThis', stripTypeScriptTypes(storeSource.replace('export ', '')) +
+    '\nreturn localStorageStudioSettingsStore;')({ localStorage: storage });
+  const store = makeStore();
+  assert.equal(store.load(), null);
+  assert.doesNotThrow(() => store.save({ music: false, sound: true }));
+  storage.getItem = () => '{"music":false,"sound":true}';
+  assert.deepEqual(store.load(), { music: false, sound: true, vibration: undefined });
+});

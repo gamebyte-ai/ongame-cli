@@ -63,8 +63,8 @@ Call `resize` on every layout change.
 | Lobby | `StudioLobby` | `avatar`, `backdrop`, `levelArt`; mount counters at `chipSlots` |
 | Win | `StudioResultCard('win')` | `coin`, `adIcon`; options `reward`, `stars` (default none) |
 | Fail | `StudioResultCard('fail')` | `coin`, `loss`; options `continueOffer`, `lives` |
-| Popup | `StudioPopup(title, { contentHeight })` | game content in `popup.content` |
-| Settings | `StudioSettings(values, icons, version)` | row `icons`; `onChange(key, on)` |
+| Popup | `StudioPopup(title, { contentHeight, curvedTitle })` | game content in `popup.content` |
+| Settings | `StudioSettings(values, icons, options)` / `createStudioSettingsModule(options)` | optional row `icons` (built-in vector fallbacks); `sounds` URLs or `audio` port; `mode: 'lobby' \| 'ingame'` |
 | HUD motion | `StudioHudFx` | none; `slideIn(nodes)`, `arrive(chip, x, y)` |
 | Shop bundle | `StudioShopBundleCard` | `heroArt`, `coinIcon`, `items[]`; options `title`, `priceLabel`, `theme`, `coins`, `badge` |
 
@@ -98,14 +98,23 @@ Call `resize` on every layout change.
 
 ## 3a. Popups and Settings (`studioPopups.ts`)
 
-- `StudioPopup`: one card with a darker header band and the title in it. The × sits on the top-right corner,
-  half over the edge. The scrim is navy at 98% and takes every tap behind it.
+- `StudioPopup`: one card with a darker header band and the title in it (pass `curvedTitle: true` for the
+  arched Cube Land ribbon header; on by default for `StudioSettings`). The 44 px × sits on the top-right
+  corner, half over the edge and unclipped. The scrim is navy at 98% and takes every tap behind it.
 - `open()` fades the popup in while the card slides up; taps wait until it settles. `close()` fades it out and
   then calls `onClose`. The Android back key calls `close()` on the top popup. Call `update(dt)` while shown.
-- `StudioSettings`: Music, Sound and Vibration rows, each with its own switch. Leave `vibration` out where the
-  platform has none. Save each value on its own; music off never mutes sound (`skills/game-design/sound.md`).
-  `setValue(key, on)` sets a switch without firing `onChange`. The Settings tab opens it.
-- Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
+- `StudioToggle`: Cube Land pill switch (96 × 48 px visual, 112 × 56 px hitArea), green ON / navy OFF track,
+  glossy cream knob sliding in 0.15 s with ease-out.
+- `StudioSettings`: Music, Sound and Vibration rows (70 px full-row tap targets with built-in vector icons
+  when game `icons` are omitted). Leave `vibration` out where the platform has none. Save each value on its own;
+  music off never mutes sound (`skills/game-design/sound.md`). Switch context with `setMode('lobby' | 'ingame')`:
+  lobby omits Quit (and shows optional `Support`/`Privacy` buttons), while in-game shows breathing `Continue`
+  and red `Quit` buttons. `setValue(key, on)` sets a switch without firing `onChange`.
+- `createStudioSettingsModule(options)`: plug-and-play wrapper that loads saved settings via
+  `localStorageStudioSettingsStore`, syncs audio/haptics immediately at boot before the modal opens, wires
+  `sounds` URLs (`musicUrl`, `clickUrl`, `sfxUrls`) or a custom `audio` port, persists every tap, and exposes
+  `open(mode?)`, `close()`, `update(dt)`, `resize(w, h)`, `playSfx(name)`, `startMusic()`, `stopMusic()`.
+- Wire `onPlay`, `onContinue`, `onQuit`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
 
 ## 4. Lobby HUD
 
