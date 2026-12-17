@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.155",
+  "pluginVersion": "1.7.156",
   "generatedAt": "2026-12-17",
   "skills": {
     "analytics": {
@@ -203,9 +203,9 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "35d8c927df234516eef2d14cdd5d5ea02cdcbb02f84cba1569f613d8e4a1e113",
-      "bytes": 7430,
-      "lines": 126
+      "sha256": "e9f2c78066cb92cf232804d1c312076ec49bad98d90d85a7604512773176b0ce",
+      "bytes": 10783,
+      "lines": 162
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",

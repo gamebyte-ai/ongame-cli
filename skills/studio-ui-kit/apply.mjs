@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Copies the Royal Blue and Gold studio UI kit into a web game:
- * src/shell/studioKitTheme.ts, src/shell/studioNavSkin.ts and src/shell/studioScreens.ts
+ * src/shell/studioKitTheme.ts, studioNavSkin.ts, studioScreens.ts and studioPopups.ts
  *
  *   node apply.mjs <gameDir>
  *
@@ -12,7 +12,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const MARKER = '// ongame:studio-ui-kit';
-export const FILES = Object.freeze(['studioKitTheme.ts', 'studioNavSkin.ts', 'studioScreens.ts']);
+export const FILES = Object.freeze(['studioKitTheme.ts', 'studioNavSkin.ts', 'studioScreens.ts', 'studioPopups.ts']);
 export const SHELL_DIR = join('src', 'shell');
 export const SKILL_SHELL = join(fileURLToPath(new URL('.', import.meta.url)), 'shell');
 

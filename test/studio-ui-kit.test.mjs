@@ -62,3 +62,18 @@ test('apply refuses a game-owned file without the marker and writes nothing', ()
   assert.equal(applyTo(game).reason, 'game-file');
   assert.ok(!existsSync(join(game, 'src', 'shell', 'studioKitTheme.ts')));
 });
+
+test('kit carries the measured Cube Land behaviour', () => {
+  assert.ok(FILES.includes('studioPopups.ts'));
+  const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  const screens = read('skills/studio-ui-kit/shell/studioScreens.ts');
+  const popups = read('skills/studio-ui-kit/shell/studioPopups.ts');
+  assert.match(theme, /PRESS_SHADE = 0\.784, PRESS_SECONDS = 0\.1/);
+  assert.doesNotMatch(theme, /scale\.set\(0\.94\)/, 'buttons tint on press, never shrink');
+  assert.match(theme, /\[900, 1900, 2900\]/);
+  assert.match(theme, /popup: \{ color: 0x112648, alpha: 0\.98 \}/);
+  assert.match(screens, /GLOW_ALPHA = \[\[0, 0\], \[0\.067, 1\], \[0\.217, 0\.4\], \[1, 0\]\]/);
+  assert.match(screens, /LETTER_GAP = 0\.03, LETTER_SECONDS = 0\.3, CONFETTI_AT = 1, CONFETTI_PER_SIDE = 100/);
+  assert.match(screens, /const stars = this\.options\.stars \?\? 0;/);
+  assert.match(popups, /\['music', 'sound', 'vibration'\]/);
+});
