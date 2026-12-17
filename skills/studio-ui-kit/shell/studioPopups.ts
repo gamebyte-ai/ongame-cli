@@ -14,7 +14,7 @@ import {
   STUDIO_COPY, STUDIO_KIT, STUDIO_SCRIM, easeOutCubic, easeOutQuad, fit, fitText, paintStudioPopupFrame, studioCloseButton, studioText,
 } from './studioKitTheme.js';
 
-const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60;
+const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60; // inferred: Cube Land keeps the tween in code
 
 export interface StudioPopupOptions {
   /** Height of the game's content area under the header, in px. */
