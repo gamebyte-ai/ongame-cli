@@ -95,14 +95,19 @@ body, outer body, rim, edge. `OBJECT_RING` names the ring and the change. `HIGHL
 elsewhere. Fix the object's art or its shader, then compare every state again. Two states of one colour must
 differ the way the concept's two states differ.
 
-## 7. Stacked labels, painted numbers and a dead carousel (targeted diagnostics)
+## 7. Stacked labels, painted numbers and a dead carousel
 
-- Run `text-overlap.js` in the page (`page.evaluate`) to catch stacked labels (`stacked`) and text drawn over textured
-  art (`onArt`):
+- On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
   - `stacked`: two visible Pixi texts on one spot. Remove the extra label (a deliberate shadow copy is fine).
-  - `onArt`: text drawn on textured art (a sprite or 9-slice). Only when an `onArt` label shows a suspected painted
-    number underneath, hide live texts (`__liveTexts.hide()`, wait two frames, capture, `__liveTexts.show()`) and run
-    `labels SHOWN HIDDEN` on that box — do not blindly double-capture every clean label on every screen.
+  - `onArt`: each text drawn on textured art (a sprite or 9-slice), with the art's name and the text's `box` in
+    screenshot pixels. A number painted into art has no text node, so an empty `stacked` list never clears it.
+- **Check every `onArt` entry with live texts hidden.** When `onArt` is non-empty, capture the screen (or reuse the
+  current live capture), run `__liveTexts.hide()` in the page, wait two frames and capture again, then run
+  `__liveTexts.show()`. Run `labels SHOWN HIDDEN` once with one `--box "NAME=BOX"` per `onArt` entry, and open the
+  page:
+  - A letter or number in a hidden crop is painted into the art. Remove it from the art; the live label shows the value.
+  - `NOT_HIDDEN` means the box did not change. Open the art file that `onArt` names (a painted number is the fault;
+    otherwise the hide missed the label and needs another capture).
 - **A carousel or a scrolling row** must move. When a screen has a carousel, capture it before and 500 ms after a real
   swipe and run `motion BEFORE AFTER --box ... --expect moving`. `STATIC` means the swipe did nothing.
 
