@@ -387,7 +387,10 @@ wooden tap or bubble pop; slide → smooth whoosh or felt slide; match → juicy
 warm clink; win → short warm chime flourish. Name the game's material in each sound text. No 8-bit sound:
 no square-wave beeps or chiptune, unless the game's style is retro or pixel. In code, use sine or triangle
 tones and filtered noise with smooth envelopes. Listen to each sound and replace any that sounds like an old
-console. When `knowledge_get` is available, `pattern:audio-sound-design` has the full list and checks.
+console. For coin rewards, play the bundled default `coin-count-chime.mp3` during the end-card coin count-up
+and `coin-hit-hud.mp3` with a light haptic pulse when coins land on the HUD counter (both live in
+`skills/phases/audio/assets/`, unless the game's theme calls for custom coin audio). When `knowledge_get` is
+available, `pattern:audio-sound-design` has the full list and checks.
 
 **Every object and every move has a sound, and music transitions stay smooth.** Follow
 `skills/game-design/sound.md`: at least 2 sounds per interactive object, sounds for walking, movement and level

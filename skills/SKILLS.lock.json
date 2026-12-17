@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.158",
+  "pluginVersion": "1.7.159",
   "generatedAt": "2026-12-17",
   "skills": {
     "analytics": {
@@ -113,9 +113,9 @@
       "lines": 582
     },
     "phases/audio": {
-      "sha256": "c47feb1d75f3eb390ba4fdcc5d308383b3c5fb6eebdf5e87f3c8231f227e18fe",
-      "bytes": 15071,
-      "lines": 187
+      "sha256": "304ea52fe15892dbf81e2f0d6e65b13192992a3060105f67befe14384a420292",
+      "bytes": 16650,
+      "lines": 204
     },
     "phases/code": {
       "sha256": "881fbdf266ab7a7d772547e135260247f6f328b5ab3d0ca7f5a04eda285ee523",
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "b58a7ef0fb4c7c2d32f165ca7bb0527ab4b929bfd0798481523bed313df0cd4b",
-      "bytes": 56414,
-      "lines": 562
+      "sha256": "e4ee192aa567032dc6b4974f3f08718db56e626e2d9360332e780f1c4b3f297c",
+      "bytes": 57142,
+      "lines": 570
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
