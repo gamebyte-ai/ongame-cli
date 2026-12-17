@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.7.156 — 2026-12-17
+
+- **Studio UI Kit follows Cube Land across every screen (`skills/studio-ui-kit`):**
+  - Buttons darken to 78% in 0.1 s on press instead of shrinking; main buttons (PLAY, Continue, extra moves) breathe.
+    `setEnabled(false)` shows the measured disabled look.
+  - Win and Fail cards: navy dim at 96%, the title types in letter by letter over a one-shot 1 s glow burst
+    (gold on a win, red on a fail), and confetti flies 1 s after a win. Nothing loops but the reward sparkles.
+    The win card has no stars by default, and Continue and "Watch ad: x2" sit side by side.
+  - New `studioPopups.ts`: `StudioPopup` (one card, title in the header band, × on the corner, navy scrim at 98%,
+    input held until it opens) and `StudioSettings` (separate Music, Sound and Vibration switches).
+  - Lobby: the lives pill shows "Full" or the mm:ss to the next life and is one tap target; `StudioHudFx` slides the
+    HUD in over 0.5 s and punches a chip to 1.15 with 5 sparks when a coin lands.
+  - `STUDIO_PLAY_ON_PRICES` (900, 1,900, 2,900) and `STUDIO_SCRIM` hold the measured numbers.
+
 ## 1.7.155 — 2026-12-17
 
 - **Shop bundle card standard (`skills/game-design/shop-bundles.md`, `studio-ui-kit`):**

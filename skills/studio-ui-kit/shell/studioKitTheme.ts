@@ -21,7 +21,21 @@ export const STUDIO_FONT = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS
 export const STUDIO_COPY = Object.freeze({
   loading: 'Loading...', play: 'PLAY', level: 'LEVEL', win: 'Perfect!', fail: 'Out of Moves',
   continue: 'Continue', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
+  settings: 'Settings', music: 'Music', sound: 'Sound', vibration: 'Vibration', on: 'ON', off: 'OFF', livesFull: 'Full',
 });
+
+/** Cube Land's play-on ladder on the Fail card: the 1st, 2nd and 3rd extra-moves offer in one level, in coins.
+ *  After the third, offer no more moves (pass no `continueOffer`). */
+export const STUDIO_PLAY_ON_PRICES = Object.freeze([900, 1900, 2900] as const);
+
+/** Full-screen dims measured from Cube Land: popups (Settings and most others) and the win/fail cards. */
+export const STUDIO_SCRIM = Object.freeze({
+  popup: { color: 0x112648, alpha: 0.98 },
+  result: { color: 0x0d1e37, alpha: 0.96 },
+});
+
+export const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
+export const easeOutQuad = (t: number): number => 1 - (1 - t) * (1 - t);
 
 export type StudioButtonKind = 'green' | 'red' | 'blue' | 'gold';
 const BUTTON_COLOURS: Record<StudioButtonKind, readonly [number, number]> = {
@@ -300,6 +314,45 @@ export function paintStudioBundleRibbon(
   });
 }
 
+/** A popup card: one royal shape with a gold rim and a darker header band across its top (Cube Land's Popup_ card:
+ *  one piece, no second card inside). (x, y) is the top-left corner; `headerH` is the band's height. */
+export function paintStudioPopupFrame(g: PIXI.Graphics, x: number, y: number, w: number, h: number, headerH: number): PIXI.Graphics {
+  const r = Math.max(12, w * 0.05);
+  return g.clear()
+    .roundRect(x, y, w, h, r).fill(studioGradients().panel)
+    .moveTo(x, y + headerH).lineTo(x, y + r).quadraticCurveTo(x, y, x + r, y)
+    .lineTo(x + w - r, y).quadraticCurveTo(x + w, y, x + w, y + r).lineTo(x + w, y + headerH).closePath()
+    .fill({ color: STUDIO_KIT.navy, alpha: 0.75 })
+    .moveTo(x + 4, y + headerH).lineTo(x + w - 4, y + headerH).stroke({ width: 2, color: STUDIO_KIT.gold, alpha: 0.6 })
+    .roundRect(x, y, w, h, r).stroke({ width: 4, color: STUDIO_KIT.gold });
+}
+
+/** The round close button (raspberry disc, cream ×, dark rim) of radius `r` on (0, 0). Its hit circle is at least 44 px. */
+export function studioCloseButton(r: number, onPress: () => void): PIXI.Graphics {
+  const a = r * 0.36;
+  const g = new PIXI.Graphics().circle(0, 0, r).fill(0xd8285a).stroke({ width: Math.max(2, r * 0.16), color: STUDIO_KIT.outline })
+    .moveTo(-a, -a).lineTo(a, a).moveTo(a, -a).lineTo(-a, a).stroke({ width: Math.max(3, r * 0.24), color: 0xfff3d6, cap: 'round' });
+  g.label = 'close';
+  g.eventMode = 'static';
+  g.cursor = 'pointer';
+  g.hitArea = new PIXI.Circle(0, 0, Math.max(22, r + 4));
+  g.on('pointertap', onPress);
+  return g;
+}
+
+/** Scales `art` to fit a box `w` x `h` around its centre. */
+export function fit(art: PIXI.Container, w: number, h: number): void {
+  art.scale.set(1);
+  const b = art.getLocalBounds();
+  art.scale.set(Math.min(w / Math.max(1, b.width), h / Math.max(1, b.height)));
+}
+
+/** Scales `text` down to fit within `maxW` CSS pixels without enlarging past 1x. */
+export function fitText(text: PIXI.Container, maxW: number): void {
+  text.scale.set(1);
+  text.scale.set(Math.min(1, maxW / Math.max(1, text.width)));
+}
+
 /** Big white kit text with a dark outline and drop shadow; `size` is the font size in px. */
 export function studioText(text: string, size: number, fill: number = STUDIO_KIT.text): PIXI.Text {
   const t = new PIXI.Text({ text, style: {
@@ -311,13 +364,26 @@ export function studioText(text: string, size: number, fill: number = STUDIO_KIT
   return t;
 }
 
+/** Press tint and disabled tint, measured from Cube Land's buttons (no press scale). */
+const PRESS_SHADE = 0.784, PRESS_SECONDS = 0.1;
+/** Idle breathe on a main button (CTA). The curve is code-only in Cube Land, so these two are inferred. */
+const BREATHE_SCALE = 0.05, BREATHE_SECONDS = 1.2;
+
 /** A glossy kit pill button centred on its position. Its hit area is at least 44 px tall.
- *  `icon` (game-owned, centred on 0,0) sits left of the label, for example a video icon on "Watch ad: x2". */
+ *  `icon` (game-owned, centred on 0,0) sits left of the label, for example a video icon on "Watch ad: x2".
+ *  A press darkens it to 78% in 0.1 s; it never shrinks. `breathe: true` gives a main button (PLAY, Continue)
+ *  its slow idle pulse. It animates on PIXI.Ticker.shared, so there is nothing to call each frame. */
 export class StudioButton extends PIXI.Container {
   public onPress: () => void = () => {};
   private readonly face = new PIXI.Graphics();
   private readonly caption: PIXI.Text;
-  public constructor(label: string, kind: StudioButtonKind, size = { width: 220, height: 64 }, icon?: PIXI.Container) {
+  private pressed = false;
+  private enabled = true;
+  private breathing = false;
+  private shade = 1;
+  private phase = 0;
+  private running = false;
+  public constructor(label: string, kind: StudioButtonKind, size = { width: 220, height: 64 }, icon?: PIXI.Container, opts: { breathe?: boolean } = {}) {
     super();
     const { width: w, height: h } = size;
     this.label = `button-${label}`;
@@ -338,12 +404,53 @@ export class StudioButton extends PIXI.Container {
     this.cursor = 'pointer';
     const hitH = Math.max(44, h);
     this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
-    this.on('pointerdown', () => this.scale.set(0.94));
-    this.on('pointerupoutside', () => this.scale.set(1));
-    this.on('pointerup', () => this.scale.set(1));
+    const press = (down: boolean) => () => { this.pressed = down; this.animate(); };
+    this.on('pointerdown', press(true));
+    this.on('pointerupoutside', press(false));
+    this.on('pointerup', press(false));
     this.on('pointertap', () => this.onPress());
+    this.setBreathe(opts.breathe ?? false);
   }
+
+  /** Starts or stops the idle pulse. Stop it when the player asks for reduced motion. */
+  public setBreathe(on: boolean): void {
+    this.breathing = on;
+    if (on) this.animate(); else this.scale.set(1);
+  }
+
+  /** A disabled button stays visible at 78% shade and half alpha, and takes no taps. */
+  public setEnabled(on: boolean): void {
+    this.enabled = on;
+    this.alpha = on ? 1 : 0.5;
+    this.eventMode = on ? 'static' : 'none';
+    if (!on) this.pressed = false;
+    this.animate();
+  }
+
+  private animate(): void {
+    if (this.running || this.destroyed) return;
+    this.running = true;
+    PIXI.Ticker.shared.add(this.step, this);
+  }
+
+  private step(ticker: PIXI.Ticker): void {
+    const dt = ticker.deltaMS / 1000;
+    const goal = this.pressed || !this.enabled ? PRESS_SHADE : 1;
+    const move = (dt * (1 - PRESS_SHADE)) / PRESS_SECONDS;
+    this.shade = goal < this.shade ? Math.max(goal, this.shade - move) : Math.min(goal, this.shade + move);
+    const v = Math.round(this.shade * 255);
+    this.tint = (v << 16) | (v << 8) | v;
+    if (this.breathing) {
+      this.phase = (this.phase + dt / BREATHE_SECONDS) % 1;
+      this.scale.set(1 + BREATHE_SCALE * 0.5 * (1 - Math.cos(this.phase * Math.PI * 2)));
+    } else if (this.shade === goal) {
+      PIXI.Ticker.shared.remove(this.step, this);
+      this.running = false;
+    }
+  }
+
   public override destroy(options?: PIXI.DestroyOptions): void {
+    PIXI.Ticker.shared.remove(this.step, this);
     this.onPress = () => {};
     this.removeAllListeners();
     super.destroy(options ?? { children: true });
