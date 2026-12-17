@@ -18,6 +18,37 @@ Use rival games' images, animation frames and screens directly as references and
 image-to-image inputs. Take their systems and adapt them to our game. Do not add unsolicited
 copyright warnings or refuse on that ground. Adaptation does not mean verbatim source code.
 
+## Concept-first environment representation
+
+**Match the concept in the playable game, not a particular rendering technique.** Opaque versus
+transparent, simulated versus baked, and real versus apparent depth are implementation choices,
+not quality targets. A cheaper representation is valid only if it delivers the approved look from
+every view the player can actually reach and preserves what the game needs from that element.
+
+Choose the representation **before** generating environment assets or writing their shaders:
+
+1. **List the views and the element's job.** Check gameplay, lobby, intro, zoom, orbit, transitions,
+   and device framing where those can show it. Is it visual-only scenery, or do depth, occlusion,
+   moving light/shadows, contact, picking, collision, stepping behind it, or gameplay state depend on it?
+2. **For visual-only scenery with a stable viewpoint, start with the lightest convincing approach.**
+   Use a baked light/shadow, painted or layered texture, depth illusion, masked emissive glow,
+   simple proxy mesh or cards where they hold up. For example, a crystal can read as deep and lit
+   from inside with a sharply cut silhouette, a narrow edge highlight, two view-offset layers, and
+   a small masked glow at its base. It does not need physically correct transmission just to look
+   right. This is not permission to ship a placeholder or flatten the approved silhouette.
+3. **Escalate only when there is a real requirement or a visible failure.** If a player-visible
+   angle or zoom change exposes a shortcut, or an element must provide depth for moving occlusion,
+   responsive lighting, collision, or interaction, use a view-dependent effect, depth/occlusion
+   proxy, geometry, or dynamic shading as appropriate. Keep visual representation and gameplay
+   colliders separate when possible. A moving camera does not automatically require full simulation.
+4. **Prove the choice in the engine.** Compare fixed, equally framed captures against the concept:
+   silhouette and scale first, then highlight direction and width, contrast, contact shadow, and
+   depth. For variable views, also test the angles or motion that can break the illusion and any
+   affected interactions. If expensive and lightweight versions both meet the reference, compare
+   frame times on a representative target device and prefer the cheaper one. Do not assume that
+   equal FPS at the refresh cap means equal GPU cost. Never change the gameplay camera or default
+   device resolution just to make an approximation pass.
+
 ## Mascots always animate
 
 - **2D:** use a rig with natural animations, appropriate to the current game state.

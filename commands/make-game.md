@@ -4,6 +4,10 @@ description: Make or change a game with ongame; clarify complex requests when ne
 ---
 
 Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change.
+Before preparing environment assets for a new or existing game, apply
+[concept-first environment representation](../skills/game-design/visual-quality.md#concept-first-environment-representation):
+match the concept in the actual playable views, and build real depth or a more capable proxy only
+where viewpoint, lighting, interaction or gameplay needs it. This is a build decision, not a phase or approval gate.
 Read [Required play evidence](../skills/game-design/required-evidence.md) before the final play gate.
 
 

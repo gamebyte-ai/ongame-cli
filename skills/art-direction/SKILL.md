@@ -17,6 +17,8 @@ whose look is still being decided (that is the concept step, `pattern:art-direct
    including its audit, its control matrix and its coverage sweep.
 2. Write the rules to `docs/ART_DIRECTION.md` in the game directory before changing code, with the invariants the pass must
    not move. Show the user the audit page and the rules before generating anything.
+   For scenery, record the views and any need for real depth or interaction before choosing a
+   representation; use [concept-first environment representation](../game-design/visual-quality.md#concept-first-environment-representation).
 3. Keep the control matrix as a script in the game, so a later change can be checked against the same rules.
 
 Deliver a before/after page for every changed screen, the matrix result and an open-issues list. A link means a
