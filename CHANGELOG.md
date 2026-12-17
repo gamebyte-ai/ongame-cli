@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.7.155 — 2026-12-17
+
+- **Shop bundle card standard (`skills/game-design/shop-bundles.md`, `studio-ui-kit`):**
+  - Codified the two-zone Shop bundle card layout from the Cube Land reference (`com.rotatelab.cubeblast` 0.6.7):
+    thick saturated outer frame, luminous upper showcase (`ContentBg`) with masked rotating single-shape radial
+    `FillGradient` light rays + 3–4 `StudioRewardSparkle` glints + high-contrast outlined coin readout, deeper or
+    warmer lower deck (`BottomPayArea`) with sub-item pills and a high-contrast `>= 44 px` green Buy CTA, overlapping
+    top ribbon, and 4 measured Cube Land tier palettes (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`).
+  - Added `STUDIO_BUNDLE_THEMES`, `studioBundleGradients`, `paintStudioBundleCard`, `paintStudioBundleRibbon`,
+    and `STUDIO_KIT.coinGold` (`#ffd300`) to `skills/studio-ui-kit/shell/studioKitTheme.ts`, plus the reusable
+    `StudioShopBundleCard` class in `skills/studio-ui-kit/shell/studioScreens.ts`.
+  - Wired Shop bundle guidance into `skills/game-design/game-rules.md`, `skills/game-design/visual-quality.md`,
+    `skills/studio-ui-kit/SKILL.md`, `skills/game-code/SKILL.md`, `skills/phases/polish/SKILL.md`, and
+    `commands/make-game.md`.
+- **Audio and music transition standard (`skills/game-design/sound.md`, `skills/phases/audio/SKILL.md`):**
+  - Codified smooth 400–500 ms Lobby↔Gameplay BGM fade-out→midpoint→fade-in (or crossfade), modal/Shop/Settings
+    BGM stability, End-Card audio continuity (never jumping abruptly to `music-menu` while the End Card is open,
+    ducking via timed `setMusicVolume` ramp or `stopMusic({ fadeOutMs: 450 })`), win fanfare + 3-beat reward claim
+    SFX (`coin-flow-start`, `coin-flow-arrive`, `coin-collect`), SFX tail preservation across transitions (never
+    cutting active `playSfx` channels), independent persisted Music/SFX toggles, and seamless loop verification.
+  - Wired audio transition rules into `skills/game-design/game-rules.md`, `skills/game-code/SKILL.md`,
+    `skills/soft-launch-end-card/SKILL.md`, `skills/scene-transitions/SKILL.md`, `skills/phases/polish/SKILL.md`,
+    and `commands/make-game.md`.
+
 ## 1.7.154 — 2026-12-16
 
 - `soft-launch-end-card`: upgraded the pre-end-card logo transition and end-card coin physics in

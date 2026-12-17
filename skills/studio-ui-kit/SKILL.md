@@ -34,23 +34,33 @@ with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
 | `gold` | `#ffcf3f` | frames, titles, progress bar |
 | `green` / `red` / `blue` | `#45cf3d` / `#f0524a` / `#3b93ff` | go, stop and ad buttons |
 
-- `paintStudioBackdrop`, `paintStudioPanel` and `paintStudioRibbon` each draw one shape with one gradient
-  fill (`skills/gradients/SKILL.md`).
+- `paintStudioBackdrop`, `paintStudioPanel`, `paintStudioRibbon`, `paintStudioBundleCard` and
+  `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`).
+- `STUDIO_BUNDLE_THEMES` provides the 4 Shop bundle tier palettes measured from Cube Land
+  (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) and `STUDIO_KIT.coinGold`
+  (`#ffd300`) for hero gold/sparkle accents.
 - `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
 - `STUDIO_COPY` holds the default words. Localise them; keep the win title "Perfect!".
 
-## 3. The four screens (`studioScreens.ts`)
+## 3. The four screens and Shop bundle cards (`studioScreens.ts`)
 
 Each class is the look only. Flow, real loading progress, transitions and counters stay in their
 templates. Every slot is game-owned art centred on (0, 0). A missing slot shows the kit backdrop.
 Call `resize` on every layout change.
 
-| screen | class | game-owned slots |
+| screen / card | class | game-owned slots |
 |---|---|---|
 | Splash | `StudioSplash` | `logo`, `backdrop`; drive `setProgress` from `template:shell-splash` |
 | Lobby | `StudioLobby` | `avatar`, `backdrop`, `levelArt`; mount counters at `chipSlots` |
 | Win | `StudioResultCard('win')` | `coin`, `adIcon`; options `stars`, `reward` |
 | Fail | `StudioResultCard('fail')` | `coin`, `loss`; options `continueOffer`, `lives` |
+| Shop bundle | `StudioShopBundleCard` | `heroArt`, `coinIcon`, `items[]`; options `title`, `priceLabel`, `theme`, `coins`, `badge` |
+
+- **Shop bundle cards (`StudioShopBundleCard`):** implements the two-zone bundle standard in
+  `skills/game-design/shop-bundles.md`. Pass either a `STUDIO_BUNDLE_THEMES` key (distinct per stacked
+  tier) or a custom `StudioBundleTheme` object matched to `docs/ART_DIRECTION.md`. Call `card.update(dt)`
+  each frame while the Shop is open, `card.setReducedMotion(true)` when reduced motion is enabled, and
+  wire `card.onBuy` to the store purchase flow.
 
 - Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
 - Win buttons: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.

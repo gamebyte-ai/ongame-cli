@@ -115,7 +115,9 @@ modal is built in), `template:shell-spine` (panel map + routing + intent bus), `
 `template:ui-currency-chip`,
 `template:platform-viewport` (safe area + clamped DPR), `template:platform-ui-registry` (the hit-area surface
 the gate reads), `template:core-audio`, `template:core-save`, `template:core-diagnostics`, and
-`template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy.
+`template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy
+(when building a Shop with featured bundles, follow `skills/game-design/shop-bundles.md` and `StudioShopBundleCard`
+in `skills/studio-ui-kit/`).
 
 **Adapt, keep the rationale.** They are frames, not prescriptions: the comments say which lines are
 load-bearing and why — each is an incident someone already paid for, so carry them into your version instead
@@ -142,10 +144,12 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
   `.onPress(...)`. Title with `LabelComponent`.
 
 ## Sub-phase 3 — Settings (sound on/off, theme)
-- Ready-made `SettingsBinding` + `SettingsPopupView`: **automatically** binds the `sfx`/`music` (boolean) +
-  `sfxVolume`/`musicVolume` (0–100) fields to `AudioService`
-  (`setSfxMute(!v)` / `setSfxVolume(v/100)`), values persist via `StorageService`.
-  `addModule(new SettingsBinding())` + open from `MainScreenEvents.onSettingsClick`.
+- Ready-made `SettingsBinding({ audioFields: true })` + `SettingsPopupView`: binds two independent persisted toggles —
+  `sfx` and `music` (boolean) plus `sfxVolume`/`musicVolume` (0–100) — to `AudioService`
+  (`setSfxMute(!v)` / `setMusicMute(!v)` / `setSfxVolume(v/100)` / `setMusicVolume(v/100)`), persisted via
+  `StorageService` by `SettingsManager` (never merge Music and SFX into one mute switch; see
+  `skills/game-design/sound.md`). `addModule(new SettingsBinding({ audioFields: true }))` + open from
+  `MainScreenEvents.onSettingsClick`.
 - Adapt `template:shell-settings` (through `template:core-audio` + `template:core-save`, settings in their OWN save
   slot). Call `knowledge_get({ key: "pattern:shell-contract" })` for the settings design rules. If it returns empty, continue with your own judgment.
 - If an extra field is needed, add `SettingsBooleanField`/`SettingsNumberField` to `SettingsModel`
@@ -209,6 +213,8 @@ improvise a half-version), and continue.
   menu→game SLIDE. Collect into the scaffold's `<GameName>Config.transitions` (the renamed `MyGameConfig` from the
 - In-view micro-transition: element stagger in the `onEnter(transition)`/`onExit(transition)` hooks; popup
   `onClose(done)` → call `done()` when the fade-out completes. Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juice/motion recipes (easing standard). If it returns empty, continue with your own judgment.
+- **Audio continuity on transitions (`skills/game-design/sound.md` section 4–5):** trigger BGM fades at the
+  Lobby↔Gameplay transition midpoint, leave BGM untouched on modal overlays, and keep active SFX tails alive.
 
 ## Sub-phase 7 — Background (gradient / parallax)
 - Static gradient or texture background at the very bottom of `HudLayer.Content` (one rect with a Pixi
@@ -260,6 +266,8 @@ improvise a half-version), and continue.
   `StudioRewardSparkle` from `skills/studio-effects/SKILL.md`: each glint picks its own place, size, wait and spin.
   A static glint, a baked shine or glints on a fixed loop are not done.
 - The win card's "Watch ad: x2" follows the Cube Land rules (`skills/game-services/SKILL.md`): from level 11 only.
+- **End-card audio continuity (`skills/game-design/sound.md` section 5):** duck or fade gameplay BGM for the win
+  fanfare and 3-beat reward claim SFX, never jump to `music-menu` while the End Card is open, and preserve SFX tails.
 - Buttons: `ButtonComponent({label:'RETRY'})` → state reset + `createScreen(GameScreen)`;
   `ButtonComponent({label:'MENU'})` → `createScreen(MainMenu)`. Panel gsap pop-in in `onOpen`.
 

@@ -131,6 +131,9 @@ endCard.update(dt);
 - Every soft glow, radial flash, button face and bar fill uses **one shape with one `FillGradient`** (`skills/gradients/SKILL.md`).
 - Honour `prefers-reduced-motion` via `endCard.setReducedMotion(true)`.
 - An optional rewarded-ad offer must always state `Watch ad` and name its reward (`normalizeWatchAdLabel` enforces this).
+- **End-card audio continuity (`skills/game-design/sound.md` section 5):** keep the gameplay audio context while the
+  End Card is open (duck/fade gameplay BGM for the win fanfare and 3-beat reward claim SFX, never jump to `music-menu`,
+  and let active SFX tails finish across Continue/Next).
 - Call `endCard.hide()` on screen exit and `endCard.destroy()` on teardown so no listener or gradient leaks.
 
 ## 4. Opting out for a custom end-card design
