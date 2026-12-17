@@ -270,6 +270,7 @@ export class StudioResultCard extends PIXI.Container {
   private readonly ribbon = new PIXI.Graphics();
   private readonly title = new PIXI.Container();
   private readonly letters: PIXI.Text[] = [];
+  private readonly titleWidth: number;
   private readonly body = new PIXI.Container();
   private readonly buttons: StudioButton[] = [];
   private readonly sparkleLayer = new PIXI.Container();
@@ -299,6 +300,7 @@ export class StudioResultCard extends PIXI.Container {
       x += adv;
     }
     for (const t of this.letters) t.x -= x / 2;
+    this.titleWidth = x; // the rest width; the letters start at 2x while they type in
     this.glow.alpha = 0;
     this.confettiLayer.eventMode = this.glow.eventMode = 'none';
     this.scrim.eventMode = 'static'; // swallows taps on the game behind
@@ -453,7 +455,7 @@ export class StudioResultCard extends PIXI.Container {
     const band = cw * (win ? 0.78 : 0.74);
     paintStudioRibbon(this.ribbon, cx, top + 6, band, win ? 70 : 54);
     this.title.position.set(cx, top + 2);
-    fitText(this.title, band - 24);
+    this.title.scale.set(Math.min(1, (band - 24) / this.titleWidth));
     let y = top + (win ? 100 : 110);
     for (const c of this.body.children) {
       if (c.label?.startsWith('star-')) {
@@ -470,8 +472,11 @@ export class StudioResultCard extends PIXI.Container {
     const shown = this.buttons.filter(b => b.visible);
     if (win) {
       // Claim and Claim 2X side by side (Cube Land); Continue alone sits in the middle.
-      const by = top + ch - 56, gap = 150;
-      shown.forEach((b, i) => b.position.set(cx + (shown.length === 1 ? 0 : (i - 0.5) * gap), by));
+      const by = top + ch - 56, bw = Math.min(140, (cw - 34) / 2);
+      shown.forEach((b, i) => {
+        b.setWidth(bw);
+        b.position.set(cx + (shown.length === 1 ? 0 : (i - 0.5) * (bw + 10)), by);
+      });
     } else {
       y = Math.max(y + 10, top + ch - 30 - shown.length * 70);
       for (const b of shown) { b.position.set(cx, y + 30); y += 70; }

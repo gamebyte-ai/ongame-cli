@@ -377,39 +377,44 @@ export class StudioButton extends PIXI.Container {
   public onPress: () => void = () => {};
   private readonly face = new PIXI.Graphics();
   private readonly caption: PIXI.Text;
+  private readonly h: number;
   private pressed = false;
   private enabled = true;
   private breathing = false;
   private shade = 1;
   private phase = 0;
   private running = false;
-  public constructor(label: string, kind: StudioButtonKind, size = { width: 220, height: 64 }, icon?: PIXI.Container, opts: { breathe?: boolean } = {}) {
+  public constructor(label: string, private readonly kind: StudioButtonKind, size = { width: 220, height: 64 },
+    private readonly icon?: PIXI.Container, opts: { breathe?: boolean } = {}) {
     super();
-    const { width: w, height: h } = size;
+    this.h = size.height;
     this.label = `button-${label}`;
-    const lip = Math.round(h * 0.1);
-    this.face.roundRect(-w / 2, -h / 2 + lip, w, h - lip, h * 0.3).fill(BUTTON_COLOURS[kind][1])
-      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients()[kind]).stroke({ width: 3, color: STUDIO_KIT.goldEdge })
-      .roundRect(-w / 2 + 8, -h / 2 + 5, w - 16, (h - lip) * 0.36, h * 0.18).fill({ color: 0xffffff, alpha: 0.28 });
-    this.caption = studioText(label, Math.round(h * 0.42));
-    const gap = icon ? icon.width + 8 : 0;
-    this.caption.scale.set(Math.min(1, (w - 24 - gap) / this.caption.width));
-    this.caption.position.set(gap / 2, -lip / 2);
+    this.caption = studioText(label, Math.round(this.h * 0.42));
     this.addChild(this.face, this.caption);
-    if (icon) {
-      icon.position.set(this.caption.x - this.caption.width / 2 - 8 - icon.width / 2, -lip / 2);
-      this.addChild(icon);
-    }
+    if (icon) this.addChild(icon);
+    this.setWidth(size.width);
     this.eventMode = 'static';
     this.cursor = 'pointer';
-    const hitH = Math.max(44, h);
-    this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
     const press = (down: boolean) => () => { this.pressed = down; this.animate(); };
     this.on('pointerdown', press(true));
     this.on('pointerupoutside', press(false));
     this.on('pointerup', press(false));
     this.on('pointertap', () => this.onPress());
     this.setBreathe(opts.breathe ?? false);
+  }
+
+  /** Repaints the button at a new width, e.g. when its card narrows on a small phone. */
+  public setWidth(w: number): void {
+    const h = this.h, lip = Math.round(h * 0.1);
+    this.face.clear().roundRect(-w / 2, -h / 2 + lip, w, h - lip, h * 0.3).fill(BUTTON_COLOURS[this.kind][1])
+      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients()[this.kind]).stroke({ width: 3, color: STUDIO_KIT.goldEdge })
+      .roundRect(-w / 2 + 8, -h / 2 + 5, w - 16, (h - lip) * 0.36, h * 0.18).fill({ color: 0xffffff, alpha: 0.28 });
+    const gap = this.icon ? this.icon.width + 8 : 0;
+    fitText(this.caption, w - 24 - gap);
+    this.caption.position.set(gap / 2, -lip / 2);
+    this.icon?.position.set(this.caption.x - this.caption.width / 2 - 8 - this.icon.width / 2, -lip / 2);
+    const hitH = Math.max(44, h);
+    this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
   }
 
   /** Starts or stops the idle pulse. Stop it when the player asks for reduced motion. */
