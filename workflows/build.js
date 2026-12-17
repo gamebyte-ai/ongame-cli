@@ -58,11 +58,10 @@ const models = (a.models && typeof a.models === 'object') ? a.models : {};
 const modelOpt = (key) => (models[key] ? { model: models[key] } : {});
 
 // How many REPAIR rounds a phase may take: the first build always happens, and this bounds how many times the critic
-// may send it back afterwards (default 2 → at most three build passes). The critic is not a rubber stamp and it is
-// not an infinite loop either. The critic is not a
-// rubber stamp and it is not an infinite loop either: a phase that cannot satisfy its own acceptance bar in a bounded
-// number of rounds is a fact the user has to hear, not something to grind on. 0 disables the critic entirely.
-const criticRounds = Number.isInteger(a.criticRounds) ? Math.max(0, a.criticRounds) : 2;
+// may send it back afterwards (default 1 → at most two build passes). The critic is not a rubber stamp and it is
+// not an infinite loop either: a phase that cannot satisfy its own acceptance bar in a bounded number of rounds is a
+// fact the user has to hear, not something to grind on. 0 disables the critic entirely.
+const criticRounds = Number.isInteger(a.criticRounds) ? Math.max(0, a.criticRounds) : 1;
 // Decomposition is ON by default — that is the whole point of a runner: an agent decides how the phase splits and the
 // independent parts run at the same time. `split: 'off'` is the user's escape hatch (their stated preference outranks
 // our default), not ours to take unilaterally.

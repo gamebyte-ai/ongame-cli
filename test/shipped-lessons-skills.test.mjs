@@ -34,10 +34,12 @@ for (const [name, namer] of SKILLS) {
   });
 }
 
-test('publish runs the latest-line check and the full live diff', () => {
+test('publish runs the latest-line check and one post-upload live diff without onboarding', () => {
   const text = flat(read('commands/publish.md'));
   assert.ok(text.includes('skills/game-verify/line-check.mjs {gameDir}'));
   assert.ok(text.includes('skills/game-verify/live-diff.mjs {gameDir}/dist <publicUrl>'));
+  assert.equal(text.match(/skills\/game-verify\/live-diff\.mjs/g)?.length ?? 0, 1);
+  assert.ok(!text.includes('**Fresh onboarding.**'));
 });
 
 test('publish uploads by publishId and keeps raw slots only for an older client', () => {

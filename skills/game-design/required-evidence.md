@@ -4,6 +4,11 @@ Apply [the common game rules](game-rules.md) to new games and later changes. The
 its own evidence from the final built files. Do not write a passing report or change a reference to make
 an unwanted result disappear. These checks do not add automatic workflow or phase approval gates.
 
+**Store builds only for onboarding and visual-reference suites.** Skip `onboarding.model.json` /
+`playOnboarding` runs and `visual_reference_capture` / `visual_reference_register` during normal web builds,
+prototypes, and test publishes — they are store-release checks (`store-build` / `store-submit`) or run when
+explicitly requested. Normal web builds only need the single `play_gate` + `play_review` pass below.
+
 ## Guided play and measured unlocks
 
 Save `onboarding.model.json` at the game root using the schema in [onboarding.md](onboarding.md).

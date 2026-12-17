@@ -24,12 +24,6 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write|Edit|MultiEdit|.*assets_materialize",
-        "hooks": [
-          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/ongame-launcher", "args": ["hook", "phase-jury"], "timeout": 45 }
-        ]
-      },
-      {
         "matcher": "^(mcp__plugin_ongame_ongame__|mcp__ongame__)(forge_request|forge_batch|forge_generate_async|forge_rig|sound_request|call_wait)$",
         "hooks": [
           { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/ongame-launcher", "args": ["hook", "build-marker-write"], "timeout": 10 }

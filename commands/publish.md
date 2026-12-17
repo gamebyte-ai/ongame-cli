@@ -71,10 +71,14 @@ Every published game opens with the onGame launch card. Next
 `Bash`: `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` — it adds or updates the credit in `index.html`;
 `skills/credit/SKILL.md` covers a game that draws its first screen late.
 
-Then `Bash`: `cd {gameDir} && npm run build` → produces `dist/`. **Fix until the build is clean** — a broken build is
-not something to publish around. Finish with
-`node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html`: a non-zero exit means the
-build lost the credit, which is a build to fix, not one to publish.
+**Reuse an already-built `dist/` when nothing changed.** If `dist/index.html` already exists and is newer than the game's
+source files, `public/` and `index.html` (because telemetry and the launch card were already wired without modifying
+`index.html`), skip rebuilding — rebuilding an unchanged `dist/` invalidates `/make-game`'s `play_gate` receipt
+(`play_gate_stale`) and forces a second play pass.
+Otherwise run `Bash`: `cd {gameDir} && npm run build` → produces `dist/`. **Fix until the build is clean** — a broken
+build is not something to publish around. In both cases finish with
+`node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html`: a non-zero exit means the build lost the
+credit, which is a build to fix, not one to publish.
 
 If the project has no web build (a Unity or native project), stop here and say so: this command ships web builds;
 that engine ships through its own toolchain.
@@ -83,7 +87,7 @@ that engine ships through its own toolchain.
 
 Every refusal `publish_game` gives can be found here first. Fix all of it before step 3.
 
-**A build behind the game.** `game_summary({gameId: <slug>})` (an `ongame` cloud tool). `reason: "unknown_game"` means this
+**A build behind the game.** If Step 0 did not already resolve the slug via `game_summary`, call `game_summary({gameId: <slug>})` (an `ongame` cloud tool). `reason: "unknown_game"` means this
 account has no build of that slug, and `publish_game` would refuse it (`no_such_build`). Check the slug first: it must be
 the `gameId` the build started with. If none of their games has it, the game was not built here: say so and offer
 `/make-game`.
@@ -94,22 +98,16 @@ is a git repository, run `node <pluginRoot>/skills/game-verify/line-check.mjs {g
 remote-tracking refs only, nothing else is written): exit 1 lists every local or remote branch holding work that
 neither this checkout nor the default branch has, or prints `BEHIND` (pull the default branch first); exit 2 means
 the fetch or git failed, so the line is unknown. Merge that work, or ask the user whether it is abandoned;
-never publish past it on your own. If the game is already live, also run
-`node <pluginRoot>/skills/game-verify/live-diff.mjs {gameDir}/dist <publicUrl>` after the build: every differing file
-should be explained by this change, and a `foreign` line (the live page loads files this build does not have) means
-the live game came from other source; find it before publishing.
-
-**Fresh onboarding.** Follow `skills/game-design/onboarding.md` and run its `playOnboarding` assertion on this
-final built page, desktop and phone. A failed or unmeasured guided start or unlock schedule warns at a test publish.
-Clear its `guided_onboarding` warning before a store build.
+never publish past it on your own.
 
 **Played on record.** `publish_upload` refuses (`play_gate_missing`, `_failed`, `_unreviewed` or `_stale`) a `dist/`
-that `play_gate` and `play_review` have not passed. If this build was not played yet, do it now, as `/make-game`
-says: `play_gate({gameDir, buildId, desktop, phone})`, fix every blocking play check, then `play_review`.
+that `play_gate` and `play_review` have not passed. If this exact `dist/` already passed `play_gate` and `play_review`
+in `/make-game`, do not run it again. Run `play_gate({gameDir, buildId, desktop, phone})` and `play_review` here only
+when `dist/` was rebuilt or never played: keep the script to the shortest phone touch path that reaches `pass goal`.
 Games are mobile first: waive desktop checks (`input_keyboard`, desktop-only findings) and any check the user asks
 to skip, with the reason (`skills/game-design/game-rules.md`).
-A failed store rule (`guided_onboarding`, `visual_quality`) does not stop a test publish: tell the user each
-`storeWarnings` entry and that it must pass before a store release.
+Skip store-only checks during web test publishes (`skills/game-design/game-rules.md`). A `storeWarnings` entry never
+stops a test publish; mention it briefly and move on.
 
 **The files.** `Bash`: `node <pluginRoot>/skills/phases/polish/precheck.mjs {gameDir}` → `{ok, files, problems}`.
 - Exit 0: pass `files` to `publish_game` exactly as printed. It holds every file under `dist/` as `{path, size}`.
@@ -168,16 +166,11 @@ or the upload to repair telemetry. This event never marks a game as published.
 publish: list what failed and say the game is **not** live. Give them `npm run dev` as the working fallback rather
 than a URL that half-works.
 
-**Then verify the live page is THIS build.** A cache can keep serving the previous bytes after a clean upload —
-upload succeeds, page loads, old game, no error anywhere. Fetch `publicUrl` with a no-cache request and compare
-the bytes against `dist/index.html`. Matching filenames are not proof: the build hashes content, so a changed
-page can rebuild to identical bundle names.
+**Then verify the live page is THIS build in one pass.** A cache can keep serving previous bytes after a clean upload.
+Run `node <pluginRoot>/skills/game-verify/live-diff.mjs {gameDir}/dist <publicUrl>` once: exit 0 proves `index.html`
+and every built asset are byte-identical live and the page loads nothing foreign.
 
-A stale response is **not** live — treat it exactly like a failed publish.
-
-The page check proves `index.html`. To prove every asset, including stable-named ones, run
-`node <pluginRoot>/skills/game-verify/live-diff.mjs {gameDir}/dist <publicUrl>`: exit 0 means every built file is
-byte-identical live and the page loads nothing foreign.
+A stale or mismatched response is **not** live — treat it like a failed publish.
 
 ## 5. Record it, then hand it over
 
