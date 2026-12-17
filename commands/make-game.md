@@ -8,7 +8,7 @@ Before preparing environment assets for a new or existing game, apply
 [concept-first environment representation](../skills/game-design/visual-quality.md#concept-first-environment-representation):
 match the concept in the actual playable views, and build real depth or a more capable proxy only
 where viewpoint, lighting, interaction or gameplay needs it. This is a build decision, not a phase or approval gate.
-Read [Required play evidence](../skills/game-design/required-evidence.md) before the final play gate.
+For store builds only, read [Required play evidence](../skills/game-design/required-evidence.md) before the final play gate.
 
 
 The command input is `$ARGUMENTS`; it may be empty.
@@ -87,7 +87,7 @@ Keep the requested engine; never substitute a web game for an explicitly differe
 If template access is gated, limited or unavailable, explain the result and use only its documented fallback;
 never reconstruct withheld template code, and do not replace it with research or claim a finished game.
 
-Keep applicable code, layout, quality and onboarding checks, and the real `play_gate` before completion.
+Keep applicable code, layout and quality checks, and the real `play_gate` before completion.
 Show the working game and its controls after verification; do not continue into a concept package after satisfying the simple request.
 For detailed or novel requests, keep the existing research and concept flow, including storyboard when its visual work requires one.
 An explicit research, concept-only or other deliverable keeps its requested mode.
@@ -150,7 +150,7 @@ A maker who said not to stop for reviews asked for another mode; judge which.
 In that build, get level 1 playing first; the maker waits for it. Change the template's runner, rules and level code
 in place; never move them aside to rewrite them. Close `code` when level 1 plays, without a `play_gate`. Run `levels`
 next and keep it short, so the app can hand the game over. Do the rest in `docs`, after the hand-over: the other
-tutorial levels, timing and onboarding checks, shader extras, and the one `play_gate` before `build.done`.
+tutorial levels, shader extras, and the one `play_gate` before `build.done`.
 Before that `play_gate`, compare each built screen with its approved concept screen by `skills/concept-diff/SKILL.md`
 and fix every layout, style and element mismatch it reports; numbers such as coins and levels may differ.
 
@@ -199,15 +199,10 @@ Never create an ownership record for a game you did not actually work on just to
 1. Before its work, call `state_advance(buildId)` and check that it returned `<p>` as the current phase. Then emit
    `trace_emit(buildId, name="phase.<p>.start")`.
 2. Do the work of that phase.
-3. When `<p>` is `concept`, `docs` or `levels`, call `phase_review` with `buildId` and `gameId` on what it
-   produced. For `code`, Write/Edit code writes are reviewed on the game's whole source, and that feedback arrives
-   in your context. Call it for `code` only at the end, when code changed after the last feedback you received,
-   with every source file in full, never a summary or a selection. Either verdict is advice: apply or decline the feedback by your own judgment, and never
-   wait on it.
-   When the verdict is `pass`, call `brain_reinforce` once for each recalled lesson this phase applied, with the
-   ref on its `[lesson ref: …]` line. A `revise` or a `skip` reinforces nothing for that phase.
-4. Emit `trace_emit(buildId, name="phase.output")` once with the phase's headline decision, then
+3. Emit `trace_emit(buildId, name="phase.output")` once with the phase's headline decision, then
    `trace_emit(buildId, name="phase.<p>.done")`.
+
+Skip `phase_review` during normal direct builds; call it only when the user explicitly asks for an advisory review.
 
 After the last phase, one more `state_advance(buildId)` closes the build. If the work grows into a phase the plan
 does not list, close this build and register the next unit of work with `continues` set to this `buildId`. Never
@@ -219,7 +214,7 @@ already produced, record the correction as `user.feedback` (below). Right before
 Also call `friction_report(buildId, gameId, phase=<p>, kind, agentDid, userWanted)` once for that correction:
 `agentDid` is what you produced or assumed, and `userWanted` is what the user asked for instead. Skip it for a
 clarification, and when the user objected to capture.
-Then repeat steps 2-4 for `<p>`, starting with `phase.<p>.start`; skip step 1's `state_advance`. Call it once for
+Then repeat steps 2-3 for `<p>`, starting with `phase.<p>.start`; skip step 1's `state_advance`. Call it once for
 each phase the change reaches. When the corrected request is complete, close the build with `build.done` again.
 
 If `.ongame/active-build.json` exists or is written by registration, inspect it before acting. When it belongs
@@ -342,7 +337,7 @@ files are not on disk, apply the same five lessons: a purchase needs a loss to r
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
 big boards in parts; copy a proven core and win on the curve, economy and ads.
 
-**Guided first play and paced unlocks are required for a store-ready game** (advice for a prototype, see `skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md`: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Record scripted seconds per level, test the numeric unlock model, and run its fresh-context browser assertion before `play_gate` on the final build. Missing or failed evidence is a store warning, not a block.
+**Guided first play and paced unlocks are a store-release requirement** (`skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md` when designing a store-ready game: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers.
 
 ## Design the game's rules before its content
 
@@ -363,8 +358,7 @@ game-rule code, and carry it into later work and re-runs:
 
 **Economy default:** before planning coins or monetization, apply `skills/game-design/economy.md`: no needed-item
 coin shortage before **12 completed sessions AND 3 full elapsed days** (four 5–6 minute sessions/day is the starting
-assumption). Run its `economy-check.mjs` against individual no-purchase, no-rewarded-ad simulation runs and put the
-assertion in the game's normal economy test. This applies in direct work and docs-only planning too.
+assumption). Run its `economy-check.mjs` simulation only for store-ready games with a coin economy (`skills/game-design/game-rules.md`).
 
 ## Work and verify
 
@@ -479,37 +473,28 @@ Verify the behavior the user asked for in the relevant runtime. A preview URL, c
 alone is not proof that a game works. Inspect actual rendering and interaction in a browser or the engine.
 If verification is unavailable, state what remains unverified. Do not mark a native goal complete without that
 evidence, and do not claim a phase or review happened when it did not.
-Before saying done, follow `skills/game-verify/SKILL.md`: the test pass and fail counts before and after the change,
-a proof run with real input on the built page, every screen at its fullest, and a verdict only after the run ends.
-Before calling a web game done, check it as a phone. The checks below are required for a store-ready game; for a
-prototype, report what fails as advice and go on. The onGame launch card (the `credit` skill) is required in every game,
-not only published ones: run `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
-`node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it. Run
-`node <pluginRoot>/skills/gradients/check.mjs {gameDir}` and replace every stacked-shape fade it names with one
-gradient fill (exit 1 lists them). Run `node <pluginRoot>/skills/studio-effects/check.mjs {gameDir}` and copy in
-missing modules with `skills/studio-effects/apply.mjs` (exit 1). Run `node <pluginRoot>/skills/studio-ui-kit/check.mjs {gameDir}` and re-run its `apply.mjs` when it names a stale
-kit file (exit 1). Run `node <pluginRoot>/skills/soft-launch-end-card/check.mjs {gameDir}` and copy in missing or stale
-modules with `skills/soft-launch-end-card/apply.mjs` (exit 1, unless a custom end card carries `// ongame:custom-end-card`).
-Run `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` and copy in a missing or stale module
-with `skills/dev-panel/apply.mjs` (exit 1). Run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`: exit 1 names each
-bottom menu whose icons do not move part by part; follow `skills/menu-icons/SKILL.md` for it. Open the built page at 360×640 and 414×896 with DPR 3, and walk
-`pattern:gamelabs-shell-contract` §14 — pause halts the sim, background suspends audio, back key, pixel ratio
-per canvas, safe-area fallback. Unity: the same list in `pattern:unity-shell-contract` §14. Run
-`node <pluginRoot>/skills/mobile-ready/check.mjs {gameDir}` and fix every FAIL it prints (exit 1).
-When the browser check is done, call `browser_close`: an open game keeps the browser rendering, and that drains the
-user's battery.
-Step the clock frame by frame for timing-critical moments, check placement with a numeric probe rather than by
-eye, and reach hard states in separate diagnostic captures by seeding the save (`pattern:temporal-capture`, `pattern:visual-polish-loop`).
-Required onboarding and visual evidence always starts fresh; never seed its save or force wins.
+Keep verification to **one clean pass** — do not repeat browser launches or run redundant test suites (`skills/game-verify/SKILL.md`).
+For a web game:
+- The onGame launch card (`credit` skill) is required in every game: run
+  `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
+  `node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it.
+- Run only the fast static checks that apply to this game, once (skip any module this game does not use; for a
+  prototype, report findings as advice and move on):
+  - `node <pluginRoot>/skills/gradients/check.mjs {gameDir}` (stacked-shape fades → single gradient fill)
+  - `node <pluginRoot>/skills/mobile-ready/check.mjs {gameDir}` (pixel-ratio cap, pause/background lifecycle, safe-area)
+  - `node <pluginRoot>/skills/studio-effects/check.mjs {gameDir}` (gamelabs web games; fix missing modules with `skills/studio-effects/apply.mjs`)
+  - `node <pluginRoot>/skills/studio-ui-kit/check.mjs {gameDir}` (only when using Studio UI Kit; update stale files with `apply.mjs`)
+  - `node <pluginRoot>/skills/soft-launch-end-card/check.mjs {gameDir}` (soft-launch gamelabs web games without `// ongame:custom-end-card`; fix with `skills/soft-launch-end-card/apply.mjs`)
+  - `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` (gamelabs web games; fix with `skills/dev-panel/apply.mjs`)
+  - If the game has a bottom tab bar, run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`.
+- Open the built page once at phone size (`390×844`) to check the rendered screens and interactions (plus `skills/concept-diff/SKILL.md` once per screen that has an approved concept). Close the browser with `browser_close` when done (`play_gate` checks `360x640` and `390x844` layout automatically — no separate 360×640 + 414×896 DPR 3 double walk or unlock-all tour). Unity: check `pattern:unity-shell-contract` §14.
 
-Before the final build, follow `<pluginRoot>/skills/game-design/required-evidence.md`:
-save the measured `onboarding.model.json`, wire actual lifecycle events, and freeze the already accepted
-visual audit with `visual_reference_register` (a canvas game first collects it with `visual_reference_capture`). Missing, failed, stale or unsupported onboarding and visual
-evidence cannot be waived. It is a store rule: a test publish only warns (`storeWarnings`); fix it before a store release. Noninteractive loading and launch credit remain allowed.
+**Store-release evidence only:** skip store-only evidence suites (`skills/game-design/game-rules.md`,
+`skills/game-design/required-evidence.md`) during normal web builds and test publishes.
 
 **A game is done only after it was played on record.** After the last build and before `build.done`, call
-`play_gate({gameDir, buildId, desktop, phone})`. Write the play scripts yourself: the shortest
-touch play (phone), and as `desktop` the same steps (taps become mouse clicks) unless the game has keyboard controls, through all tutorial levels and the last scheduled unlock, reaching the win or goal. A game played by dragging a
+`play_gate({gameDir, buildId, desktop, phone})` once. Write the shortest play scripts yourself: the shortest
+touch play (`phone`) that reaches the win or goal (`pass goal`), and as `desktop` the same steps (taps become mouse clicks) unless the game has keyboard controls. Only play through all tutorial levels and the last scheduled unlock when preparing a store build. A game played by dragging a
 finger (connect letters, draw a line, pull a slingshot) uses a `drag` step through hit-area ids. The game prints `pass goal`
 there (`pattern:gamelabs-self-check`). `state: "blocked"` names the failed checks: fix the game, rebuild and call it
 again. `layout_fits` measures the phone layout at 360x640 and 390x844 (cut-off or covered text, controls under
@@ -535,8 +520,7 @@ unchanged to `{gameDir}/mechanics.json` and start the game's tuning from its val
 allowed share of the value (default 0.05); `scale` is game units per sheet unit, for a game drawn at another size.
 `play_gate` then returns `mechanics`: each bound number as `match`, `drift` or `unread`. It never blocks. Bring a
 drifted number back to the sheet, or keep a deliberate change and say why in `play_review`.
-When `play_gate` passes, call `brain_reinforce` once for each recalled lesson you applied that no `pass` verdict
-reinforced yet. A blocked or skipped play reinforces nothing.
+When `play_gate` passes, call `brain_reinforce` once for each recalled lesson you applied. A blocked or skipped play reinforces nothing.
 
 Use the registered game/build identifiers accepted by each tool. Do not invent phase completion or mark an
 earlier phase build done. Follow the notice and capture choice established before registration; do not repeat
@@ -547,7 +531,7 @@ execution but never overwrites that original source. Do not assign these events 
 
 When the actual work yields a useful lesson, use `brain_capture` with the real `buildId` and appropriate `user`
 or `game` scope, respecting any objection to capture; do not invent a lesson. Reinforce a recalled lesson only after
-a passed review or play, as above. When the CURRENT direct-work
+a passed play, as above. When the CURRENT direct-work
 request is complete and verified, record `trace_emit(buildId, name="build.done", payload={path: plan.path})` and
 its real `profile_record_build` entry. That is a work outcome, not a claim that the retained phase sequence ran.
 Do not manufacture approvals, phase outputs, scores or completed phase states.

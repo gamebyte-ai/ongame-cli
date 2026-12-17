@@ -7,6 +7,14 @@
   real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
   the decision before asset creation and verify it in-engine.
 
+## 1.7.157 — 2026-12-17
+
+- **Streamlined build and publish verification (faster `/make-game` and `/publish`):**
+  - Removed the per-edit `PostToolUse` `phase-jury` hook (`hooks/hooks.json`, 45 s timeout on every file write/edit/asset write) and per-phase `phase_review` calls during normal direct builds (`commands/make-game.md`).
+  - `/publish` now reuses an already-built `dist/` when telemetry and the launch card are already in place (preventing `play_gate_stale` invalidation and a duplicate `play_gate` + `play_review` pass), removes `playOnboarding` desktop+phone runs from web test publishes, and runs `live-diff.mjs` once after upload instead of twice.
+  - Moved store-only gates (`onboarding.model.json`, `playOnboarding`, `visual_reference_capture`, `visual_reference_register`, `economy-check.mjs`, `sound-coverage.mjs`) strictly to store builds instead of running them on normal web builds and test publishes (`commands/make-game.md`, `skills/game-design/game-rules.md`, `skills/game-design/required-evidence.md`, `skills/game-verify/SKILL.md`, `skills/phases/polish/SKILL.md`).
+  - Collapsed redundant pre-`play_gate` browser walks into one phone-viewport (`390×844`) check plus one `play_gate` + `play_review` pass, kept static `check.mjs` scripts scoped to modules the game actually uses, kept `concept-diff`'s 5 visual standards while making extra double-captures (`motion --expect still`, `__liveTexts.hide()`) targeted diagnostics, and lowered default `criticRounds` in `workflows/build.js` from 2 to 1.
+
 ## 1.7.156 — 2026-12-17
 
 - **Studio UI Kit follows Cube Land across every screen (`skills/studio-ui-kit`):**

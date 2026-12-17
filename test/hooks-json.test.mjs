@@ -169,6 +169,7 @@ test("each review hook runs for both names of onGame's tools, and for no other s
       }
     }
   }
+  assert.equal(postGroupsOf('hook phase-jury').length, 0, 'phase-jury must not run synchronously on every edit');
 });
 
 // The finish gate holds both names too. Before 1.7.109 it held only the plugin's names, and a test pinned that on

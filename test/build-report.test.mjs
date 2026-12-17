@@ -81,3 +81,22 @@ test('prose with no report counts as unconfirmed, not as ok', async () => {
   assert.deepEqual(r.blocked[0].tools, [{ tool: 'builder', what: 'no report' }]);
   assert.ok(logs.some((l) => l.includes('returned no structured report')));
 });
+
+test('criticRounds defaults to 1 repair round', async () => {
+  let builds = 0;
+  let critiques = 0;
+  const { criticRounds: _, ...defaultArgs } = args;
+  const agent = async (_prompt, o = {}) => {
+    if (o.phase === 'Split') return split;
+    if (o.phase === 'Build') {
+      builds++;
+      return { phase: 'code', task: 'a', ok: true, artifacts: [] };
+    }
+    critiques++;
+    return { pass: false, findings: ['still rough'], verifiedBy: ['looked'] };
+  };
+  const parallel = (thunks) => Promise.all(thunks.map((t) => t().catch(() => null)));
+  await run({ agent, parallel, phase: () => {}, log: () => {}, args: defaultArgs });
+  assert.equal(builds, 2, 'initial build plus 1 default repair round');
+  assert.equal(critiques, 2, 'initial critique plus 1 re-critique');
+});
