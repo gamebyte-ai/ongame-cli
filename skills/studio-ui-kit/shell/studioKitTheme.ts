@@ -10,6 +10,7 @@ import * as PIXI from 'pixi.js';
 export const STUDIO_KIT = Object.freeze({
   navy: 0x0b2a78, royal: 0x1a55d6, sky: 0x4a95ff, rim: 0xeaf3ff,
   gold: 0xffcf3f, goldDeep: 0xc9820f, goldShine: 0xfff3b8, goldEdge: 0x8a5208,
+  coinGold: 0xffd300,
   green: 0x45cf3d, greenDeep: 0x1f8d24, red: 0xf0524a, redDeep: 0xae2222,
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
@@ -63,20 +64,236 @@ export function paintStudioPanel(g: PIXI.Graphics, x: number, y: number, w: numb
     .roundRect(x + 9, y + 9, w - 18, h - 18, radius - 7).fill(gr.panel).stroke({ width: 2, color: STUDIO_KIT.goldEdge, alpha: 0.6 });
 }
 
-/** A title ribbon centred on (cx, cy): a band with folded tails behind it. */
-export function paintStudioRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, kind: 'royal' | 'red' = 'royal'): PIXI.Graphics {
-  const gr = studioGradients();
-  const band = kind === 'red' ? gr.red : gr.bar;
-  const tail = kind === 'red' ? STUDIO_KIT.redDeep : STUDIO_KIT.navy;
-  const x0 = cx - w / 2, x1 = cx + w / 2, top = cy - h / 2, tailW = h * 0.6, drop = h * 0.28;
+interface RibbonStyle {
+  readonly band: PIXI.FillGradient;
+  readonly tail: number;
+  readonly tailStroke: number;
+  readonly tailStrokeWidth: number;
+  readonly bandStroke: number;
+  readonly bandStrokeWidth: number;
+  readonly tailWidthFactor: number;
+  readonly dropFactor: number;
+  readonly notchFactor: number;
+  readonly overlap: number;
+  readonly radiusFactor: number;
+  readonly gloss: boolean;
+}
+
+function drawRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, s: RibbonStyle): PIXI.Graphics {
+  const x0 = cx - w / 2, x1 = cx + w / 2, top = cy - h / 2;
+  const tailW = h * s.tailWidthFactor, drop = h * s.dropFactor;
   g.clear();
   for (const side of [-1, 1]) {
     const edge = side < 0 ? x0 : x1;
     const tip = edge + side * tailW;
-    g.poly([edge - side * 10, top + drop, tip, top + drop, tip - side * h * 0.3, top + drop + h / 2, tip, top + drop + h,
-      edge - side * 10, top + drop + h]).fill(tail).stroke({ width: 3, color: STUDIO_KIT.goldEdge });
+    g.poly([
+      edge - side * s.overlap, top + drop, tip, top + drop, tip - side * h * s.notchFactor, top + drop + h / 2,
+      tip, top + drop + h, edge - side * s.overlap, top + drop + h,
+    ]).fill(s.tail).stroke({ width: s.tailStrokeWidth, color: s.tailStroke });
   }
-  return g.roundRect(x0, top, w, h, h * 0.22).fill(band).stroke({ width: 4, color: STUDIO_KIT.gold });
+  g.roundRect(x0, top, w, h, h * s.radiusFactor).fill(s.band).stroke({ width: s.bandStrokeWidth, color: s.bandStroke });
+  if (s.gloss) {
+    g.roundRect(x0 + 8, top + 4, Math.max(8, w - 16), h * 0.3, h * 0.14).fill({ color: 0xffffff, alpha: 0.24 });
+  }
+  return g;
+}
+
+/** A title ribbon centred on (cx, cy): a band with folded tails behind it. */
+export function paintStudioRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, kind: 'royal' | 'red' = 'royal'): PIXI.Graphics {
+  const gr = studioGradients();
+  return drawRibbon(g, cx, cy, w, h, {
+    band: kind === 'red' ? gr.red : gr.bar,
+    tail: kind === 'red' ? STUDIO_KIT.redDeep : STUDIO_KIT.navy,
+    tailStroke: STUDIO_KIT.goldEdge,
+    tailStrokeWidth: 3,
+    bandStroke: STUDIO_KIT.gold,
+    bandStrokeWidth: 4,
+    tailWidthFactor: 0.6,
+    dropFactor: 0.28,
+    notchFactor: 0.3,
+    overlap: 10,
+    radiusFactor: 0.22,
+    gloss: false,
+  });
+}
+
+export type StudioBundleThemeKey = 'royal-amber' | 'magenta-gold' | 'cyan-cobalt' | 'purple-lavender';
+
+export interface StudioBundleTheme {
+  readonly frame: number;
+  readonly frameEdge: number;
+  readonly topLight: number;
+  readonly topDeep: number;
+  readonly bottomTop: number;
+  readonly bottomDeep: number;
+  readonly ribbonTop: number;
+  readonly ribbonDeep: number;
+  readonly ribbonTail: number;
+  readonly ribbonStroke: number;
+  readonly pillFill: number;
+  readonly pillEdge: number;
+  /** Comma-separated RGB triple for radial showcase rays, e.g. `'255, 236, 150'`. */
+  readonly rayRgb: string;
+}
+
+export type StudioBundleThemeInput = StudioBundleThemeKey | StudioBundleTheme;
+
+/** Four distinct Shop bundle card themes (see skills/game-design/shop-bundles.md):
+ *  pair each stacked bundle with its own tier theme, or pass a custom StudioBundleTheme
+ *  to match a game's locked docs/ART_DIRECTION.md without modifying the kit files. */
+export const STUDIO_BUNDLE_THEMES: Readonly<Record<StudioBundleThemeKey, StudioBundleTheme>> = Object.freeze({
+  'royal-amber': Object.freeze({
+    frame: 0xffd95a, frameEdge: 0x8a5208,
+    topLight: 0x3b82f6, topDeep: 0x1d4ed8,
+    bottomTop: 0x163487, bottomDeep: 0x0c1f59,
+    ribbonTop: 0xffcf3f, ribbonDeep: 0xd97706, ribbonTail: 0x92400e, ribbonStroke: 0xfff3b8,
+    pillFill: 0x0b1c4d, pillEdge: 0x60a5fa,
+    rayRgb: '255, 236, 150',
+  }),
+  'magenta-gold': Object.freeze({
+    frame: 0xffcf3f, frameEdge: 0x70123b,
+    topLight: 0xf43f8e, topDeep: 0xbe185d,
+    bottomTop: 0x831843, bottomDeep: 0x4c0928,
+    ribbonTop: 0xffcf3f, ribbonDeep: 0xea580c, ribbonTail: 0x9a3412, ribbonStroke: 0xfff3b8,
+    pillFill: 0x3d0720, pillEdge: 0xf9a8d4,
+    rayRgb: '255, 224, 178',
+  }),
+  'cyan-cobalt': Object.freeze({
+    frame: 0xbae6fd, frameEdge: 0x0c4a6e,
+    topLight: 0x38bdf8, topDeep: 0x0284c7,
+    bottomTop: 0x0e4d7a, bottomDeep: 0x082f49,
+    ribbonTop: 0x7dd3fc, ribbonDeep: 0x0284c7, ribbonTail: 0x075985, ribbonStroke: 0xe0f2fe,
+    pillFill: 0x07263d, pillEdge: 0x7dd3fc,
+    rayRgb: '224, 247, 255',
+  }),
+  'purple-lavender': Object.freeze({
+    frame: 0xf5d0fe, frameEdge: 0x4c1d95,
+    topLight: 0xa855f7, topDeep: 0x6d28d9,
+    bottomTop: 0x4c1d95, bottomDeep: 0x2e1065,
+    ribbonTop: 0xe879f9, ribbonDeep: 0x9333ea, ribbonTail: 0x581c87, ribbonStroke: 0xfef08a,
+    pillFill: 0x250d52, pillEdge: 0xd8b4fe,
+    rayRgb: '245, 208, 254',
+  }),
+});
+
+export function resolveBundleTheme(theme: StudioBundleThemeInput): StudioBundleTheme {
+  return typeof theme === 'string' ? STUDIO_BUNDLE_THEMES[theme] : theme;
+}
+
+interface StudioBundleGradientSet {
+  readonly top: PIXI.FillGradient;
+  readonly bottom: PIXI.FillGradient;
+  readonly ribbon: PIXI.FillGradient;
+  readonly ray: PIXI.FillGradient;
+}
+const bundleGradientCache = new WeakMap<StudioBundleTheme, StudioBundleGradientSet>();
+
+/** Cached single-shape FillGradients (vertical zones, ribbon, radial showcase rays) per bundle theme. */
+export function studioBundleGradients(theme: StudioBundleThemeInput): StudioBundleGradientSet {
+  const t = resolveBundleTheme(theme);
+  let set = bundleGradientCache.get(t);
+  if (!set) {
+    set = {
+      top: vertical([t.topLight, t.topDeep]),
+      bottom: vertical([t.bottomTop, t.bottomDeep]),
+      ribbon: vertical([t.ribbonTop, t.ribbonDeep]),
+      ray: new PIXI.FillGradient({
+        type: 'radial',
+        center: { x: 0.5, y: 0.5 },
+        innerRadius: 0,
+        outerCenter: { x: 0.5, y: 0.5 },
+        outerRadius: 0.5,
+        colorStops: [
+          { offset: 0, color: `rgba(${t.rayRgb}, 0.42)` },
+          { offset: 0.55, color: `rgba(${t.rayRgb}, 0.16)` },
+          { offset: 1, color: `rgba(${t.rayRgb}, 0)` },
+        ],
+      }),
+    };
+    bundleGradientCache.set(t, set);
+  }
+  return set;
+}
+
+export interface StudioBundleCardMetrics {
+  readonly inset: number;
+  readonly innerW: number;
+  readonly innerH: number;
+  readonly innerR: number;
+  readonly splitY: number;
+}
+
+/** Shared inner geometry for the two-zone Shop bundle card and its masked ray stage. */
+export function bundleCardMetrics(w: number, h: number, splitRatio = 0.56, radius = 22): StudioBundleCardMetrics {
+  const inset = 7;
+  const innerW = Math.max(16, w - inset * 2);
+  const innerH = Math.max(24, h - inset * 2);
+  const innerR = Math.max(8, radius - inset);
+  const splitY = inset + Math.round(innerH * Math.min(0.75, Math.max(0.35, splitRatio)));
+  return { inset, innerW, innerH, innerR, splitY };
+}
+
+/** Two-zone Shop bundle container: thick outer bevel frame, luminous upper showcase (ContentBg),
+ *  deeper saturated lower deck (BottomPayArea), and a crisp specular divider line between zones. */
+export function paintStudioBundleCard(
+  g: PIXI.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  theme: StudioBundleThemeInput,
+  radius = 22,
+  splitRatio = 0.56,
+): PIXI.Graphics {
+  const t = resolveBundleTheme(theme);
+  const gr = studioBundleGradients(t);
+  const { inset, innerW, innerH, innerR, splitY } = bundleCardMetrics(w, h, splitRatio, radius);
+  const innerX = x + inset;
+  const innerY = y + inset;
+  const deckY = y + splitY;
+  const bottomY = innerY + innerH;
+  const br = Math.min(innerR, Math.max(0, bottomY - deckY));
+
+  return g.clear()
+    .roundRect(x, y, w, h, radius).fill(t.frame).stroke({ width: 3.5, color: t.frameEdge })
+    .roundRect(innerX, innerY, innerW, innerH, innerR).fill(gr.top)
+    .moveTo(innerX, deckY)
+    .lineTo(innerX + innerW, deckY)
+    .lineTo(innerX + innerW, bottomY - br)
+    .quadraticCurveTo(innerX + innerW, bottomY, innerX + innerW - br, bottomY)
+    .lineTo(innerX + br, bottomY)
+    .quadraticCurveTo(innerX, bottomY, innerX, bottomY - br)
+    .closePath()
+    .fill(gr.bottom)
+    .moveTo(innerX + 2, deckY).lineTo(innerX + innerW - 2, deckY).stroke({ width: 1.5, color: 0xffffff, alpha: 0.22 })
+    .roundRect(innerX, innerY, innerW, innerH, innerR).stroke({ width: 2, color: t.frameEdge, alpha: 0.55 });
+}
+
+/** Overlapping top banner ribbon for a Shop bundle card, styled in the bundle's tier theme. */
+export function paintStudioBundleRibbon(
+  g: PIXI.Graphics,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  theme: StudioBundleThemeInput,
+): PIXI.Graphics {
+  const t = resolveBundleTheme(theme);
+  const gr = studioBundleGradients(t);
+  return drawRibbon(g, cx, cy, w, h, {
+    band: gr.ribbon,
+    tail: t.ribbonTail,
+    tailStroke: t.frameEdge,
+    tailStrokeWidth: 2.5,
+    bandStroke: t.ribbonStroke,
+    bandStrokeWidth: 3.5,
+    tailWidthFactor: 0.52,
+    dropFactor: 0.24,
+    notchFactor: 0.26,
+    overlap: 8,
+    radiusFactor: 0.24,
+    gloss: true,
+  });
 }
 
 /** Big white kit text with a dark outline and drop shadow; `size` is the font size in px. */

@@ -23,6 +23,9 @@ mapped and each one gets a chosen style, rather than being left as they came out
    game-specific pre-end-card dimensional logo transition (non-overlapping kerning, theme-matched slap-impact splash +
    spreading particles, staggered letter pop-in, and deliberate exit burst) into the standard multi-bounce coin end card
    skinned with the game's own forged assets and custom NB3 font (`skills/soft-launch-end-card/SKILL.md`).
+5. **Audio continuity across screen edges (`skills/game-design/sound.md` sections 4–5):** trigger BGM fades at the
+   visual midpoint on Lobby↔Gameplay edges only, leave BGM untouched on modal overlays and the gameplay End Card, and
+   let active SFX tails finish across screen switches.
 
 If `knowledge_get` is unavailable, gated or fails, say so and report the transitions as not reviewed.
 Do not substitute a remembered or improvised version of the procedure.

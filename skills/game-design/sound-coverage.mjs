@@ -22,7 +22,8 @@ const named = (list, label) => {
 export function checkSoundCoverage(coverage, manifest) {
   requireValue(object(coverage), 'coverage: expected an object');
   requireValue(Array.isArray(manifest), 'manifest: expected an array of rows');
-  const made = new Set(manifest.filter((row) => object(row) && !row.silent).map((row) => row.id));
+  const byId = new Map(manifest.filter((row) => object(row) && !row.silent).map((row) => [row.id, row]));
+  const made = new Set(byId.keys());
   const objects = named(coverage.objects, 'objects');
   const actions = named(coverage.actions, 'actions');
   requireValue(objects.length > 0, 'objects: list every object the player touches or moves');
@@ -36,8 +37,15 @@ export function checkSoundCoverage(coverage, manifest) {
   const music = coverage.music;
   requireValue(object(music), 'music: expected { menu, play } or { none: reason }');
   const noMusic = typeof music.none === 'string' && music.none.trim();
-  const missingMusic = noMusic ? [] : ['menu', 'play'].filter((slot) => !made.has(music[slot])).map((slot) => `no ${slot} music`);
-  if (!noMusic && made.has(music.menu) && music.menu === music.play) missingMusic.push('menu and play use the same track');
+  const missingMusic = [];
+  if (!noMusic) {
+    for (const slot of ['menu', 'play']) {
+      const row = byId.get(music[slot]);
+      if (!row) missingMusic.push(`no ${slot} music`);
+      else if (row.loop === false) missingMusic.push(`${slot} music is not loopable`);
+    }
+    if (made.has(music.menu) && music.menu === music.play) missingMusic.push('menu and play use the same track');
+  }
 
   const problems = [...thinObjects, ...silentActions, ...missingMusic];
   return {

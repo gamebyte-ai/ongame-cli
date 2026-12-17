@@ -280,8 +280,9 @@ new game and in a change to a finished one:
   Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}` during the code or polish phase for every
   gamelabs web game.
 - the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
-  palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there) and the Splash, Lobby,
-  Win ("Perfect!") and Fail screens. Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+  palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there), the Splash, Lobby,
+  Win ("Perfect!") and Fail screens, and `StudioShopBundleCard` for standardized Shop bundles. Run
+  `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
   default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
   The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real
@@ -390,9 +391,15 @@ no square-wave beeps or chiptune, unless the game's style is retro or pixel. In 
 tones and filtered noise with smooth envelopes. Listen to each sound and replace any that sounds like an old
 console. When `knowledge_get` is available, `pattern:audio-sound-design` has the full list and checks.
 
-**Every object and every move has a sound, and menu and play have their own music.** Follow
+**Every object and every move has a sound, and music transitions stay smooth.** Follow
 `skills/game-design/sound.md`: at least 2 sounds per interactive object, sounds for walking, movement and level
-transitions, and 2 looping tracks built from the game's theme.
+transitions, 2 seamless looping tracks with smooth Lobby↔Gameplay fades (never interrupting BGM on modals or
+jumping to menu music over the End Card), preserved SFX tails, and independent Music/SFX toggles.
+
+**Shop bundle cards follow the two-zone store standard.** When a game includes a Shop with featured bundles, follow
+`skills/game-design/shop-bundles.md` (and `StudioShopBundleCard` in `skills/studio-ui-kit/SKILL.md` for Royal Blue
+& Gold shells): two-zone themed cards with distinct tier palettes, rotating gradient light rays, sparkles, top ribbon,
+and a high-contrast `>= 44 px` Buy CTA.
 
 **Wins look rich and rewards look like the game.** Celebrations, explosions, fireworks and confetti use rich,
 realistic particle effects: several layers (glow, burst, confetti, sparkle), depth, light, varied shapes and
