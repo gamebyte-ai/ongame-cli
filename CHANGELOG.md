@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Concept-first environment guidance:** choose the simplest technique that matches the approved
+  concept from actual gameplay views. Bake or fake detail for visual-only scenery; preserve
+  real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
+  the decision before asset creation and verify it in-engine.
+
 ## 1.7.156 — 2026-12-17
 
 - **Studio UI Kit follows Cube Land across every screen (`skills/studio-ui-kit`):**

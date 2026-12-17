@@ -6,6 +6,9 @@ single assets, effects and additions to an already finished game.
 - [Visual quality](visual-quality.md): every screen, asset and effect meets the top quality
   bar and the established style. No placeholder or off-style primitive ships. Every mascot
   animates. Check the rendered build against its locked references before completion.
+- [Concept-first environment representation](visual-quality.md#concept-first-environment-representation):
+  before preparing environment assets, choose the simplest representation that matches the concept
+  from playable views. Keep necessary depth and behavior where the camera or gameplay depends on them.
 - [Guided start and unlocks](onboarding.md): apply the mandatory opening-play and progression
   rules and run their checks.
 - [Studio tutorial finger, tile shatter and reward sparkles](visual-quality.md#studio-standard-effects): use
