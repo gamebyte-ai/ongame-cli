@@ -33,10 +33,9 @@ Needs python3 with numpy and Pillow.
 ## 1. Capture fairly
 
 - Capture the live screen at the concept's aspect ratio when you can (a 9:19.5 phone for a phone concept).
-- Capture it still. Pause tweens and particles, or wait until the screen is idle. Then take two captures 300 ms
-  apart and run `motion A B --expect still`. `MOVING` means the capture is mid-animation, so take it again.
-- Capture each state you compare (idle, pressed, selected, placed) as its own picture. Compare the same state on
-  both sides.
+- Capture it still: pause tweens and particles, or wait until the screen is idle. Only run `motion A B --expect still`
+  when a capture looks mid-animation; do not double-capture every screen by default.
+- Capture each state you compare (idle, pressed, selected, placed) once and compare the same state on both sides.
 
 ## 2. Layout: `screen`, never slid
 
@@ -98,25 +97,22 @@ differ the way the concept's two states differ.
 
 ## 7. Stacked labels, painted numbers and a dead carousel
 
-- **A label drawn twice, or a live number over a number painted into the art,** looks like a changed value in
-  pixels. On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
-  - `stacked`: two visible Pixi texts on one spot. Remove the extra label. A deliberate shadow copy of the same
-    text is fine. Say so in your report.
-  - `onArt`: each text drawn on textured art (a sprite, a 9-slice), with the art's name and the text's `box` in
-    screenshot pixels. A number painted into art has no text node. An empty `stacked` list never clears it
-    ([visual-quality.md](../game-design/visual-quality.md), "Limits").
-- **Check every `onArt` label with its labels hidden.** Capture the screen. Run `__liveTexts.hide()` in the page,
-  wait two frames and capture again. Run `__liveTexts.show()`. Then run `labels SHOWN HIDDEN` with one
-  `--box "NAME=BOX"` per `onArt` entry, and open the page.
-  - A letter or number in a hidden crop is painted into the art. Remove it from the art; the live label shows the
-    value.
-  - `NOT_HIDDEN` means the box did not change. Open the art file that `onArt` names. A number painted in it is
-    the fault. Otherwise the hide missed the label: capture again.
-- **A carousel or a scrolling row** must move. Capture it, swipe it with real input, wait 500 ms, and capture it
-  again. Then run `motion BEFORE AFTER --box ... --expect moving`. `STATIC` means the swipe did nothing. Fix the
-  input handler or the ticker. Also count the page dots against the concept on the `screen` page.
+- On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
+  - `stacked`: two visible Pixi texts on one spot. Remove the extra label (a deliberate shadow copy is fine).
+  - `onArt`: each text drawn on textured art (a sprite or 9-slice), with the art's name and the text's `box` in
+    screenshot pixels. A number painted into art has no text node, so an empty `stacked` list never clears it.
+- **Check every `onArt` entry with live texts hidden.** When `onArt` is non-empty, capture the screen (or reuse the
+  current live capture), run `__liveTexts.hide()` in the page, wait two frames and capture again, then run
+  `__liveTexts.show()`. Run `labels SHOWN HIDDEN` once with one `--box "NAME=BOX"` per `onArt` entry, and open the
+  page:
+  - A letter or number in a hidden crop is painted into the art. Remove it from the art; the live label shows the value.
+  - `NOT_HIDDEN` means the box did not change. Open the art file that `onArt` names (a painted number is the fault;
+    otherwise the hide missed the label and needs another capture).
+- **A carousel or a scrolling row** must move. When a screen has a carousel, capture it before and 500 ms after a real
+  swipe and run `motion BEFORE AFTER --box ... --expect moving`. `STATIC` means the swipe did nothing.
 
 ## 8. Done means
 
-Each element's page has been opened and read. Every finding is fixed or named as level-specific. The fixed-UI
-layout scores show no `LAYOUT_SHIFT` and no `STYLE_MISMATCH`. Put the pages in the report beside the concept.
+Run one focused pass per concept-backed screen: fix every `LAYOUT_SHIFT` and `STYLE_MISMATCH` on fixed UI (plus any
+`text`, `edges`/`clip`, or `object` finding), and re-verify only the screens you changed. Do not run repeated full
+multi-mode sweeps on already clean screens.

@@ -1,6 +1,6 @@
 ---
 name: studio-ui-kit
-description: When a web game should wear the studio's Royal Blue and Gold look (approved concept m_rys3xgrp) — apply.mjs copies the palette, the bottom-bar skin (48 px icons, a raised bulge over the selected tab, label only on it) and the Splash, Lobby, Win ("Perfect!") and Fail screens; check.mjs fails stale copies.
+description: When a web game should wear the studio's Royal Blue and Gold look (approved concept m_rys3xgrp) — apply.mjs copies the palette, the bottom-bar skin (48 px icons, a raised bulge over the selected tab, label only on it), the Splash, Lobby, Win ("Perfect!") and Fail screens, the popup and Settings, and the Cube Land motion (tint press, breathing CTAs, one-shot title burst and confetti, HUD punch); check.mjs fails stale copies.
 ---
 
 The Royal Blue and Gold kit is the studio's game-neutral shell look. It is opt-in: use it when the game's
@@ -16,7 +16,7 @@ reference is forge asset `m_p1hd3nro`; it shows another studio's game, so it is 
 node <this skill's dir>/apply.mjs <gameDir>
 ```
 
-Writes `src/shell/studioKitTheme.ts`, `src/shell/studioNavSkin.ts` and `src/shell/studioScreens.ts`.
+Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts` and `studioPopups.ts`.
 A second run refreshes stale copies. It never overwrites a same-named file without the
 `// ongame:studio-ui-kit` marker: it exits 2 and writes nothing.
 
@@ -34,26 +34,52 @@ with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
 | `gold` | `#ffcf3f` | frames, titles, progress bar |
 | `green` / `red` / `blue` | `#45cf3d` / `#f0524a` / `#3b93ff` | go, stop and ad buttons |
 
-- `paintStudioBackdrop`, `paintStudioPanel` and `paintStudioRibbon` each draw one shape with one gradient
-  fill (`skills/gradients/SKILL.md`).
+- `paintStudioBackdrop`, `paintStudioPanel`, `paintStudioRibbon`, `paintStudioBundleCard` and
+  `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`).
+- `STUDIO_BUNDLE_THEMES` provides the 4 Shop bundle tier palettes measured from Cube Land
+  (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) and `STUDIO_KIT.coinGold`
+  (`#ffd300`) for hero gold/sparkle accents.
 - `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
 - `STUDIO_COPY` holds the default words. Localise them; keep the win title "Perfect!".
+- `STUDIO_SCRIM` holds the measured dims: popups `#112648` at 98%, win and fail cards `#0d1e37` at 96%.
+- `paintStudioPopupFrame` draws one popup card (no second card inside). `studioCloseButton(r, onPress)` is the round ×.
+- `STUDIO_PLAY_ON_PRICES` is the Fail card's coin ladder: 900, then 1,900, then 2,900. After that, no more moves.
 
-## 3. The four screens (`studioScreens.ts`)
+## 2a. Buttons (measured from Cube Land)
+
+- A press darkens the button to 78% in 0.1 s. It never shrinks. `setEnabled(false)` shows 78% at half alpha.
+- Main buttons breathe: pass `{ breathe: true }` (PLAY, Continue, the extra-moves offer). Call
+  `setBreathe(false)` when the player asks for reduced motion. Buttons animate on `PIXI.Ticker.shared`.
+
+## 3. The four screens and Shop bundle cards (`studioScreens.ts`)
 
 Each class is the look only. Flow, real loading progress, transitions and counters stay in their
 templates. Every slot is game-owned art centred on (0, 0). A missing slot shows the kit backdrop.
 Call `resize` on every layout change.
 
-| screen | class | game-owned slots |
+| screen / card | class | game-owned slots |
 |---|---|---|
 | Splash | `StudioSplash` | `logo`, `backdrop`; drive `setProgress` from `template:shell-splash` |
 | Lobby | `StudioLobby` | `avatar`, `backdrop`, `levelArt`; mount counters at `chipSlots` |
-| Win | `StudioResultCard('win')` | `coin`, `adIcon`; options `stars`, `reward` |
+| Win | `StudioResultCard('win')` | `coin`, `adIcon`; options `reward`, `stars` (default none) |
 | Fail | `StudioResultCard('fail')` | `coin`, `loss`; options `continueOffer`, `lives` |
+| Popup | `StudioPopup(title, { contentHeight })` | game content in `popup.content` |
+| Settings | `StudioSettings(values, icons, version)` | row `icons`; `onChange(key, on)` |
+| HUD motion | `StudioHudFx` | none; `slideIn(nodes)`, `arrive(chip, x, y)` |
+| Shop bundle | `StudioShopBundleCard` | `heroArt`, `coinIcon`, `items[]`; options `title`, `priceLabel`, `theme`, `coins`, `badge` |
+
+- **Shop bundle cards (`StudioShopBundleCard`):** implements the two-zone bundle standard in
+  `skills/game-design/shop-bundles.md`. Pass either a `STUDIO_BUNDLE_THEMES` key (distinct per stacked
+  tier) or a custom `StudioBundleTheme` object matched to `docs/ART_DIRECTION.md`. Call `card.update(dt)`
+  each frame while the Shop is open, `card.setReducedMotion(true)` when reduced motion is enabled, and
+  wire `card.onBuy` to the store purchase flow.
 
 - Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
-- Win buttons: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
+- **Win and Fail open the Cube Land way.** The title types in, one letter every 0.03 s, each shrinking from 2x
+  over 0.3 s. A glow burst plays once behind it in 1 s (gold on a win, red on a fail). On a win, confetti
+  flies from both sides 1 s after opening. Nothing spins or loops except the reward sparkles. Call `update(dt)`.
+- The win card has no stars by default (Cube Land has none). Pass `stars` only when the game's design scores them.
+- Win buttons sit side by side: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
   Show x2 by the Cube Land rule: from level 11, while a rewarded ad is ready (`skills/game-services/SKILL.md`).
   Keep the button live: `card.bindDoubleOffer(cb => watchRewardedReady(cb, 'double'))`. The ads package holds the
   level-11 gate (`placements.double`). The card shows or hides the button as readiness changes, and stops the watcher on destroy.
@@ -65,6 +91,20 @@ Call `resize` on every layout change.
   (`// ongame:studio-ui-kit`), `soft-launch-end-card/check.mjs` treats `StudioResultCard('win')` as an explicit
   end-card choice automatically (or you can run `SoftLaunchEndCard` with `titleLine1: 'Perfect!', titleLine2: ''`).
 - Fail buttons: the extra-moves offer, Give Up and the × close. Pass `lives: false` for a game with no lives.
+  Price the offer from `STUDIO_PLAY_ON_PRICES` by how many times the player bought moves this level.
+- **Coins to the HUD:** fly the coins for 1.5 to 2 s; they start homing at 69% of their flight. When one lands,
+  call `hudFx.arrive(chip, chip.anchor.x, chip.anchor.y)`: the chip punches to 1.15 and 5 sparks burst for 0.5 s.
+  The count-up stays the chip's own (`setTarget`); the trail writes nothing.
+
+## 3a. Popups and Settings (`studioPopups.ts`)
+
+- `StudioPopup`: one card with a darker header band and the title in it. The × sits on the top-right corner,
+  half over the edge. The scrim is navy at 98% and takes every tap behind it.
+- `open()` fades the popup in while the card slides up; taps wait until it settles. `close()` fades it out and
+  then calls `onClose`. The Android back key calls `close()` on the top popup. Call `update(dt)` while shown.
+- `StudioSettings`: Music, Sound and Vibration rows, each with its own switch. Leave `vibration` out where the
+  platform has none. Save each value on its own; music off never mutes sound (`skills/game-design/sound.md`).
+  `setValue(key, on)` sets a switch without firing `onChange`. The Settings tab opens it.
 - Wire `onPlay`, `onContinue`, `onDouble`, `onBuyMoves`, `onGiveUp` and `onClose` to the game's intents.
 
 ## 4. Lobby HUD
@@ -72,11 +112,17 @@ Call `resize` on every layout change.
 - Avatar top left, in a gold ring. The ring shows only when an avatar is given.
 - Lives and coins come from `template:ui-currency-chip`. Place each chip's left edge at `chipSlots.lives`
   and `chipSlots.coins`; both points sit on the avatar's centre line.
+- **Lives (Cube Land):** use the chip's `on-icon` layout, so the count sits inside the heart. The lobby draws the
+  pill behind it with "Full" or the mm:ss to the next life: call `lobby.setLivesCaption(studioLivesCaption(lives,
+  max, msToNext))` once a second. The whole pill is one tap target: wire `lobby.onLives` (refill offer).
+- Every chip is one tap target and carries the template's "+" badge. Call `chip.clearBadge()` on the Shop screen.
+- Slide the HUD in on lobby entry: `hudFx.slideIn([avatar, livesChip, coinsChip])` (0.5 s, OutCubic).
 - The level card and PLAY sit above the bar: pass the bar's `nav.contentBottom` to `lobby.resize`.
 
 ## 5. Bottom tabs
 
-The tabs are fixed: Shop, Home, Settings (Home selected on open). Build them with `template:shell-bottom-nav`
+The tabs are fixed: Shop, Home, Settings (Home selected on open). Unselected icons draw at about 0.8 of the
+selected one, with no label, as in Cube Land. Build them with `template:shell-bottom-nav`
 and moving icons from `skills/menu-icons/SKILL.md`, then:
 
 ```ts

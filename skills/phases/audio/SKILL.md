@@ -40,14 +40,17 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
 | `select` | piece/cell selection | sfx | no |
 | `match` | match/clear | sfx | no |
 | `cascade` | chain/combo (rising pitch) | sfx | no |
-| `win` | win stinger | sfx | no |
+| `win` | win fanfare / stinger | sfx | no |
 | `lose` | lose stinger | sfx | no |
+| `coin-flow-start` | reward claim launch (coins take off from end card or bundle) | sfx | no |
+| `coin-flow-arrive` | flying reward coin arrives at the coin counter | sfx | no |
+| `coin-collect` | final reward coin tally / completion chime | sfx | no |
 | `<object>-pick`, `<object>-place` | each interactive object, picked up and put down | sfx | no |
 | `step` | walking (match the ground) | sfx | no |
 | `move` | an object moving on its own | sfx | no |
 | `level-transition` | moving between levels (door, gate, swoosh) | sfx | no |
-| `music-menu` | menu and result screens | music | **yes** |
-| `music-play` | during play | music | **yes** |
+| `music-menu` | Lobby, Home, Shop, and Settings (never over the End Card) | music | **yes** |
+| `music-play` | during gameplay | music | **yes** |
 
 - **UI**: at minimum `ui-click`; if the design has hover/focus feedback, `ui-hover`.
 - **Gameplay**: map to the design's core verb — `select`, `match`, `cascade`, and
@@ -119,13 +122,18 @@ Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabr
   `this.audioService.playSfx('match')`, on cascade `playSfx('cascade')`, on selection
   `playSfx('select')`. **On buttons** bind to the UI event: `playSfx('ui-click')` (if hover exists,
   `playSfx('ui-hover')`).
-- **Music loops** — AudioService plays one music track at a time. On the menu and result screens play
-  `this.audioService.playMusic('music-menu', { loop: true, fadeInMs: 600 })`. When play starts, call
-  `this.audioService.stopMusic({ fadeOutMs: 400 })`, then `playMusic('music-play', { loop: true, fadeInMs: 400 })`.
-  Switch back the same way when play ends.
-- **win/lose stinger** — at the state machine's **gameover transition**: if won `playSfx('win')`, if lost
-  `playSfx('lose')`. Call `knowledge_get({ key: "pattern:audio-sound-design" })` for fade and stinger timing. If it
-  returns empty, continue with your own judgment.
+- **Music loops & transitions** (`skills/game-design/sound.md` sections 4–5): AudioService plays one music track at a time.
+  - **Lobby / Home (including Shop & Settings modals):** start with `this.audioService.playMusic('music-menu', { loop: true, fadeInMs: 600 })`.
+    Modal overlays never interrupt or restart BGM.
+  - **Lobby ↔ Gameplay:** fade out `this.audioService.stopMusic({ fadeOutMs: 400 })`, wait for the fade-out / transition
+    midpoint, then `playMusic('music-play', { loop: true, fadeInMs: 400 })` (`playMusic` stops the previous source
+    immediately, so never fire them synchronously back-to-back).
+  - **End Card / Win / Fail & claim SFX:** keep the gameplay audio context (never jump to `music-menu` while the End Card
+    is visible; duck via timed `setMusicVolume` ramp or `stopMusic({ fadeOutMs: 450 })`), wire the 3-beat reward SFX
+    (`coin-flow-start`, `coin-flow-arrive`, `coin-collect`), and never cut active SFX channels across transitions (do not
+    call `pauseAll()` or `.stop()` active `playSfx` nodes) so win fanfare and coin tails finish naturally. Call
+    `knowledge_get({ key: "pattern:audio-sound-design" })` for fade and stinger timing. If it returns empty, continue with
+    your own judgment.
 - **Autoplay policy** — the browser keeps the `AudioContext` `suspended` until the first user gesture.
   On the first real input (the first click/touch) call `this.audioService.resume()`; otherwise
   the music queued at boot stays silent. (The Settings audioFields bridge also calls `resume()` on
@@ -134,7 +142,9 @@ Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabr
   → fully compatible with the fallback, no extra null-check needed.
 
 ## 5. Settings sound toggle compatibility
-Sound must be controllable via the toggles in the Settings popup. gamelabs.js's **SettingsBinding**
+Sound must be controllable via **two independent persisted toggles** — **Music** and **SFX** — in the Settings popup
+(never merged into a single master mute switch; toggling Music off must never silence UI/gameplay SFX, and toggling SFX
+off must never stop BGM). gamelabs.js's **SettingsBinding**
 `audioFields: true` option registers the standard field set (`sfx`, `music`, `sfxVolume`, `musicVolume`)
 and sets up the **AudioService bridge**: `sfx` toggle → `setSfxMute(!v)`, `music` toggle
 → `setMusicMute(!v)`, the volume sliders → `setSfxVolume`/`setMusicVolume`, and on every change

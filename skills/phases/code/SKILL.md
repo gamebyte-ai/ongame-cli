@@ -262,7 +262,10 @@ hidden, the core mechanic must still feel good to perform.*
   (`skills/dev-panel/SKILL.md`) and gate its dynamic import behind `if (import.meta.env.MODE !== 'store')`.
   For every soft-launch gamelabs web game (unless a custom end-card design was requested), install the standard end
   card and pre-end-card logo transition hook with `skills/soft-launch-end-card/apply.mjs`
-  (`skills/soft-launch-end-card/SKILL.md`).
+  (`skills/soft-launch-end-card/SKILL.md`). Treat the `com.pg.slice` / `slice-end-card-demo` choreography as a motion
+  baseline ONLY — wire every visual element with the game's forged assets, custom NB3 font, ribbon/card frame, stars,
+  coins, CTA buttons, palette, and theme-matched splash/particle FX (`vfxTheme` / `mechanicVfx`), keeping non-overlapping
+  logo kerning, slap-impact FX, staggered letter pop-in, deliberate exit burst, and multi-bounce dropping coins.
 
 ## 7–8. Input lock and restart cleanup
 Follow `skills/game-code/SKILL.md`, "Input lock" and "Restart cleanup".

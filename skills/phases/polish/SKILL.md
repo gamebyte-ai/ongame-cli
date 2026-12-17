@@ -115,7 +115,9 @@ modal is built in), `template:shell-spine` (panel map + routing + intent bus), `
 `template:ui-currency-chip`,
 `template:platform-viewport` (safe area + clamped DPR), `template:platform-ui-registry` (the hit-area surface
 the gate reads), `template:core-audio`, `template:core-save`, `template:core-diagnostics`, and
-`template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy.
+`template:shell-lives` / `template:shell-shop` only when the design has actually decided to have that economy
+(when building a Shop with featured bundles, follow `skills/game-design/shop-bundles.md` and `StudioShopBundleCard`
+in `skills/studio-ui-kit/`).
 
 **Adapt, keep the rationale.** They are frames, not prescriptions: the comments say which lines are
 load-bearing and why — each is an incident someone already paid for, so carry them into your version instead
@@ -142,10 +144,12 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
   `.onPress(...)`. Title with `LabelComponent`.
 
 ## Sub-phase 3 — Settings (sound on/off, theme)
-- Ready-made `SettingsBinding` + `SettingsPopupView`: **automatically** binds the `sfx`/`music` (boolean) +
-  `sfxVolume`/`musicVolume` (0–100) fields to `AudioService`
-  (`setSfxMute(!v)` / `setSfxVolume(v/100)`), values persist via `StorageService`.
-  `addModule(new SettingsBinding())` + open from `MainScreenEvents.onSettingsClick`.
+- Ready-made `SettingsBinding({ audioFields: true })` + `SettingsPopupView`: binds two independent persisted toggles —
+  `sfx` and `music` (boolean) plus `sfxVolume`/`musicVolume` (0–100) — to `AudioService`
+  (`setSfxMute(!v)` / `setMusicMute(!v)` / `setSfxVolume(v/100)` / `setMusicVolume(v/100)`), persisted via
+  `StorageService` by `SettingsManager` (never merge Music and SFX into one mute switch; see
+  `skills/game-design/sound.md`). `addModule(new SettingsBinding({ audioFields: true }))` + open from
+  `MainScreenEvents.onSettingsClick`.
 - Adapt `template:shell-settings` (through `template:core-audio` + `template:core-save`, settings in their OWN save
   slot). Call `knowledge_get({ key: "pattern:shell-contract" })` for the settings design rules. If it returns empty, continue with your own judgment.
 - If an extra field is needed, add `SettingsBooleanField`/`SettingsNumberField` to `SettingsModel`
@@ -209,6 +213,8 @@ improvise a half-version), and continue.
   menu→game SLIDE. Collect into the scaffold's `<GameName>Config.transitions` (the renamed `MyGameConfig` from the
 - In-view micro-transition: element stagger in the `onEnter(transition)`/`onExit(transition)` hooks; popup
   `onClose(done)` → call `done()` when the fade-out completes. Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juice/motion recipes (easing standard). If it returns empty, continue with your own judgment.
+- **Audio continuity on transitions (`skills/game-design/sound.md` section 4–5):** trigger BGM fades at the
+  Lobby↔Gameplay transition midpoint, leave BGM untouched on modal overlays, and keep active SFX tails alive.
 
 ## Sub-phase 7 — Background (gradient / parallax)
 - Static gradient or texture background at the very bottom of `HudLayer.Content` (one rect with a Pixi
@@ -229,9 +235,16 @@ improvise a half-version), and continue.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Soft-launch default (`skills/soft-launch-end-card/SKILL.md`):** unless a custom end-card design was explicitly
-  requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (exact `com.pg.slice`
-  choreography from `v_332x520b`) preceded by the game's dimensional letter-by-letter pre-end-card logo transition
-  (`v_wro3lhza`, themed to the game's core mechanic). Change only the logo and pre-end-card logo animation per game.
+  requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (`com.pg.slice`
+  motion baseline from `v_332x520b` & `v_wro3lhza`) with:
+  - **Motion baseline only — NEVER primitive/assetless visuals:** skin every visual element with the game's own forged
+    assets (`logoArt`/`backplateTexture`, `splashTexture`/`particleTexture`, `cardFrame`, `coinTexture`, `starTexture`,
+    `milestoneIcon`, `continueButtonTexture`/`watchAdButtonTexture`), custom NB3 font (`fontFamily`), and color palette.
+  - **Pre-end-card logo transition:** non-overlapping letter kerning & two-line clearance across mobile/desktop,
+    juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter
+    pop-in after impact, and a crisp deliberate exit burst (never vanishing abruptly).
+  - **Post-splash end-card coins:** coins drop from above with gravity, multi-bounce restitution, stacking/clinking
+    bounces, bounce sparkle glints, and live coin counter tally.
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
   high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.
@@ -253,6 +266,8 @@ improvise a half-version), and continue.
   `StudioRewardSparkle` from `skills/studio-effects/SKILL.md`: each glint picks its own place, size, wait and spin.
   A static glint, a baked shine or glints on a fixed loop are not done.
 - The win card's "Watch ad: x2" follows the Cube Land rules (`skills/game-services/SKILL.md`): from level 11 only.
+- **End-card audio continuity (`skills/game-design/sound.md` section 5):** duck or fade gameplay BGM for the win
+  fanfare and 3-beat reward claim SFX, never jump to `music-menu` while the End Card is open, and preserve SFX tails.
 - Buttons: `ButtonComponent({label:'RETRY'})` → state reset + `createScreen(GameScreen)`;
   `ButtonComponent({label:'MENU'})` → `createScreen(MainMenu)`. Panel gsap pop-in in `onOpen`.
 
@@ -401,22 +416,21 @@ did not clearly improve, keep its old assets.
      from the working build. If the game opens on a menu, pass `tap` with the `window.__game.hitAreas()` ids that start
      play (for example `["play"]`); without it the sheet shows only the menu. Read `status`: `"unverified"` means no sheet was made — do the step in `fix` (build
      first on `no_dist`) and call it again. If it still cannot run, say the game's look was judged from stills only.
-  Before 1e, run the fresh-context `playOnboarding` assertion from `skills/game-verify/onboarding.mjs`, following
-  `skills/game-design/onboarding.md`. Require guided first play through every tutorial level with no menu or offer,
-  measured seconds per level and actual unlocks matching the numeric model. Missing or failed evidence is a store
-  warning for a test publish, not a block.
-  The remote play gate does not yet enforce this helper; report its result separately.
   1e. **Play gate — `play_gate({gameDir, buildId, desktop, phone})`** (ongame), after 1d, on the build you will
-     publish. It plays the game as a phone by touch and as a desktop, from scripts you write that reach the win
-     (`pass goal`). Fix every failed check, rebuild and run it again. Games are mobile first: waive `input_keyboard`
-     and desktop-only findings with the reason, and any check the user asks to skip (`skills/game-design/game-rules.md`). Its `layout_fits` reads `window.__game.layout()` (the gamelabs-base template
-     publishes it for the PixiJS HUD) after every phone step. Then open both footage images and call `play_review`.
+     publish. Skip running `play_gate` again if this exact `dist/` already passed `play_gate` and `play_review`; skip
+     store-only checks during web test publishes (`skills/game-design/game-rules.md`).
+     Write the shortest phone touch script that reaches the win (`pass goal`) and the matching desktop script. Fix every
+     failed blocking check, rebuild and run it again. Games are mobile first: waive `input_keyboard` and desktop-only
+     findings with the reason, and any check the user asks to skip (`skills/game-design/game-rules.md`). Its
+     `layout_fits` reads `window.__game.layout()` (the gamelabs-base template publishes it for the PixiJS HUD) after
+     every phone step. Then open both footage images and call `play_review`.
      In the win frame, look at the light rays: rays that keep one flat colour out to their tips are a failed
      check. Give them the centre-to-edge gradient (Sub-phase 8), rebuild and play again. Rays, glows or a sky that
      show rings or bands are failed the same way. Stars or coins on the end card with no moving sparkle are a
-     failed check too. Before the play gate, run
+     failed check too. Before the play gate, if the game has a bottom tab bar, run
      `echo '{"key":"template:shell-bottom-nav"}' | <this skill's folder>/../../../bin/ongame-launcher tool-call template_get - | node <this skill's folder>/../../menu-icons/check.mjs {gameDir} --template -`:
-     exit 1 names each bottom menu whose icons do not move part by part. Follow `skills/menu-icons/SKILL.md`, rebuild and run it again. Before the play gate, run
+     exit 1 names each bottom menu whose icons do not move part by part. Follow
+     `skills/menu-icons/SKILL.md`, rebuild and run it again. Before the play gate, run
      `node <this skill's folder>/../../gradients/check.mjs {gameDir}`: exit 1 names each fade made of stacked shapes. Draw
      each one as one shape with one gradient fill, rebuild and run it again.
      Publish and `build.done` are refused until it passed for this `dist/`.
@@ -512,22 +526,22 @@ did not clearly improve, keep its old assets.
   `metadata: { decision: <the MAIN choice — the POLISH SCOPE selected (Full 1–9 / Core juice 4+5+9 / Juice-only 5) and the headline juice/menu direction>, why: <the RATIONALE — explicitly cite what drove it: the `profile_get` history lean (production→full vs idea-exploration→core) or the AskUserQuestion answer, plus any `brain_recall` retention/juice lesson and the GAME_DESIGN.md game type that shaped the sub-phase ordering> }`
   `}})` — ONE emit (the phase's headline decision), no-op if `buildId` is absent.
 - **Visual evidence — REQUIRED for a production build; the last chance to catch a broken look before you call it done.**
-  A polished build you never looked at is a claim, not a fact. `preview_start(gameDir)` → a live dev
-  URL; with the browser tool (ToolSearch `browser_navigate` / `browser_resize` / `browser_take_screenshot` /
-  `browser_click`), first `browser_resize` to **390×844** (mobile-first — matches how most players will actually see
-  it), then navigate there. **Walk the screens this phase actually built, not just the first one** — splash→menu,
-  open Settings, play a beat, trigger game-over if reachable — screenshotting each into
-  `{gameDir}/.ongame/screenshots/polish-N.png` (numbered, create the dir if needed), reading the console for errors
-  at every step. Look at each screenshot yourself: does it render, is the HUD placed right, any obvious breakage.
+  A polished build you never looked at is a claim, not a fact. **If Sub-phase 11 already verified the built screens
+  (1c `?test=1` + 1d `contact_sheet` + 1e `play_gate` footage), reuse that evidence — do not launch another
+  `preview_start` browser walk for screens you already inspected.** Only when Sub-phase 11 did not run (or a screen
+  was not covered), `preview_start(gameDir)` → a live URL; with the browser tool (ToolSearch `browser_navigate` /
+  `browser_resize` / `browser_take_screenshot` / `browser_click`), first `browser_resize` to **390×844** (mobile-first
+  — matches how most players will actually see it), then navigate there. **Walk the screens this phase actually built,
+  not just the first one** — splash→menu, open Settings, play a beat, trigger game-over if reachable — screenshotting
+  each into `{gameDir}/.ongame/screenshots/polish-N.png` (numbered, create the dir if needed), reading the console for
+  errors at every step. Look at each screenshot yourself: does it render, is the HUD placed right, any obvious breakage.
   **Dead-interaction check:** polish is exactly where buttons get wired (Play, Settings toggle, Retry/Menu on
   game-over) — if a tap meant to do something leaves the screenshot effectively unchanged, treat that button as
   suspected dead before calling the build done.
   **Device-reality checks:** run the ones in `skills/phone-layout/SKILL.md`, "Device-reality checks". A quiet console is
-  not evidence of life. The screenshots also feed the auto-jury (a CC hook you don't
-  control) — without them the review is text-only and blind to the actual look. **If the browser tool is unavailable
+  not evidence of life. **If the browser tool is unavailable
   OR unusable (Chromium missing, the call errors —
-  preflight 0.1):** say so to the user with the one-line enable step, skip the screenshots (the jury silently degrades to
-  text-only — nothing breaks; never hard-block), and do **not** describe the game as "polished", "shipped", "playable",
+  preflight 0.1):** say so to the user with the one-line enable step, skip the screenshots (nothing breaks; never hard-block), and do **not** describe the game as "polished", "shipped", "playable",
   "working", or "complete" as if you saw it — say *"built, not visually/runtime verified"*. Never fake the look.
 - **Independent quality check (advisory):** call `phase_review({ phase:'polish', buildId, gameId, artifact:<the polish plan + the juice/menu changes applied — a summary, not every line>, context:{ genre:<mechanic>, intent:<user intent / mode + persona scope signal> } })` (bare name `phase_review` via ToolSearch) → `{ verdict, score, feedback:[{issue, confidence}], strengths:[{issue, confidence}] }`. **ADVISORY — you decide:** on `verdict:'revise'`, weigh each `feedback.issue` (con) against `strengths` (pro — what's already working, keep it): scope-calibration to the user · concrete high-impact JUICE scaled by weight · non-regression — the working game still works; where you agree a con improves feel, adjust (your judgment, keep `tsc` clean + the smoke identical), then you MAY re-review (a cap bounds re-runs). On `'pass'`/`'skip'` (or free/unavailable) proceed. **But a `'skip'` is not an approval — check `reason`, and treat ONLY `gated` as benign.** `gated` means the user isn't entitled to the review; that is expected and needs no remark. EVERY other reason means the review did not actually run on this artifact — `no-providers` (all providers failed), `unavailable` (reviewer unreachable), `rate-limited`, `cap` (re-review budget spent), `unknown-build`, `no-images` — and so does any reason you don't recognise, because a new one will be added before this line is updated. In all of those the phase went UNREVIEWED: the quality gate did not open, it was never closed. Still proceed (fail-soft is the rule), but do NOT carry it forward as if it had been checked, and tell the user plainly in your own voice that you had no second opinion on this one and it rests on your judgment alone. **And a verdict is only as strong as the panel behind it — read `perProvider` as `k of N`:** N is its length (the panel that was meant to answer), k the entries whose `score` is not null (the ones that actually did). `k = N` is the ordinary case. `k < N` but `k >= 2` is a PARTIAL panel: more than one provider contributed, which is all the number proves — it does NOT establish that any single rubric dimension was scored twice, since two providers can answer on disjoint dimensions and leave every one of them singly-scored. So note the reduced panel in passing rather than presenting full-jury health. `k = 1` is thinner still: with no second scorer there is no cross-check at all, which is the entire point of a panel, so that one model's bias goes unchallenged — a single-scorer `pass` is not WRONG, it is one opinion, and you disclose it the way you would a review that did not run. Never block on any of this; fail-soft holds throughout — the duty is accuracy about what was checked, not refusal. Relay both the pros AND cons to the user in YOUR OWN voice (never mention an external check or how it works) — a balanced "what's working / what to watch" note is more useful than only listing problems. Fail-soft: never block.
 - `state_advance({buildId})` + `trace_emit({buildId, name="phase.polish.done"})`.

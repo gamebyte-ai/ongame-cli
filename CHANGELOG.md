@@ -1,5 +1,76 @@
 # Changelog
 
+## Unreleased
+
+- **Concept-first environment guidance:** choose the simplest technique that matches the approved
+  concept from actual gameplay views. Bake or fake detail for visual-only scenery; preserve
+  real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
+  the decision before asset creation and verify it in-engine.
+
+## 1.7.157 — 2026-12-17
+
+- **Streamlined build and publish verification (faster `/make-game` and `/publish`):**
+  - Removed the per-edit `PostToolUse` `phase-jury` hook (`hooks/hooks.json`, 45 s timeout on every file write/edit/asset write) and per-phase `phase_review` calls during normal direct builds (`commands/make-game.md`).
+  - `/publish` now reuses an already-built `dist/` when telemetry and the launch card are already in place (preventing `play_gate_stale` invalidation and a duplicate `play_gate` + `play_review` pass), removes `playOnboarding` desktop+phone runs from web test publishes, and runs `live-diff.mjs` once after upload instead of twice.
+  - Moved store-only gates (`onboarding.model.json`, `playOnboarding`, `visual_reference_capture`, `visual_reference_register`, `economy-check.mjs`, `sound-coverage.mjs`) strictly to store builds instead of running them on normal web builds and test publishes (`commands/make-game.md`, `skills/game-design/game-rules.md`, `skills/game-design/required-evidence.md`, `skills/game-verify/SKILL.md`, `skills/phases/polish/SKILL.md`).
+  - Collapsed redundant pre-`play_gate` browser walks into one phone-viewport (`390×844`) check plus one `play_gate` + `play_review` pass, kept static `check.mjs` scripts scoped to modules the game actually uses, kept `concept-diff`'s 5 visual standards (including the hidden-label check for `onArt` text) while making extra `motion --expect still` double-captures a targeted diagnostic, and lowered default `criticRounds` in `workflows/build.js` from 2 to 1.
+
+## 1.7.156 — 2026-12-17
+
+- **Studio UI Kit follows Cube Land across every screen (`skills/studio-ui-kit`):**
+  - Buttons darken to 78% in 0.1 s on press instead of shrinking; main buttons (PLAY, Continue, extra moves) breathe.
+    `setEnabled(false)` shows the measured disabled look.
+  - Win and Fail cards: navy dim at 96%, the title types in letter by letter over a one-shot 1 s glow burst
+    (gold on a win, red on a fail), and confetti flies 1 s after a win. Nothing loops but the reward sparkles.
+    The win card has no stars by default, and Continue and "Watch ad: x2" sit side by side.
+  - New `studioPopups.ts`: `StudioPopup` (one card, title in the header band, × on the corner, navy scrim at 98%,
+    input held until it opens) and `StudioSettings` (separate Music, Sound and Vibration switches).
+  - Lobby: the lives pill shows "Full" or the mm:ss to the next life and is one tap target; `StudioHudFx` slides the
+    HUD in over 0.5 s and punches a chip to 1.15 with 5 sparks when a coin lands.
+  - `STUDIO_PLAY_ON_PRICES` (900, 1,900, 2,900) and `STUDIO_SCRIM` hold the measured numbers.
+
+## 1.7.155 — 2026-12-17
+
+- **Shop bundle card standard (`skills/game-design/shop-bundles.md`, `studio-ui-kit`):**
+  - Codified the two-zone Shop bundle card layout from the Cube Land reference (`com.rotatelab.cubeblast` 0.6.7):
+    thick saturated outer frame, luminous upper showcase (`ContentBg`) with masked rotating single-shape radial
+    `FillGradient` light rays + 3–4 `StudioRewardSparkle` glints + high-contrast outlined coin readout, deeper or
+    warmer lower deck (`BottomPayArea`) with sub-item pills and a high-contrast `>= 44 px` green Buy CTA, overlapping
+    top ribbon, and 4 measured Cube Land tier palettes (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`).
+  - Added `STUDIO_BUNDLE_THEMES`, `studioBundleGradients`, `paintStudioBundleCard`, `paintStudioBundleRibbon`,
+    and `STUDIO_KIT.coinGold` (`#ffd300`) to `skills/studio-ui-kit/shell/studioKitTheme.ts`, plus the reusable
+    `StudioShopBundleCard` class in `skills/studio-ui-kit/shell/studioScreens.ts`.
+  - Wired Shop bundle guidance into `skills/game-design/game-rules.md`, `skills/game-design/visual-quality.md`,
+    `skills/studio-ui-kit/SKILL.md`, `skills/game-code/SKILL.md`, `skills/phases/polish/SKILL.md`, and
+    `commands/make-game.md`.
+- **Audio and music transition standard (`skills/game-design/sound.md`, `skills/phases/audio/SKILL.md`):**
+  - Codified smooth 400–500 ms Lobby↔Gameplay BGM fade-out→midpoint→fade-in (or crossfade), modal/Shop/Settings
+    BGM stability, End-Card audio continuity (never jumping abruptly to `music-menu` while the End Card is open,
+    ducking via timed `setMusicVolume` ramp or `stopMusic({ fadeOutMs: 450 })`), win fanfare + 3-beat reward claim
+    SFX (`coin-flow-start`, `coin-flow-arrive`, `coin-collect`), SFX tail preservation across transitions (never
+    cutting active `playSfx` channels), independent persisted Music/SFX toggles, and seamless loop verification.
+  - Wired audio transition rules into `skills/game-design/game-rules.md`, `skills/game-code/SKILL.md`,
+    `skills/soft-launch-end-card/SKILL.md`, `skills/scene-transitions/SKILL.md`, `skills/phases/polish/SKILL.md`,
+    and `commands/make-game.md`.
+
+## 1.7.154 — 2026-12-16
+
+- `soft-launch-end-card`: upgraded the pre-end-card logo transition and end-card coin physics in
+  `shell/endCardChoreography.ts` and `shell/softLaunchEndCard.ts`:
+  - Stroke-aware non-overlapping letter kerning (`computeLetterLineLayout`) and guaranteed two-line vertical clearance
+    (`computeTwoLineLogoMetrics`) across desktop and mobile viewports.
+  - Theme-matched slap-impact splash FX (`vfxTheme: 'splash' | 'slash' | 'shatter' | 'pop' | 'drift'`) with squash-stretch,
+    micro-shake, radial gradient flash, shockwave ring, spreading splash blotches, and 20 pooled theme particles before
+    rapid staggered letter pop-in ("pıtır pıtır") and a deliberate whip-spin exit burst.
+  - Post-splash end-card coin physics (`evaluateCoinDrop`, `evaluateRewardTally`, 10-coin `COIN_STACK_LAYOUT`):
+    gravity drop from above, 3-bounce restitution, impact squash-stretch, bottom-to-top pile clinks, bounce sparkle
+    glints, and live coin counter tally.
+  - Full forged-asset skinning slots (`fontFamily`, `palette`, `cardFrame`, `starTexture`, `emptyStarTexture`,
+    `continueButtonTexture`, `watchAdButtonTexture`, `backplateTexture`, `splashTexture`, `particleTexture`) plus
+    explicit skill guidance across `soft-launch-end-card`, `make-game`, `phases/code`, `phases/polish`, `game-code`,
+    `game-rules`, and `scene-transitions` that the `slice-end-card-demo` look is a motion baseline only and real games
+    must customize every element with their own forged assets and custom NB3 font.
+
 ## 1.7.153 — 2026-12-16
 
 - New skill `soft-launch-end-card`: standard soft-launch win end-card choreography measured from `com.pg.slice`

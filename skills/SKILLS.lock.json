@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.153",
-  "generatedAt": "2026-12-16",
+  "pluginVersion": "1.7.157",
+  "generatedAt": "2026-12-17",
   "skills": {
     "analytics": {
       "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
@@ -8,9 +8,9 @@
       "lines": 105
     },
     "art-direction": {
-      "sha256": "7dac7ae7dd5ce91a1652ca9677a0170d6fab4a77dc34c6f2b93ae2f21b617dfa",
-      "bytes": 1774,
-      "lines": 27
+      "sha256": "afa62d50b768144996c1e6a99b04009746e537a3e7c7c621d9a06436df4eaca3",
+      "bytes": 2010,
+      "lines": 29
     },
     "asset-anchor": {
       "sha256": "7ec1841c2ef9e5163e91ef4fe33611f1521d358b3ccefa04cc2d4a6a664e62fb",
@@ -23,9 +23,9 @@
       "lines": 23
     },
     "concept-diff": {
-      "sha256": "83b3845a0c67c678e57f54db0300562ea931637d76dc0803f7ea7287135999d1",
-      "bytes": 8419,
-      "lines": 123
+      "sha256": "db14a065eddb4770ceead816e7e8f4f8684b5d35a3f83bb451a73a79cb21c218",
+      "bytes": 8187,
+      "lines": 119
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -48,9 +48,9 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "1f44d36a4fdc52879f9288acee75cfb255aa57ada7625e9cf5d1d931d9d8e155",
-      "bytes": 8965,
-      "lines": 100
+      "sha256": "ceb8982df24cccb63bb9456f770e8e41ea44984ab3e2165dab7a61b9e974d1f9",
+      "bytes": 9554,
+      "lines": 101
     },
     "game-concept": {
       "sha256": "18327e50db39135ccc6e637af53d6a0eaa70f89d5743112c7d45a6e2fd75b595",
@@ -68,9 +68,9 @@
       "lines": 114
     },
     "game-verify": {
-      "sha256": "232d848eb6504a8c63ee62e7f8b358e84fd78cd9f8ff503402127d0c2ffa844c",
-      "bytes": 6437,
-      "lines": 88
+      "sha256": "cece04693567fa11896fda3b05729b3d1a8b9274bdb609872526ddd42011acd5",
+      "bytes": 5265,
+      "lines": 78
     },
     "gradients": {
       "sha256": "7f435eeed457d5bbdcf2619c1a8d6df2338064896e2a57b734476d62c4396b21",
@@ -113,14 +113,14 @@
       "lines": 582
     },
     "phases/audio": {
-      "sha256": "08eaa8fd349534f727f2e6473559688e170c243ba0b5e30183f721490eb188a6",
-      "bytes": 13963,
-      "lines": 177
+      "sha256": "c47feb1d75f3eb390ba4fdcc5d308383b3c5fb6eebdf5e87f3c8231f227e18fe",
+      "bytes": 15071,
+      "lines": 187
     },
     "phases/code": {
-      "sha256": "6847733aeb875f1916dc01c08a3957e83e6841cb812cc87d779ccaed2ddd5b9d",
-      "bytes": 43466,
-      "lines": 443
+      "sha256": "881fbdf266ab7a7d772547e135260247f6f328b5ab3d0ca7f5a04eda285ee523",
+      "bytes": 43895,
+      "lines": 446
     },
     "phases/concept": {
       "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "36c9a33e6e29bbd4d897eb96049faf0a2563c5e21fc585e13eb32a7f950ce5ab",
-      "bytes": 54575,
-      "lines": 542
+      "sha256": "3432763740a7d7a08d08021ca9c6e7445f98f931d05a4d134697cbf92eeed3a5",
+      "bytes": 55937,
+      "lines": 556
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -163,14 +163,14 @@
       "lines": 30
     },
     "scene-transitions": {
-      "sha256": "6dc0fb16349c5eed367d0cd5b824bc0b62adc660b7eb5d0742e796732a975f66",
-      "bytes": 1806,
-      "lines": 27
+      "sha256": "fb78e7a4b02c6597be7d77eb56ffb7019c4cd9e171b0ebcf1cd93ffc9c647f9c",
+      "bytes": 2318,
+      "lines": 32
     },
     "soft-launch-end-card": {
-      "sha256": "cb3ae19f84f4b3c8461c52303d94b29106214b122122525f9b4200449a1bd20c",
-      "bytes": 7463,
-      "lines": 119
+      "sha256": "3c43565738faf0e76dc33b6e9d4c1e75cb778b6e7566105250de92d4ea18f593",
+      "bytes": 11699,
+      "lines": 155
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",
@@ -203,9 +203,9 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "7a60644eae66b3c5e62d088f9b9647dc432869a3377a732776e6f21ea3dd5981",
-      "bytes": 6532,
-      "lines": 116
+      "sha256": "e9f2c78066cb92cf232804d1c312076ec49bad98d90d85a7604512773176b0ce",
+      "bytes": 10783,
+      "lines": 162
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",
