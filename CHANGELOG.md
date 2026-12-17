@@ -7,6 +7,14 @@
   real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
   the decision before asset creation and verify it in-engine.
 
+## 1.7.158 — 2026-12-17
+
+- **Reusable Cube Land Settings modal component (`skills/studio-ui-kit`, `skills/phases/polish`):**
+  - Upgraded `StudioToggle` in `skills/studio-ui-kit/shell/studioPopups.ts` to Cube Land proportions (`96 × 48 px` visual, `112 × 56 px` hitArea, 0.15 s ease-out knob slide, bold `ON`/`OFF` labels).
+  - Upgraded `StudioSettings` with generous `70 px` full-row tap targets, built-in vector row icon fallbacks (overridable by game icons), arched curved `Settings` header, unclipped overhanging `44 px` raspberry close button, and `setMode('lobby' | 'ingame')` supporting breathing `Continue` + red `Quit` in-game actions and optional `Support`/`Privacy` lobby buttons.
+  - Added `createStudioSettingsModule` and `localStorageStudioSettingsStore` for plug-and-play sound URL or custom `AudioPort` wiring with boot-time audio sync, independent Music/Sound/Vibration persistence, and corrupt-storage resilience.
+  - Updated `skills/phases/polish/SKILL.md` Sub-phase 3 and `skills/studio-ui-kit/SKILL.md` so every game reuses the standard Settings component instead of hand-rolling custom modals.
+
 ## 1.7.157 — 2026-12-17
 
 - **Streamlined build and publish verification (faster `/make-game` and `/publish`):**

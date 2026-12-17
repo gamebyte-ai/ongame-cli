@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.157",
+  "pluginVersion": "1.7.158",
   "generatedAt": "2026-12-17",
   "skills": {
     "analytics": {
@@ -138,9 +138,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "3432763740a7d7a08d08021ca9c6e7445f98f931d05a4d134697cbf92eeed3a5",
-      "bytes": 55937,
-      "lines": 556
+      "sha256": "b58a7ef0fb4c7c2d32f165ca7bb0527ab4b929bfd0798481523bed313df0cd4b",
+      "bytes": 56414,
+      "lines": 562
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -203,9 +203,9 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "e9f2c78066cb92cf232804d1c312076ec49bad98d90d85a7604512773176b0ce",
-      "bytes": 10783,
-      "lines": 162
+      "sha256": "1d0c7d7d128da0f39ba107fb2d1cd03ac286f0a37a29ae2cbb328661db70b013",
+      "bytes": 11846,
+      "lines": 171
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",

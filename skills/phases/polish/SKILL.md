@@ -143,18 +143,24 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
   `ButtonComponent({label:'SETTINGS'})` inside a `VerticalLayoutComponent`; route with each
   `.onPress(...)`. Title with `LabelComponent`.
 
-## Sub-phase 3 — Settings (sound on/off, theme)
-- Ready-made `SettingsBinding({ audioFields: true })` + `SettingsPopupView`: binds two independent persisted toggles —
-  `sfx` and `music` (boolean) plus `sfxVolume`/`musicVolume` (0–100) — to `AudioService`
-  (`setSfxMute(!v)` / `setMusicMute(!v)` / `setSfxVolume(v/100)` / `setMusicVolume(v/100)`), persisted via
-  `StorageService` by `SettingsManager` (never merge Music and SFX into one mute switch; see
-  `skills/game-design/sound.md`). `addModule(new SettingsBinding({ audioFields: true }))` + open from
-  `MainScreenEvents.onSettingsClick`.
-- Adapt `template:shell-settings` (through `template:core-audio` + `template:core-save`, settings in their OWN save
-  slot). Call `knowledge_get({ key: "pattern:shell-contract" })` for the settings design rules. If it returns empty, continue with your own judgment.
-- If an extra field is needed, add `SettingsBooleanField`/`SettingsNumberField` to `SettingsModel`
-  (e.g. a theme toggle). Theme: with `StyleManager.modify(...)`, swap the global UIComponents styles
-  (color/texture) between two presets.
+## Sub-phase 3 — Settings (standard Cube Land modal — sound, music, vibration)
+- **Use the reusable Cube Land Settings component in every game — do not hand-roll custom settings panels
+  or small switches.**
+  - For games wearing the Royal Blue & Gold studio kit (`skills/studio-ui-kit/`), use `StudioSettings` or
+    `createStudioSettingsModule({ sounds: { musicUrl, clickUrl }, mode, version, onQuit })` from
+    `src/shell/studioPopups.ts`.
+  - For standalone / custom-themed games, call `template_get({ key: "template:shell-settings" })` and drop
+    it into `src/shell/SettingsModal.ts`, wiring only `sounds` URLs (or `audio` from `template:core-audio` /
+    `AudioService`) via `createSettingsModule(...)`.
+  - Both ship the exact Cube Land layout: oversized `96 × 48 px` `ON`/`OFF` pill toggles (`112 × 56 px`
+    hit area), full-row `70 px` tap targets, curved `"Settings"` header, overhanging raspberry close button,
+    lobby vs in-game (`Continue` + `Quit`) modes, and safe localStorage persistence. Never merge Music and
+    SFX into one mute switch (see `skills/game-design/sound.md`).
+- Call `knowledge_get({ key: "pattern:gamelabs-settings" })` and `knowledge_get({ key: "pattern:shell-contract" })`
+  for the audio-boot and single-writer rules. If empty, continue with your own judgment.
+- If a game also binds `SettingsBinding({ audioFields: true })` + `SettingsPopupView`, keep Music (`music`)
+  and SFX (`sfx`) independent, meet the Cube Land minimum (`>= 96 × 48 px` visual, full-row hit target,
+  bold `ON`/`OFF` text), and persist in their own save slot.
 
 ## Sub-phase 4 — HUD/UI element layout + responsive
 - Follow `skills/phone-layout/SKILL.md`, "HUD layout": layout components, reflow on resize, chrome from the library.

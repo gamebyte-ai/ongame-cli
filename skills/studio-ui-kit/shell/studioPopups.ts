@@ -1,17 +1,20 @@
 // ongame:studio-ui-kit - written by the onGame studio-ui-kit skill (apply.mjs). Change the skill, not this copy.
 /** The kit's popup and Settings, measured from Cube Land's popups.
  *
- * - One popup card: a royal body with a darker header band, the title in the band, the close button on the
- *   top-right corner (half of it hangs over the frame), over a navy scrim at 98%.
+ * - One popup card: a royal body with a darker header band, the title in the band (arched on Settings),
+ *   the close button on the top-right corner (half of it hangs over the frame, unclipped), over a navy scrim at 98%.
  * - Opening fades the whole popup in while the card slides up; taps are blocked until it settles.
  *   Cube Land keeps the tween in code, so its 0.25 s OutQuad here is inferred.
- * - Settings: one row per setting with its own pill switch (Music, Sound, and Vibration when the game has it).
- *   Each switch is saved on its own; the knob slides in 0.15 s with an ease-out (measured).
+ * - Settings: generous 70 px full-row tap targets with 96x48 ON/OFF pill switches (112x56 hitArea) for
+ *   Music, Sound, and Vibration (when the game has it). Each switch is saved independently; the knob slides
+ *   in 0.15 s with an ease-out (measured). Supports lobby mode (optional Support/Privacy) and in-game mode
+ *   (glossy Continue + Quit buttons), plus `createStudioSettingsModule` for plug-and-play sound & save wiring.
  * Call update(dt) every frame while a popup is on screen, and resize on every layout change.
  */
 import * as PIXI from 'pixi.js';
 import {
-  STUDIO_COPY, STUDIO_KIT, STUDIO_SCRIM, easeOutCubic, easeOutQuad, fit, fitText, paintStudioPopupFrame, studioCloseButton, studioText,
+  STUDIO_COPY, STUDIO_KIT, STUDIO_SCRIM, StudioButton, easeOutCubic, easeOutQuad, fit, fitText,
+  paintStudioPopupFrame, studioCloseButton, studioText,
 } from './studioKitTheme.js';
 
 const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60; // inferred: Cube Land keeps the tween in code
@@ -19,10 +22,38 @@ const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60; // inferred: Cub
 export interface StudioPopupOptions {
   /** Height of the game's content area under the header, in px. */
   contentHeight: number;
-  /** Card width cap in px (default 340). */
+  /** Card width cap in px (default 352). */
   maxWidth?: number;
   /** False hides the corner close button (for a popup the player must answer). */
   closable?: boolean;
+  /** True arches the title glyphs gently across the header band (Cube Land SETTINGS ribbon). */
+  curvedTitle?: boolean;
+}
+
+/** Builds an arched single-line header title centred on (0, 0) using studioText per glyph. */
+function buildCurvedTitle(title: string, size: number): PIXI.Container {
+  const wrap = new PIXI.Container();
+  const chars = [...title];
+  if (chars.length <= 1) {
+    wrap.addChild(studioText(title, size));
+    return wrap;
+  }
+  const glyphs = chars.map((ch) => studioText(ch, size));
+  const spacing = Math.round(size * 0.16);
+  const widths = glyphs.map((g, i) => (chars[i] === ' ' ? size * 0.32 : Math.max(size * 0.42, g.width)));
+  const totalW = widths.reduce((a, b) => a + b, 0) + spacing * (glyphs.length - 1);
+  const arcDepth = Math.min(10, Math.max(4, size * 0.22));
+  const maxAngle = 0.14;
+  let cursor = -totalW / 2;
+  glyphs.forEach((g, i) => {
+    const cx = cursor + widths[i] / 2;
+    const norm = totalW > 0 ? cx / (totalW / 2) : 0; // -1 .. +1
+    g.position.set(cx, arcDepth * norm * norm - arcDepth * 0.35);
+    g.rotation = norm * maxAngle;
+    wrap.addChild(g);
+    cursor += widths[i] + spacing;
+  });
+  return wrap;
 }
 
 /** A kit popup. Add the game's content to `content`: its (0, 0) is the top centre of the content area, and the
@@ -33,21 +64,25 @@ export class StudioPopup extends PIXI.Container {
   protected readonly panel = new PIXI.Container();
   private readonly scrim = new PIXI.Graphics();
   private readonly frame = new PIXI.Graphics();
-  private readonly titleText: PIXI.Text;
+  private readonly titleNode: PIXI.Container;
   private readonly closeButton?: PIXI.Graphics;
   private phase: 'opening' | 'open' | 'closing' | 'closed' = 'closed';
   private t = 0;
   private panelY = 0;
   private cardW = 300;
+  private contentH: number;
+  private lastW = 0;
+  private lastH = 0;
 
   public constructor(title: string, private readonly opts: StudioPopupOptions) {
     super();
+    this.contentH = opts.contentHeight;
     this.label = `studio-popup-${title}`;
-    this.titleText = studioText(title, 34);
+    this.titleNode = opts.curvedTitle ? buildCurvedTitle(title, 34) : studioText(title, 34);
     this.scrim.eventMode = 'static'; // swallows taps on the screen behind
-    this.panel.addChild(this.frame, this.titleText, this.content);
+    this.panel.addChild(this.frame, this.titleNode, this.content);
     if (opts.closable !== false) {
-      this.closeButton = studioCloseButton(20, () => this.close());
+      this.closeButton = studioCloseButton(22, () => this.close());
       this.panel.addChild(this.closeButton);
     }
     this.addChild(this.scrim, this.panel);
@@ -56,6 +91,11 @@ export class StudioPopup extends PIXI.Container {
 
   public get isOpen(): boolean { return this.phase === 'opening' || this.phase === 'open'; }
   public get contentWidth(): number { return this.cardW - 36; }
+
+  protected setContentHeight(height: number): void {
+    this.contentH = height;
+    if (this.lastW > 0 && this.lastH > 0) this.resize(this.lastW, this.lastH);
+  }
 
   public open(): void {
     if (this.isOpen) return;
@@ -93,16 +133,19 @@ export class StudioPopup extends PIXI.Container {
   }
 
   public resize(width: number, height: number): void {
-    const w = this.cardW = Math.min(this.opts.maxWidth ?? 340, width - 32);
-    const headerH = Math.round(w * 0.25), pad = Math.round(w * 0.08);
-    const h = headerH + pad + this.opts.contentHeight + pad;
-    const x = (width - w) / 2, y = Math.max(16, (height - h) / 2);
+    this.lastW = width;
+    this.lastH = height;
+    const w = this.cardW = Math.min(this.opts.maxWidth ?? 352, width - 32);
+    const headerH = Math.round(w * 0.25), pad = Math.round(w * 0.07);
+    const h = headerH + pad + this.contentH + pad;
+    const x = (width - w) / 2, y = Math.max(24, (height - h) / 2);
     this.scrim.clear().rect(0, 0, width, height).fill(STUDIO_SCRIM.popup);
     paintStudioPopupFrame(this.frame, x, 0, w, h, headerH);
-    this.titleText.position.set(width / 2, headerH / 2 + 2);
-    fitText(this.titleText, w - 120);
+    this.frame.hitArea = new PIXI.Rectangle(x, 0, w, h);
+    this.titleNode.position.set(width / 2, headerH / 2 + 2);
+    fitText(this.titleNode, w - 124);
     this.content.position.set(width / 2, headerH + pad);
-    this.closeButton?.position.set(x + w - 10, 10);
+    this.closeButton?.position.set(x + w - 11, 8);
     this.panelY = y;
     if (this.phase !== 'opening') this.panel.y = y;
   }
@@ -116,30 +159,37 @@ export class StudioPopup extends PIXI.Container {
 /** The knob's slide time in seconds (measured). */
 const KNOB_SECONDS = 0.15;
 
-/** A pill switch: green track with "ON" when on, navy with "OFF" when off; the knob slides in 0.15 s. */
+/** A Cube Land pill switch (96x48 visual, 112x56 hitArea): green track with "ON" when on,
+ *  navy with "OFF" when off; the knob slides in 0.15 s with ease-out. */
 export class StudioToggle extends PIXI.Container {
   public onChange: (on: boolean) => void = () => {};
   private readonly track = new PIXI.Graphics();
   private readonly knob = new PIXI.Graphics();
-  private readonly onText = studioText(STUDIO_COPY.on, 13);
-  private readonly offText = studioText(STUDIO_COPY.off, 13);
+  private readonly onText = studioText(STUDIO_COPY.on, 16);
+  private readonly offText = studioText(STUDIO_COPY.off, 16);
   private pos: number;
-  private static readonly W = 68;
-  private static readonly H = 34;
+  public static readonly W = 96;
+  public static readonly H = 48;
 
   public constructor(private checked: boolean) {
     super();
     const { W, H } = StudioToggle;
     this.pos = checked ? 1 : 0;
-    this.knob.circle(0, 0, H / 2 - 3).fill(0xffffff).stroke({ width: 2, color: STUDIO_KIT.outline })
-      .circle(0, -3, H / 5).fill({ color: STUDIO_KIT.rim, alpha: 0.9 });
-    this.onText.x = -W / 4 + 2;
-    this.offText.x = W / 4 - 2;
+    const knobR = H / 2 - 4;
+    this.knob
+      .circle(0, 2, knobR).fill({ color: STUDIO_KIT.outline, alpha: 0.35 })
+      .circle(0, 0, knobR).fill(0xfffaf0).stroke({ width: 2.5, color: STUDIO_KIT.outline })
+      .circle(0, -4, knobR * 0.42).fill({ color: 0xffffff, alpha: 0.75 });
+    this.onText.x = -W / 4 + 4;
+    this.offText.x = W / 4 - 4;
     this.addChild(this.track, this.onText, this.offText, this.knob);
     this.eventMode = 'static';
     this.cursor = 'pointer';
-    this.hitArea = new PIXI.Rectangle(-W / 2 - 8, -22, W + 16, 44);
-    this.on('pointertap', () => this.set(!this.checked, true));
+    this.hitArea = new PIXI.Rectangle(-W / 2 - 8, -H / 2 - 4, W + 16, H + 8);
+    this.on('pointertap', (e: PIXI.FederatedPointerEvent) => {
+      e.stopPropagation();
+      this.set(!this.checked, true);
+    });
     this.paint();
   }
 
@@ -161,21 +211,25 @@ export class StudioToggle extends PIXI.Container {
 
   private paint(): void {
     const { W, H } = StudioToggle;
-    this.track.clear().roundRect(-W / 2, -H / 2, W, H, H / 2).fill(this.checked ? STUDIO_KIT.green : STUDIO_KIT.navy)
-      .stroke({ width: 3, color: this.checked ? STUDIO_KIT.greenDeep : STUDIO_KIT.outline });
+    this.track.clear()
+      .roundRect(-W / 2, -H / 2, W, H, H / 2).fill(this.checked ? STUDIO_KIT.green : STUDIO_KIT.navy)
+      .stroke({ width: 3, color: this.checked ? STUDIO_KIT.greenDeep : STUDIO_KIT.outline })
+      .roundRect(-W / 2 + 6, -H / 2 + 4, W - 12, H * 0.34, H * 0.2).fill({ color: 0xffffff, alpha: this.checked ? 0.22 : 0.1 });
     this.onText.visible = this.checked;
     this.offText.visible = !this.checked;
     this.placeKnob();
   }
 
   private placeKnob(): void {
-    const reach = StudioToggle.W / 2 - StudioToggle.H / 2 + 1;
+    const reach = StudioToggle.W / 2 - StudioToggle.H / 2 + 2;
     const k = this.checked ? easeOutCubic(this.pos) : 1 - easeOutCubic(1 - this.pos);
     this.knob.x = -reach + 2 * reach * k;
   }
 }
 
 export type StudioSettingKey = 'music' | 'sound' | 'vibration';
+export type StudioSettingsMode = 'lobby' | 'ingame';
+
 export interface StudioSettingsValues {
   music: boolean;
   sound: boolean;
@@ -183,38 +237,167 @@ export interface StudioSettingsValues {
   vibration?: boolean;
 }
 
-const ROW_H = 58;
+export interface StudioSettingsOptions {
+  /** 'lobby' (default) omits Quit and shows optional Support/Privacy; 'ingame' shows Continue + Quit. */
+  mode?: StudioSettingsMode;
+  /** Optional version footer string (e.g. 'v1.0.0'). */
+  version?: string;
+  /** Arched curved SETTINGS header text (default true). */
+  curvedHeader?: boolean;
+  /** Show built-in crisp vector icons when a game icon is not supplied (default true). */
+  showDefaultIcons?: boolean;
+  /** Show a Support button in lobby mode (auto-shown if onSupport is provided). */
+  showSupport?: boolean;
+  /** Show a Privacy button in lobby mode (auto-shown if onPrivacy is provided). */
+  showPrivacy?: boolean;
+  onContinue?: () => void;
+  onQuit?: () => void;
+  onSupport?: () => void;
+  onPrivacy?: () => void;
+}
 
-/** Settings: a row per setting, each with its own switch. `onChange(key, on)` fires per switch; the game saves
- *  each value on its own (music never mutes sound). `icons` are game-owned row icons, about 32 px. */
+const ROW_H = 70;
+const ACTIONS_H = 66;
+const FOOTER_H = 26;
+
+function drawDefaultSettingIcon(key: StudioSettingKey): PIXI.Graphics {
+  const g = new PIXI.Graphics();
+  const stroke = { width: 2.5, color: STUDIO_KIT.outline, join: 'round' as const, cap: 'round' as const };
+  if (key === 'music') {
+    g.circle(-7, 8, 5.5).fill(STUDIO_KIT.gold).stroke(stroke)
+      .circle(7, 5, 5.5).fill(STUDIO_KIT.gold).stroke(stroke)
+      .moveTo(-2, 7).lineTo(-2, -10).lineTo(12, -13).lineTo(12, 4).stroke({ width: 3.5, color: STUDIO_KIT.gold, join: 'round', cap: 'round' });
+  } else if (key === 'sound') {
+    g.poly([-12, -5, -5, -5, 3, -12, 3, 12, -5, 5, -12, 5]).fill(STUDIO_KIT.gold).stroke(stroke)
+      .arc(4, 0, 7, -0.75, 0.75).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round' })
+      .arc(4, 0, 12, -0.75, 0.75).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round' });
+  } else {
+    g.roundRect(-7, -12, 14, 24, 3).fill(STUDIO_KIT.gold).stroke(stroke)
+      .roundRect(-4.5, -8, 9, 14, 1.5).fill(STUDIO_KIT.navy)
+      .moveTo(-12, -7).lineTo(-14, 0).lineTo(-12, 7).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round', join: 'round' })
+      .moveTo(12, -7).lineTo(14, 0).lineTo(12, 7).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round', join: 'round' });
+  }
+  return g;
+}
+
+/** Cube Land Settings modal: generous 70 px full-row tap targets, 96x48 ON/OFF pill switches,
+ *  curved SETTINGS header, built-in icon fallbacks, and lobby vs in-game Continue/Quit actions.
+ *  `onChange(key, on)` fires per switch; music off never mutes sound. */
 export class StudioSettings extends StudioPopup {
   public onChange: (key: StudioSettingKey, on: boolean) => void = () => {};
-  private readonly rows: { key: StudioSettingKey; caption: PIXI.Text; toggle: StudioToggle; icon?: PIXI.Container }[] = [];
-  private readonly lines = new PIXI.Graphics();
-  private readonly footer?: PIXI.Text;
+  public onContinue: () => void;
+  public onQuit: () => void;
+  public onSupport: () => void;
+  public onPrivacy: () => void;
 
-  public constructor(values: StudioSettingsValues, icons: Partial<Record<StudioSettingKey, PIXI.Container>> = {}, version?: string) {
+  private readonly rows: {
+    key: StudioSettingKey;
+    hit: PIXI.Container;
+    caption: PIXI.Text;
+    toggle: StudioToggle;
+    icon?: PIXI.Container;
+  }[] = [];
+  private readonly lines = new PIXI.Graphics();
+  private readonly ingameActions = new PIXI.Container();
+  private readonly continueBtn: StudioButton;
+  private readonly quitBtn: StudioButton;
+  private readonly lobbyActions = new PIXI.Container();
+  private readonly supportBtn?: StudioButton;
+  private readonly privacyBtn?: StudioButton;
+  private readonly footer?: PIXI.Text;
+  private mode: StudioSettingsMode;
+
+  public constructor(
+    values: StudioSettingsValues,
+    icons: Partial<Record<StudioSettingKey, PIXI.Container>> = {},
+    versionOrOptions?: string | StudioSettingsOptions,
+  ) {
+    const opts: StudioSettingsOptions = typeof versionOrOptions === 'string'
+      ? { version: versionOrOptions }
+      : (versionOrOptions ?? {});
     const keys: StudioSettingKey[] = values.vibration === undefined ? ['music', 'sound'] : ['music', 'sound', 'vibration'];
-    super(STUDIO_COPY.settings, { contentHeight: keys.length * ROW_H + (version ? 30 : 0) });
+    const mode: StudioSettingsMode = opts.mode ?? 'lobby';
+    const hasSupport = Boolean(opts.showSupport || opts.onSupport);
+    const hasPrivacy = Boolean(opts.showPrivacy || opts.onPrivacy);
+    const hasLobbyActions = hasSupport || hasPrivacy;
+    const actionsH = mode === 'ingame' || hasLobbyActions ? ACTIONS_H : 0;
+    const footerH = opts.version ? FOOTER_H : 0;
+
+    super(STUDIO_COPY.settings, {
+      contentHeight: keys.length * ROW_H + actionsH + footerH,
+      curvedTitle: opts.curvedHeader !== false,
+    });
+    this.mode = mode;
+    this.onContinue = opts.onContinue ?? (() => this.close());
+    this.onQuit = opts.onQuit ?? (() => {});
+    this.onSupport = opts.onSupport ?? (() => {});
+    this.onPrivacy = opts.onPrivacy ?? (() => {});
+
     this.content.addChild(this.lines);
+    const showDefaultIcons = opts.showDefaultIcons !== false;
     for (const key of keys) {
+      const hit = new PIXI.Container();
+      hit.label = `setting-row-${key}`;
+      hit.eventMode = 'static';
+      hit.cursor = 'pointer';
       const toggle = new StudioToggle(values[key] ?? false);
-      toggle.onChange = on => this.onChange(key, on);
+      toggle.onChange = (on) => this.onChange(key, on);
+      hit.on('pointertap', () => toggle.set(!toggle.value, true));
       const caption = studioText(STUDIO_COPY[key], 24);
       caption.anchor.set(0, 0.5);
-      const icon = icons[key];
-      if (icon) this.content.addChild(icon);
-      this.content.addChild(caption, toggle);
-      this.rows.push({ key, caption, toggle, icon });
+      const icon = icons[key] ?? (showDefaultIcons ? drawDefaultSettingIcon(key) : undefined);
+      if (icon) hit.addChild(icon);
+      hit.addChild(caption, toggle);
+      this.content.addChild(hit);
+      this.rows.push({ key, hit, caption, toggle, icon });
     }
-    if (version) {
-      this.footer = studioText(version, 14, STUDIO_KIT.rim);
+
+    this.continueBtn = new StudioButton(STUDIO_COPY.continue, 'green', { width: 146, height: 52 }, undefined, { breathe: true });
+    this.continueBtn.onPress = () => this.onContinue();
+    this.quitBtn = new StudioButton(STUDIO_COPY.quit, 'red', { width: 120, height: 52 });
+    this.quitBtn.onPress = () => this.onQuit();
+    this.ingameActions.addChild(this.continueBtn, this.quitBtn);
+    this.content.addChild(this.ingameActions);
+
+    if (hasSupport) {
+      this.supportBtn = new StudioButton(STUDIO_COPY.support, 'blue', { width: 132, height: 46 });
+      this.supportBtn.onPress = () => this.onSupport();
+      this.lobbyActions.addChild(this.supportBtn);
+    }
+    if (hasPrivacy) {
+      this.privacyBtn = new StudioButton(STUDIO_COPY.privacy, 'blue', { width: 132, height: 46 });
+      this.privacyBtn.onPress = () => this.onPrivacy();
+      this.lobbyActions.addChild(this.privacyBtn);
+    }
+    this.content.addChild(this.lobbyActions);
+
+    if (opts.version) {
+      this.footer = studioText(opts.version, 14, STUDIO_KIT.rim);
       this.content.addChild(this.footer);
     }
+    this.syncActionVisibility();
+  }
+
+  /** Switches between 'lobby' (no Quit button) and 'ingame' (Continue + Quit buttons). */
+  public setMode(mode: StudioSettingsMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.syncActionVisibility();
+    const hasLobbyActions = Boolean(this.supportBtn || this.privacyBtn);
+    const actionsH = this.mode === 'ingame' || hasLobbyActions ? ACTIONS_H : 0;
+    const footerH = this.footer ? FOOTER_H : 0;
+    this.setContentHeight(this.rows.length * ROW_H + actionsH + footerH);
   }
 
   /** Sets a switch without firing onChange, e.g. after loading saved settings. */
-  public setValue(key: StudioSettingKey, on: boolean): void { this.rows.find(r => r.key === key)?.toggle.set(on); }
+  public setValue(key: StudioSettingKey, on: boolean): void { this.rows.find((r) => r.key === key)?.toggle.set(on); }
+
+  private syncActionVisibility(): void {
+    const isIngame = this.mode === 'ingame';
+    this.ingameActions.visible = isIngame;
+    this.continueBtn.setBreathe(isIngame);
+    this.lobbyActions.visible = !isIngame && Boolean(this.supportBtn || this.privacyBtn);
+  }
 
   public override update(dt: number): void {
     super.update(dt);
@@ -223,26 +406,289 @@ export class StudioSettings extends StudioPopup {
 
   public override resize(width: number, height: number): void {
     super.resize(width, height);
-    const half = this.contentWidth / 2;
+    const cw = this.contentWidth;
+    const half = cw / 2;
     this.lines.clear();
     this.rows.forEach((row, i) => {
       const y = i * ROW_H + ROW_H / 2;
-      let x = -half + 4;
+      row.hit.position.set(0, y);
+      row.hit.hitArea = new PIXI.Rectangle(-half, -ROW_H / 2, cw, ROW_H);
+      let x = -half + 6;
       if (row.icon) {
         fit(row.icon, 32, 32);
-        row.icon.position.set(x + 16, y);
-        x += 42;
+        row.icon.position.set(x + 16, 0);
+        x += 44;
       }
-      row.caption.position.set(x, y);
-      row.toggle.position.set(half - 40, y);
+      row.caption.position.set(x, 0);
+      row.toggle.position.set(half - StudioToggle.W / 2 - 4, 0);
+      const maxLabelW = Math.max(60, (row.toggle.x - StudioToggle.W / 2 - 12) - x);
+      fitText(row.caption, maxLabelW);
       if (i < this.rows.length - 1) this.lines.moveTo(-half, (i + 1) * ROW_H).lineTo(half, (i + 1) * ROW_H);
     });
     this.lines.stroke({ width: 2, color: STUDIO_KIT.rim, alpha: 0.25 });
-    this.footer?.position.set(0, this.rows.length * ROW_H + 16);
+
+    const rowsBottom = this.rows.length * ROW_H;
+    const gap = 12;
+    const btnW = Math.max(100, Math.floor((cw - gap) / 2));
+    this.continueBtn.setWidth(btnW);
+    this.quitBtn.setWidth(btnW);
+    this.continueBtn.position.set(-(btnW + gap) / 2, 0);
+    this.quitBtn.position.set((btnW + gap) / 2, 0);
+    this.ingameActions.position.set(0, rowsBottom + ACTIONS_H / 2 + 4);
+
+    const lobbyButtons = [this.supportBtn, this.privacyBtn].filter((b): b is StudioButton => Boolean(b));
+    if (lobbyButtons.length === 1) {
+      lobbyButtons[0].setWidth(Math.min(200, cw));
+      lobbyButtons[0].position.set(0, 0);
+    } else if (lobbyButtons.length === 2) {
+      lobbyButtons[0].setWidth(btnW);
+      lobbyButtons[1].setWidth(btnW);
+      lobbyButtons[0].position.set(-(btnW + gap) / 2, 0);
+      lobbyButtons[1].position.set((btnW + gap) / 2, 0);
+    }
+    this.lobbyActions.position.set(0, rowsBottom + ACTIONS_H / 2 + 4);
+
+    const hasActions = this.ingameActions.visible || this.lobbyActions.visible;
+    this.footer?.position.set(0, rowsBottom + (hasActions ? ACTIONS_H : 0) + FOOTER_H / 2 + 4);
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {
     this.onChange = () => {};
     super.destroy(options);
   }
+}
+
+export interface StudioSettingsStore {
+  load(): Partial<StudioSettingsValues> | null;
+  save(values: StudioSettingsValues): void;
+}
+
+export interface StudioSettingsAudioPort {
+  setMusicEnabled(on: boolean): void;
+  setSoundEnabled(on: boolean): void;
+  playClick?(): void;
+}
+
+export interface StudioSettingsSoundsConfig {
+  musicUrl?: string;
+  clickUrl?: string;
+  sfxUrls?: Record<string, string>;
+  musicVolume?: number;
+  sfxVolume?: number;
+}
+
+export interface StudioSettingsHapticsPort {
+  setEnabled(on: boolean): void;
+  tap?(): void;
+}
+
+export interface StudioSettingsModuleOptions extends StudioSettingsOptions {
+  /** Built-in sound URLs for zero-boilerplate audio wiring (independent music + SFX channels). */
+  sounds?: StudioSettingsSoundsConfig;
+  /** Custom audio service adapter (alternative to `sounds`). */
+  audio?: StudioSettingsAudioPort;
+  /** Optional haptics adapter. */
+  haptics?: StudioSettingsHapticsPort;
+  /** Custom persistence store (defaults to safe localStorage). */
+  store?: StudioSettingsStore;
+  /** LocalStorage key when using the default store (default 'ongame.settings.v1'). */
+  storageKey?: string;
+  /** Include the Vibration row (default true). Set false on platforms without haptics. */
+  vibration?: boolean;
+  /** Custom game-owned row icons (falls back to built-in vector icons). */
+  icons?: Partial<Record<StudioSettingKey, PIXI.Container>>;
+  /** Called whenever a toggle changes after persistence & audio sync. */
+  onChange?: (key: StudioSettingKey, on: boolean, values: StudioSettingsValues) => void;
+  onClose?: () => void;
+}
+
+export interface StudioSettingsModule {
+  readonly view: StudioSettings;
+  getValues(): StudioSettingsValues;
+  setValue(key: StudioSettingKey, on: boolean): void;
+  setMode(mode: StudioSettingsMode): void;
+  open(mode?: StudioSettingsMode): void;
+  close(): void;
+  update(dt: number): void;
+  resize(width: number, height: number): void;
+  playSfx(name: string): void;
+  startMusic(): void;
+  stopMusic(): void;
+  destroy(): void;
+}
+
+/** Safe localStorage store: swallows SecurityError/QuotaExceededError and corrupt JSON without crashing. */
+export function localStorageStudioSettingsStore(storageKey = 'ongame.settings.v1'): StudioSettingsStore {
+  return {
+    load() {
+      try {
+        const raw = globalThis.localStorage?.getItem(storageKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as unknown;
+        if (!parsed || typeof parsed !== 'object') return null;
+        const obj = parsed as Record<string, unknown>;
+        return {
+          music: typeof obj.music === 'boolean' ? obj.music : undefined,
+          sound: typeof obj.sound === 'boolean' ? obj.sound : undefined,
+          vibration: typeof obj.vibration === 'boolean' ? obj.vibration : undefined,
+        };
+      } catch {
+        return null;
+      }
+    },
+    save(values: StudioSettingsValues) {
+      try {
+        globalThis.localStorage?.setItem(storageKey, JSON.stringify(values));
+      } catch {
+        // Ignore storage errors in private browsing or restricted iframes.
+      }
+    },
+  };
+}
+
+function createUrlAudioDriver(cfg: StudioSettingsSoundsConfig): StudioSettingsAudioPort & {
+  playSfx(name: string): void;
+  startMusic(): void;
+  stopMusic(): void;
+  destroy(): void;
+} {
+  let musicOn = true;
+  let soundOn = true;
+  let musicWanted = false;
+  let bgm: HTMLAudioElement | null = null;
+  const musicVol = cfg.musicVolume ?? 0.6;
+  const sfxVol = cfg.sfxVolume ?? 0.9;
+
+  const ensureBgm = (): HTMLAudioElement | null => {
+    if (!cfg.musicUrl || typeof Audio === 'undefined') return null;
+    if (!bgm) {
+      bgm = new Audio(cfg.musicUrl);
+      bgm.loop = true;
+      bgm.volume = musicVol;
+    }
+    return bgm;
+  };
+
+  const playUrl = (url: string | undefined): void => {
+    if (!soundOn || !url || typeof Audio === 'undefined') return;
+    try {
+      const clip = new Audio(url);
+      clip.volume = sfxVol;
+      void clip.play().catch(() => {});
+    } catch {
+      // Ignore autoplay blocks until user gesture.
+    }
+  };
+
+  return {
+    setMusicEnabled(on: boolean) {
+      musicOn = on;
+      const el = bgm ?? (on && musicWanted ? ensureBgm() : null);
+      if (!el) return;
+      el.muted = !on;
+      if (!on) {
+        el.pause();
+      } else if (musicWanted) {
+        void el.play().catch(() => {});
+      }
+    },
+    setSoundEnabled(on: boolean) {
+      soundOn = on;
+    },
+    playClick() {
+      playUrl(cfg.clickUrl ?? cfg.sfxUrls?.click);
+    },
+    playSfx(name: string) {
+      playUrl(cfg.sfxUrls?.[name]);
+    },
+    startMusic() {
+      musicWanted = true;
+      const el = ensureBgm();
+      if (!el) return;
+      el.muted = !musicOn;
+      if (musicOn) void el.play().catch(() => {});
+    },
+    stopMusic() {
+      musicWanted = false;
+      bgm?.pause();
+    },
+    destroy() {
+      musicWanted = false;
+      if (bgm) {
+        bgm.pause();
+        bgm.src = '';
+        bgm = null;
+      }
+    },
+  };
+}
+
+/** Plug-and-play Cube Land Settings module: loads saved state, syncs audio/haptics at boot before
+ *  the modal opens, persists every toggle immediately, and exposes lobby/in-game mode switching. */
+export function createStudioSettingsModule(options: StudioSettingsModuleOptions = {}): StudioSettingsModule {
+  const store = options.store ?? localStorageStudioSettingsStore(options.storageKey);
+  const saved = store.load();
+  const hasVibration = options.vibration !== false;
+  const values: StudioSettingsValues = {
+    music: saved?.music ?? true,
+    sound: saved?.sound ?? true,
+    ...(hasVibration ? { vibration: saved?.vibration ?? true } : {}),
+  };
+
+  const urlDriver = options.sounds ? createUrlAudioDriver(options.sounds) : null;
+  const audio: StudioSettingsAudioPort | null = options.audio ?? urlDriver;
+  const haptics = options.haptics ?? null;
+
+  // Boot sync: apply persisted mute states before any music or SFX plays.
+  audio?.setMusicEnabled(values.music);
+  audio?.setSoundEnabled(values.sound);
+  if (hasVibration) haptics?.setEnabled(values.vibration ?? true);
+
+  const view = new StudioSettings(values, options.icons ?? {}, options);
+  if (options.onClose) view.onClose = options.onClose;
+
+  const applyAndSave = (key: StudioSettingKey, on: boolean, notifyFeedback: boolean): void => {
+    if (key === 'music') {
+      values.music = on;
+      audio?.setMusicEnabled(on);
+    } else if (key === 'sound') {
+      values.sound = on;
+      audio?.setSoundEnabled(on);
+    } else if (hasVibration) {
+      values.vibration = on;
+      haptics?.setEnabled(on);
+    }
+    store.save({ ...values });
+    if (notifyFeedback) {
+      if (values.sound) audio?.playClick?.();
+      if (values.vibration) haptics?.tap?.();
+    }
+    options.onChange?.(key, on, { ...values });
+  };
+
+  view.onChange = (key, on) => applyAndSave(key, on, true);
+
+  return {
+    view,
+    getValues: () => ({ ...values }),
+    setValue(key: StudioSettingKey, on: boolean) {
+      view.setValue(key, on);
+      applyAndSave(key, on, false);
+    },
+    setMode: (mode: StudioSettingsMode) => view.setMode(mode),
+    open(mode?: StudioSettingsMode) {
+      if (mode) view.setMode(mode);
+      view.open();
+    },
+    close: () => view.close(),
+    update: (dt: number) => view.update(dt),
+    resize: (width: number, height: number) => view.resize(width, height),
+    playSfx: (name: string) => urlDriver?.playSfx(name),
+    startMusic: () => urlDriver?.startMusic(),
+    stopMusic: () => urlDriver?.stopMusic(),
+    destroy() {
+      urlDriver?.destroy();
+      view.destroy();
+    },
+  };
 }
