@@ -144,11 +144,12 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
   `.onPress(...)`. Title with `LabelComponent`.
 
 ## Sub-phase 3 — Settings (sound on/off, theme)
-- Ready-made `SettingsBinding` + `SettingsPopupView`: **automatically** binds two independent persisted toggles —
+- Ready-made `SettingsBinding({ audioFields: true })` + `SettingsPopupView`: binds two independent persisted toggles —
   `sfx` and `music` (boolean) plus `sfxVolume`/`musicVolume` (0–100) — to `AudioService`
-  (`setSfxMute(!v)` / `setMusicMute(!v)` / `setSfxVolume(v/100)`), persisted via `StorageService` (never merge Music
-  and SFX into one mute switch; see `skills/game-design/sound.md`).
-  `addModule(new SettingsBinding())` + open from `MainScreenEvents.onSettingsClick`.
+  (`setSfxMute(!v)` / `setMusicMute(!v)` / `setSfxVolume(v/100)` / `setMusicVolume(v/100)`), persisted via
+  `StorageService` by `SettingsManager` (never merge Music and SFX into one mute switch; see
+  `skills/game-design/sound.md`). `addModule(new SettingsBinding({ audioFields: true }))` + open from
+  `MainScreenEvents.onSettingsClick`.
 - Adapt `template:shell-settings` (through `template:core-audio` + `template:core-save`, settings in their OWN save
   slot). Call `knowledge_get({ key: "pattern:shell-contract" })` for the settings design rules. If it returns empty, continue with your own judgment.
 - If an extra field is needed, add `SettingsBooleanField`/`SettingsNumberField` to `SettingsModel`

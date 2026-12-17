@@ -20,7 +20,8 @@ single assets, effects and additions to an already finished game.
   exit burst, and multi-bounce dropping/stacking end-card coins); run `apply.mjs` then `check.mjs`
   unless a custom end-card design was explicitly requested (`// ongame:custom-end-card`).
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
-  with distinct saturated tier palettes — never flat pale cards that blend into the shop background.
+  with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
+  with thin borders that blend into the shop background.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a seamless looping track
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.

@@ -40,10 +40,12 @@ Every earned star and coin on an end card sparkles at random (`StudioRewardSpark
 
 ## Shop bundle cards
 
-Every Shop with purchasable bundles follows [Shop bundle cards](shop-bundles.md). Reject flat cream or
-pale cards with thin borders that blend into the shop background, floating icons with no glow stage, or
-uniform pale tiers where only Starter Pack has colour. Games using `skills/studio-ui-kit/SKILL.md` can
-mount `StudioShopBundleCard` directly.
+Every Shop with purchasable bundles follows [Shop bundle cards](shop-bundles.md). Reject flat
+single-zone cream or pale cards with thin neutral borders and no lower deck that blend into the shop
+background, floating icons with no glow stage, or uniform pale tiers where only Starter Pack has
+colour. (A bright cream or lavender upper showcase is valid when framed inside a thick saturated
+outer border and paired with a deeper/warmer lower deck, matching Cube Land.) Games using
+`skills/studio-ui-kit/SKILL.md` can mount `StudioShopBundleCard` directly.
 
 ## Effects have the same quality bar
 

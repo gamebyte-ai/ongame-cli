@@ -12,7 +12,7 @@ import {
   STUDIO_COPY, STUDIO_KIT, StudioButton,
   bundleCardMetrics, paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
   paintStudioPanel, paintStudioRibbon, resolveBundleTheme, studioBundleGradients, studioText,
-  type StudioBundleThemeInput, type StudioButtonKind,
+  type StudioBundleTheme, type StudioBundleThemeInput, type StudioButtonKind,
 } from './studioKitTheme.js';
 
 export interface StudioInsets { top?: number; bottom?: number }
@@ -353,7 +353,7 @@ export interface StudioShopBundleOptions {
   /** Distinct tier theme key ('royal-amber' | 'magenta-gold' | 'cyan-cobalt' | 'purple-lavender')
    *  or a custom StudioBundleTheme matched to docs/ART_DIRECTION.md. */
   theme: StudioBundleThemeInput;
-  /** Optional hero coin reward shown in #ffd300 gold inside the upper showcase. */
+  /** Optional hero coin reward shown inside the upper showcase (outlined white on light stages, #ffd300 gold on deep cyan). */
   coins?: number;
   /** Optional custom formatted coin string (overrides `coins`). */
   coinLabel?: string;
@@ -366,52 +366,64 @@ export interface StudioShopBundleOptions {
 }
 
 /** Standard two-zone Shop bundle card (skills/game-design/shop-bundles.md):
- *  thick bevelled frame, luminous upper showcase (ContentBg) with masked rotating radial light rays,
- *  overlapping themed top ribbon, #ffd300 gold coin readout, 3-4 hero StudioRewardSparkle glints,
- *  and a deeper saturated lower deck (BottomPayArea) with sub-item pills and a >= 44 px Buy CTA.
+ *  thick saturated outer frame, luminous upper showcase (ContentBg) with masked rotating radial light rays,
+ *  overlapping themed top ribbon, high-contrast outlined coin readout, 3-4 hero StudioRewardSparkle glints,
+ *  and a deeper/warmer lower deck (BottomPayArea) with sub-item pills and a >= 44 px Buy CTA.
  *  Call update(dt) each frame while the Shop is open. */
 export class StudioShopBundleCard extends PIXI.Container {
   public onBuy: () => void = () => {};
+  private readonly theme: StudioBundleTheme;
   private readonly card = new PIXI.Graphics();
   private readonly rays = new PIXI.Graphics();
   private readonly rayMask = new PIXI.Graphics();
   private readonly ribbon = new PIXI.Graphics();
   private readonly title: PIXI.Text;
-  private readonly badge?: { wrap: PIXI.Container; width: number };
-  private readonly coinRow?: PIXI.Container;
-  private readonly coinText?: PIXI.Text;
+  private readonly badge?: PIXI.Container;
+  private readonly coin?: { row: PIXI.Container; text: PIXI.Text };
   private readonly sparkle: StudioRewardSparkle;
-  private readonly itemPills: { wrap: PIXI.Container; bg: PIXI.Graphics; icon?: PIXI.Container; text: PIXI.Text }[] = [];
+  private readonly pillsBg = new PIXI.Graphics();
+  private readonly itemPills: { wrap: PIXI.Container; icon?: PIXI.Container; text: PIXI.Text }[] = [];
   private readonly buyButton: StudioButton;
   private reducedMotion = false;
-  private rayRadius = 0;
   private lastW = 0;
   private lastH = 0;
 
   public constructor(
-    private readonly options: StudioShopBundleOptions,
+    options: StudioShopBundleOptions,
     private readonly slots: StudioShopBundleSlots = {},
   ) {
     super();
     this.label = `studio-bundle-${typeof options.theme === 'string' ? options.theme : 'custom'}`;
+    this.theme = resolveBundleTheme(options.theme);
     const count = Math.max(3, Math.min(4, Math.round(options.sparkleCount ?? 3)));
     this.title = studioText(options.title, 22, STUDIO_KIT.text);
     this.sparkle = new StudioRewardSparkle({ size: 96, count });
 
+    const wedges = 10;
+    const halfStep = Math.PI / (wedges * 2.3);
+    for (let i = 0; i < wedges; i++) {
+      const a = (i / wedges) * Math.PI * 2;
+      this.rays.moveTo(0, 0)
+        .lineTo(Math.cos(a - halfStep) * 100, Math.sin(a - halfStep) * 100)
+        .lineTo(Math.cos(a + halfStep) * 100, Math.sin(a + halfStep) * 100)
+        .closePath();
+    }
+    this.rays.fill(studioBundleGradients(this.theme).ray);
     this.rays.mask = this.rayMask;
     this.addChild(this.card, this.rayMask, this.rays);
     if (slots.heroArt) this.addChild(slots.heroArt);
 
-    const coinText = options.coinLabel ?? (options.coins != null ? options.coins.toLocaleString('en-US') : undefined);
-    if (coinText) {
-      this.coinRow = new PIXI.Container();
-      this.coinText = studioText(coinText, 28, STUDIO_KIT.coinGold);
+    const coinLabel = options.coinLabel ?? (options.coins != null ? options.coins.toLocaleString('en-US') : undefined);
+    if (coinLabel) {
+      const row = new PIXI.Container();
+      const text = studioText(coinLabel, 28, this.theme.coinText ?? STUDIO_KIT.text);
       if (slots.coinIcon) {
         fit(slots.coinIcon, 30, 30);
-        this.coinRow.addChild(slots.coinIcon);
+        row.addChild(slots.coinIcon);
       }
-      this.coinRow.addChild(this.coinText);
-      this.addChild(this.coinRow);
+      row.addChild(text);
+      this.coin = { row, text };
+      this.addChild(row);
     }
 
     this.addChild(this.sparkle, this.ribbon, this.title);
@@ -422,26 +434,28 @@ export class StudioShopBundleCard extends PIXI.Container {
       const bw = Math.max(66, text.width + 18);
       const bh = 22;
       const bg = new PIXI.Graphics()
-        .roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2)
+        .roundRect(-bw, -bh / 2, bw, bh, bh / 2)
         .fill(STUDIO_KIT.red)
-        .stroke({ width: 2, color: STUDIO_KIT.gold });
+        .stroke({ width: 2, color: STUDIO_KIT.coinGold });
+      text.x = -bw / 2;
       wrap.addChild(bg, text);
-      this.badge = { wrap, width: bw };
+      this.badge = wrap;
       this.addChild(wrap);
     }
 
-    for (const item of slots.items ?? []) {
-      const wrap = new PIXI.Container();
-      const bg = new PIXI.Graphics();
-      const text = studioText(item.amount, 15, STUDIO_KIT.text);
-      wrap.addChild(bg);
-      if (item.icon) {
-        fit(item.icon, 24, 24);
-        wrap.addChild(item.icon);
+    if (slots.items?.length) {
+      this.addChild(this.pillsBg);
+      for (const item of slots.items) {
+        const wrap = new PIXI.Container();
+        const text = studioText(item.amount, 15, STUDIO_KIT.text);
+        if (item.icon) {
+          fit(item.icon, 24, 24);
+          wrap.addChild(item.icon);
+        }
+        wrap.addChild(text);
+        this.itemPills.push({ wrap, icon: item.icon, text });
+        this.addChild(wrap);
       }
-      wrap.addChild(text);
-      this.itemPills.push({ wrap, bg, icon: item.icon, text });
-      this.addChild(wrap);
     }
 
     this.buyButton = new StudioButton(
@@ -465,23 +479,6 @@ export class StudioShopBundleCard extends PIXI.Container {
     this.sparkle.setReducedMotion(reduced);
   }
 
-  private paintRays(radius: number): void {
-    const r = Math.max(40, Math.round(radius));
-    if (r === this.rayRadius) return;
-    this.rayRadius = r;
-    const wedges = 10;
-    const halfStep = Math.PI / (wedges * 2.3);
-    this.rays.clear();
-    for (let i = 0; i < wedges; i++) {
-      const a = (i / wedges) * Math.PI * 2;
-      this.rays.moveTo(0, 0)
-        .lineTo(Math.cos(a - halfStep) * r, Math.sin(a - halfStep) * r)
-        .lineTo(Math.cos(a + halfStep) * r, Math.sin(a + halfStep) * r)
-        .closePath();
-    }
-    this.rays.fill(studioBundleGradients(this.options.theme).ray);
-  }
-
   /** Reflows the bundle card to `width` x `height` CSS pixels (top-left at 0, 0). */
   public resize(width: number, height?: number): void {
     const hasItems = this.itemPills.length > 0;
@@ -491,41 +488,38 @@ export class StudioShopBundleCard extends PIXI.Container {
     this.lastW = w;
     this.lastH = h;
 
-    const splitRatio = hasItems ? 0.52 : 0.62;
+    const splitRatio = hasItems ? 0.54 : 0.60;
     const { inset, innerW, innerR, splitY } = bundleCardMetrics(w, h, splitRatio, 22);
     const upperTop = inset + 18;
     const upperH = Math.max(70, splitY - upperTop);
     const upperMidY = upperTop + upperH / 2;
 
-    paintStudioBundleCard(this.card, 0, 0, w, h, this.options.theme, 22, splitRatio);
+    paintStudioBundleCard(this.card, 0, 0, w, h, this.theme, 22, splitRatio);
 
     this.rayMask.clear().roundRect(inset, inset, innerW, splitY - inset, innerR).fill(0xffffff);
     this.rays.position.set(w / 2, upperMidY);
-    this.paintRays(Math.max(innerW * 0.65, upperH * 0.95));
+    this.rays.scale.set(Math.max(40, Math.round(Math.max(innerW * 0.65, upperH * 0.95))) / 100);
 
     const bandW = Math.min(w * 0.74, 248);
-    paintStudioBundleRibbon(this.ribbon, w / 2, 4, bandW, 40, this.options.theme);
+    paintStudioBundleRibbon(this.ribbon, w / 2, 4, bandW, 40, this.theme);
     this.title.position.set(w / 2, 2);
     fitText(this.title, bandW - 24);
 
-    if (this.badge) {
-      this.badge.wrap.position.set(w - this.badge.width / 2 - 12, 22);
-    }
+    this.badge?.position.set(w - 12, 22);
 
     const hero = this.slots.heroArt;
-    const both = Boolean(hero && this.coinText);
+    const both = Boolean(hero && this.coin);
     if (hero) {
       fit(hero, Math.min(both ? 104 : 132, innerW * (both ? 0.34 : 0.48)), Math.min(both ? 88 : 96, upperH * (both ? 0.82 : 0.86)));
       hero.position.set(both ? w * 0.34 : w / 2, upperMidY);
     }
-    if (this.coinText) {
-      this.layoutCoinRow(both ? w * 0.66 : w / 2, upperMidY, innerW * (both ? 0.42 : 0.72));
+    if (this.coin) {
+      this.layoutCoinRow(this.coin, both ? w * 0.66 : w / 2, upperMidY, innerW * (both ? 0.42 : 0.72));
     }
     this.sparkle.position.set(hero ? hero.x : w / 2, upperMidY);
 
     const lowerTop = splitY + 8;
     const lowerBottom = h - inset - 8;
-    const t = resolveBundleTheme(this.options.theme);
     if (hasItems) {
       const count = this.itemPills.length;
       const gap = 8;
@@ -534,13 +528,12 @@ export class StudioShopBundleCard extends PIXI.Container {
       const rowW = count * pillW + (count - 1) * gap;
       const startX = (w - rowW) / 2 + pillW / 2;
       const pillY = lowerTop + pillH / 2 + 2;
+      this.pillsBg.clear();
       for (let i = 0; i < count; i++) {
+        const px = startX + i * (pillW + gap);
         const pill = this.itemPills[i];
-        pill.wrap.position.set(startX + i * (pillW + gap), pillY);
-        pill.bg.clear()
-          .roundRect(-pillW / 2, -pillH / 2, pillW, pillH, 12)
-          .fill(t.pillFill)
-          .stroke({ width: 2, color: t.pillEdge });
+        pill.wrap.position.set(px, pillY);
+        this.pillsBg.roundRect(px - pillW / 2, pillY - pillH / 2, pillW, pillH, 12);
         if (pill.icon) {
           pill.icon.position.set(-pillW / 2 + 18, 0);
           fitText(pill.text, Math.max(24, pillW - 38));
@@ -550,25 +543,25 @@ export class StudioShopBundleCard extends PIXI.Container {
           pill.text.position.set(0, 0);
         }
       }
+      this.pillsBg.fill(this.theme.pillFill).stroke({ width: 2, color: this.theme.pillEdge });
       this.buyButton.position.set(w / 2, lowerBottom - 26);
     } else {
       this.buyButton.position.set(w / 2, (lowerTop + lowerBottom) / 2);
     }
   }
 
-  private layoutCoinRow(cx: number, cy: number, maxW: number): void {
-    if (!this.coinRow || !this.coinText) return;
+  private layoutCoinRow(coin: { row: PIXI.Container; text: PIXI.Text }, cx: number, cy: number, maxW: number): void {
     const icon = this.slots.coinIcon;
     if (icon) {
-      fitText(this.coinText, Math.max(48, maxW - 36));
-      const totalW = 30 + 6 + this.coinText.width;
+      fitText(coin.text, Math.max(48, maxW - 36));
+      const totalW = 30 + 6 + coin.text.width;
       icon.position.set(-totalW / 2 + 15, 0);
-      this.coinText.position.set(icon.x + 15 + 6 + this.coinText.width / 2, 0);
+      coin.text.position.set(icon.x + 15 + 6 + coin.text.width / 2, 0);
     } else {
-      fitText(this.coinText, maxW);
-      this.coinText.position.set(0, 0);
+      fitText(coin.text, maxW);
+      coin.text.position.set(0, 0);
     }
-    this.coinRow.position.set(cx, cy);
+    coin.row.position.set(cx, cy);
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {

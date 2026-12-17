@@ -36,8 +36,9 @@ with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
 
 - `paintStudioBackdrop`, `paintStudioPanel`, `paintStudioRibbon`, `paintStudioBundleCard` and
   `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`).
-- `STUDIO_BUNDLE_THEMES` provides the 4 Shop bundle tier palettes (`royal-amber`, `magenta-gold`,
-  `cyan-cobalt`, `purple-lavender`) and `STUDIO_KIT.coinGold` (`#ffd300`) for hero coin totals.
+- `STUDIO_BUNDLE_THEMES` provides the 4 Shop bundle tier palettes measured from Cube Land
+  (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) and `STUDIO_KIT.coinGold`
+  (`#ffd300`) for hero gold/sparkle accents.
 - `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
 - `STUDIO_COPY` holds the default words. Localise them; keep the win title "Perfect!".
 

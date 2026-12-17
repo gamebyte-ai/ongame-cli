@@ -9,7 +9,7 @@ import { scan } from '../skills/gradients/check.mjs';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
-test('shop-bundles.md codifies the two-zone Cube Land bundle standard and four tier themes', () => {
+test('shop-bundles.md codifies the two-zone Cube Land bundle standard and four measured tier themes', () => {
   const doc = read('skills/game-design/shop-bundles.md');
   for (const needle of [
     'ContentBg',
@@ -18,6 +18,15 @@ test('shop-bundles.md codifies the two-zone Cube Land bundle standard and four t
     'magenta-gold',
     'cyan-cobalt',
     'purple-lavender',
+    '#2b72fb',
+    '#fdfcca',
+    '#fbda81',
+    '#d22aeb',
+    '#f6d525',
+    '#0962c5',
+    '#08ccfb',
+    '#982bfb',
+    '#e7cafd',
     '#ffd300',
     'FillGradient',
     'StudioRewardSparkle',
@@ -26,6 +35,9 @@ test('shop-bundles.md codifies the two-zone Cube Land bundle standard and four t
     '44',
   ]) {
     assert.ok(doc.includes(needle), `shop-bundles.md missing ${needle}`);
+  }
+  for (const stale of ['#3b82f6', '#1d4ed8', '#f43f8e', '#38bdf8', '#a855f7']) {
+    assert.ok(!doc.includes(stale), `shop-bundles.md should not contain unmeasured Tailwind hex ${stale}`);
   }
 });
 
@@ -66,6 +78,11 @@ test('studio-ui-kit applies StudioShopBundleCard and passes checkGame and gradie
       'paintStudioBundleCard',
       'paintStudioBundleRibbon',
       'coinGold: 0xffd300',
+      'frame: 0x2b72fb',
+      'topLight: 0xfdfcca',
+      'frame: 0xd22aeb',
+      'frame: 0x0962c5',
+      'frame: 0x982bfb',
     ]) {
       assert.ok(themeSrc.includes(sym), `studioKitTheme.ts missing ${sym}`);
     }

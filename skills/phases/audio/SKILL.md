@@ -126,10 +126,12 @@ Wire the game to sound — with gamelabs.js's **real AudioService** API (no fabr
   - **Lobby / Home (including Shop & Settings modals):** start with `this.audioService.playMusic('music-menu', { loop: true, fadeInMs: 600 })`.
     Modal overlays never interrupt or restart BGM.
   - **Lobby ↔ Gameplay:** fade out `this.audioService.stopMusic({ fadeOutMs: 400 })`, wait for the fade-out / transition
-    midpoint, then `playMusic('music-play', { loop: true, fadeInMs: 400 })` (never fire them synchronously back-to-back).
+    midpoint, then `playMusic('music-play', { loop: true, fadeInMs: 400 })` (`playMusic` stops the previous source
+    immediately, so never fire them synchronously back-to-back).
   - **End Card / Win / Fail & claim SFX:** keep the gameplay audio context (never jump to `music-menu` while the End Card
-    is visible), wire the 3-beat reward SFX (`coin-flow-start`, `coin-flow-arrive`, `coin-collect`), and never call
-    `stopAllSfx()` across transitions so active SFX tails finish naturally. Call
+    is visible; duck via timed `setMusicVolume` ramp or `stopMusic({ fadeOutMs: 450 })`), wire the 3-beat reward SFX
+    (`coin-flow-start`, `coin-flow-arrive`, `coin-collect`), and never cut active SFX channels across transitions (do not
+    call `pauseAll()` or `.stop()` active `playSfx` nodes) so win fanfare and coin tails finish naturally. Call
     `knowledge_get({ key: "pattern:audio-sound-design" })` for fade and stinger timing. If it returns empty, continue with
     your own judgment.
 - **Autoplay policy** — the browser keeps the `AudioContext` `suspended` until the first user gesture.

@@ -12,15 +12,20 @@ test('sound.md codifies Cube Land BGM transitions, End-Card continuity, SFX tail
     'music-menu',
     'music-play',
     'End Card',
+    'setMusicVolume',
     'coin-flow-start',
     'coin-flow-arrive',
     'coin-collect',
-    'stopAllSfx',
+    'pauseAll()',
     'SettingsBinding',
     'fade',
   ]) {
     assert.ok(doc.includes(needle), `sound.md missing ${needle}`);
   }
+  assert.ok(
+    !doc.includes('stopAllSfx'),
+    'sound.md must not forbid non-existent AudioService stopAllSfx()',
+  );
   assert.ok(
     !doc.includes('On the menu and result screens play'),
     'sound.md must not instruct jumping to menu music on the result/end-card screen',
@@ -33,12 +38,16 @@ test('phases/audio/SKILL.md aligns music-menu, 3-beat reward SFX, SFX tail prese
     'coin-flow-start',
     'coin-flow-arrive',
     'coin-collect',
-    'stopAllSfx',
+    'pauseAll()',
     'never jump to `music-menu` while the End Card',
     'SettingsBinding',
   ]) {
     assert.ok(doc.includes(needle), `phases/audio/SKILL.md missing ${needle}`);
   }
+  assert.ok(
+    !doc.includes('stopAllSfx'),
+    'phases/audio/SKILL.md must not reference non-existent stopAllSfx()',
+  );
   assert.ok(
     !doc.includes('| `music-menu` | menu and result screens |'),
     'phases/audio/SKILL.md must not label music-menu as the result-screen track',

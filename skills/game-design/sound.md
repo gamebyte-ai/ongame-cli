@@ -66,20 +66,28 @@ Make the missing sounds and run it again. Report the uncovered count before and 
 
 - **Never jump to `music-menu` while the level-win End Card is open or while the player is claiming
   coins.** Switching back to lobby music during celebration or claim breaks the climax.
-- On a level win: gently duck `music-play` (to `15–25%` volume over `~300 ms`) or fade it out
-  (`400–500 ms`), then play the celebratory end-card audio — win fanfare (`win`, `~2–3 s`, vol
-  `~0.6`) layered with fireworks, confetti and star pops.
+- On a level win: gently duck `music-play` (to `15–25%` volume over `~300 ms` — in `gamelabs.js`, ramp
+  `setMusicVolume` on a timer or ramp `musicGain.gain`, since `AudioService` has no built-in duck method)
+  or fade it out (`stopMusic({ fadeOutMs: 450 })`), then play the celebratory end-card audio — win
+  fanfare (`win`, `~2–3 s`, vol `~0.6`; Cube Land `Win_2.ogg` is `2.60 s` at `0.6`) layered with
+  fireworks, confetti and star pops.
 - On Claim / Continue coin collection, layer Cube Land's 3-beat coin cadence so excitement builds
   smoothly without harsh clipping:
-  1. `coin-flow-start` — sparkle launch shimmer as coins lift off (moderate gain `~0.3`).
-  2. `coin-flow-arrive` — short (`~90 ms`) soft clink per arriving coin at low gain (`~0.10–0.15`)
-     with subtle pitch stepping (`+0.05` buckets) so rapid arrivals shimmer instead of distorting.
-  3. `coin-collect` — warm payoff chime on the final arrival / tally lock (gain `~0.4`).
-- **Preserve full SFX tails across screen transitions:** never call `stopAllSfx()` when the player
-  taps Claim, Continue or Next, or when a scene switches. Pool one-shot SFX channels and recycle a
-  source only after `clipDuration / pitch` finishes so win fanfare and claim coin tails decay
-  naturally across the transition. Fade in `music-menu` (when returning to lobby) or `music-play`
-  (when entering the next level) only at the screen-transition midpoint (`400–500 ms`).
+  1. `coin-flow-start` — sparkle launch shimmer as coins lift off (moderate gain `~0.3`; Cube Land
+     `CoinFlowStart.ogg` is `1.25 s` at `0.3`).
+  2. `coin-flow-arrive` — short (`~90 ms`; Cube Land `CoinFlowArrive.ogg` is `0.089 s`) soft clink per
+     arriving coin at low gain (`~0.10–0.15`; `CoinArrive.asset` is `0.1`) with subtle pitch stepping
+     (`+0.05` buckets; `OneShotPitchIncrements = 0.05f` in `AudioManager.cs`) so rapid arrivals shimmer
+     instead of distorting.
+  3. `coin-collect` — warm payoff chime on the final arrival / tally lock (gain `~0.4`; `CoinCollect.asset`
+     is `0.4`).
+- **Preserve full SFX tails across screen transitions:** never cut active SFX channels when the player
+  taps Claim, Continue or Next, or when a scene switches (in `gamelabs.js` `AudioService`, do not call
+  `pauseAll()`, mute SFX gain, or manually `.stop()` active `AudioBufferSourceNode`s returned by
+  `playSfx`; in Unity or custom audio managers, never invoke a bulk stop-all-SFX helper). Pool one-shot
+  SFX channels and recycle a source only after `clipDuration / pitch` finishes so win fanfare and claim
+  coin tails decay naturally across the transition. Fade in `music-menu` (when returning to lobby) or
+  `music-play` (when entering the next level) only at the screen-transition midpoint (`400–500 ms`).
 
 ## 6. Independent Music and SFX toggles
 
