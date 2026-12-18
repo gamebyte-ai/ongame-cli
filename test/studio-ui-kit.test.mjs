@@ -33,7 +33,7 @@ test('make-game names the kit and its check', () => {
 
 test('win title is Perfect! and ads are labelled', () => {
   const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
-  assert.match(theme, /STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One"/);
+  assert.match(theme, /STUDIO_FONT = '"OnGame Play", "Lilita One"/);
   assert.match(theme, /win: 'Perfect!'/);
   assert.match(theme, /watchAdDouble: 'Watch ad: x2'/);
 });
@@ -260,7 +260,7 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
   assert.equal(theme.getStudioThemeId(), 'bead-bay');
   assert.equal(theme.getStudioTheme().palette.royal, theme.BEAD_BAY_KIT.royal);
   assert.equal(theme.getStudioTheme().palette.surface, theme.BEAD_BAY_KIT.surface);
-  assert.match(theme.getStudioTheme().fontFamily, /^"onGame Curve", "OnGame Play"/);
+  assert.match(theme.getStudioTheme().fontFamily, /^"OnGame Play"/);
   assert.equal(navSkin.studioNavPalette().bar, navSkin.BEAD_BAY_NAV_PALETTE.bar);
 
   // StudioFireworks climbs, detonates, respects reduced motion, and cleans up

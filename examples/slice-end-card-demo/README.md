@@ -13,7 +13,7 @@ Replay returns to the same one-tap screen; this is a demonstration, with no spen
 
 Base: onGame 2D gamelabs scaffold and soft-launch shell from ongame-cli PR 235, dd18fd4.
 Reference: game-teardowns PR 584, games/com.pg.slice/end-card-spec.md; videos v_332x520b and v_wro3lhza.
-The demo uses original procedural visuals and the bundled onGame Curve font, not extracted proprietary assets.
+The demo uses original procedural visuals and the bundled OnGame Play font, not extracted proprietary assets.
 
 Changes from the initial shell: renamed layoutButton to avoid the Pixi layout extension collision;
 loaded the bundled font before creating text; measured glyph advances without outline padding;
