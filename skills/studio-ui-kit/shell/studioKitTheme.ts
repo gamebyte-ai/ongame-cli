@@ -15,30 +15,32 @@ export const STUDIO_KIT = Object.freeze({
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
 
-export const STUDIO_FONT = '"OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
 let loadedStudioFont: Promise<void> | undefined;
 
-/** Await before measuring Pixi text. Missing or slow assets retain the fallback stack. */
+/** Await before measuring Pixi text. Load both faces in parallel and never register a late face. */
 export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 1800): Promise<void> {
   if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return Promise.resolve();
-  return loadedStudioFont ??= (async () => {
+  return loadedStudioFont ??= Promise.all([
+    ['onGame Curve', 'fonts/onGameCurve-Regular.woff2', '100 900'],
+    ['OnGame Play', url, '900'],
+  ].map(async ([family, path, weight]) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const fontSet = document.fonts;
-      const assetUrl = new URL(url, document.baseURI).href;
-      const face = new FontFace('OnGame Play', `url(${JSON.stringify(assetUrl)})`, { weight: '900' });
+      const assetUrl = new URL(path, document.baseURI).href;
+      const face = new FontFace(family, `url(${JSON.stringify(assetUrl)})`, { weight });
       const deadline = new Promise<undefined>((resolve) => {
         timer = setTimeout(resolve, timeoutMs);
       });
       const ready = await Promise.race([face.load(), deadline]);
-      if (ready) fontSet.add(ready);
+      if (ready) document.fonts.add(ready);
     } catch {
-      // Fallback faces let the game start; registering a late face would change already-measured text.
+      // One missing face does not prevent the other face from loading.
     } finally {
       clearTimeout(timer);
     }
-  })();
+  })).then(() => undefined);
 }
 
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
@@ -107,7 +109,7 @@ export const BEAD_BAY_SCRIM: StudioScrimSpec = Object.freeze({
   result: { color: 0x0a2235, alpha: 0.92 },
 });
 
-export const BEAD_BAY_FONT = '"OnGame Play", "Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+export const BEAD_BAY_FONT = '"onGame Curve", "OnGame Play", "Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
 
 export interface StudioThemeNavSpec {
   readonly selected: number;

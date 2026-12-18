@@ -44,7 +44,7 @@ import {
   type LogoIntroState,
 } from './endCardChoreography.js';
 
-export const SOFT_LAUNCH_FONT = '"OnGame Play", "Lilita One", "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const SOFT_LAUNCH_FONT = '"onGame Curve", "Lilita One", "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
 export const SOFT_LAUNCH_PALETTE = Object.freeze({
   scrim: 0x060912,

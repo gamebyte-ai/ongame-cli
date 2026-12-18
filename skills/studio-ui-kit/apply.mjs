@@ -15,8 +15,11 @@ export const MARKER = '// ongame:studio-ui-kit';
 export const FILES = Object.freeze(['studioKitTheme.ts', 'studioNavSkin.ts', 'studioCelebration.ts', 'studioScreens.ts', 'studioPopups.ts']);
 export const SHELL_DIR = join('src', 'shell');
 export const FONT_DIR = join('public', 'fonts');
-export const FONT_FILES = Object.freeze(['ongame-play-v1.ttf', 'ongame-play-v1-NOTICE.txt']);
+export const FONT_FILES = Object.freeze(['ongame-play-v1.ttf', 'ongame-play-v1-NOTICE.txt', 'onGameCurve-Regular.woff2']);
 export const SKILL_FONTS = join(fileURLToPath(new URL('.', import.meta.url)), 'fonts');
+export const bundledFont = (name) => name === 'onGameCurve-Regular.woff2'
+  ? fileURLToPath(new URL('../game-font/onGameCurve-Regular.woff2', import.meta.url))
+  : join(SKILL_FONTS, name);
 export const SKILL_SHELL = join(fileURLToPath(new URL('.', import.meta.url)), 'shell');
 
 const shown = (dir, path) => relative(dir, path).split(sep).join('/');
@@ -48,7 +51,7 @@ export function applyTo(gameDir) {
     writes.push([dest, bytes]);
   }
   for (const name of FONT_FILES) {
-    const bytes = readFileSync(join(SKILL_FONTS, name));
+    const bytes = readFileSync(bundledFont(name));
     const dest = join(g.root, FONT_DIR, name);
     if (existsSync(dest)) {
       if (readFileSync(dest).equals(bytes)) continue;
