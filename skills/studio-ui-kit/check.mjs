@@ -8,7 +8,7 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FILES, MARKER, SHELL_DIR, SKILL_SHELL, FONT_FILES, FONT_DIR, SKILL_FONTS } from './apply.mjs';
+import { FILES, MARKER, SHELL_DIR, SKILL_SHELL, FONT_FILES, FONT_DIR, bundledFont } from './apply.mjs';
 
 function compareFile(gameDir, name) {
   const rel = `${SHELL_DIR}/${name}`;
@@ -31,7 +31,7 @@ export function checkGame(gameDir) {
   for (const name of FONT_FILES) {
     const rel = join(FONT_DIR, name);
     const dest = join(root, rel);
-    if (!existsSync(dest) || !readFileSync(dest).equals(readFileSync(join(SKILL_FONTS, name)))) {
+    if (!existsSync(dest) || !readFileSync(dest).equals(readFileSync(bundledFont(name)))) {
       fails.push(`${rel} missing or differs from plugin; re-run apply.mjs`);
     }
   }

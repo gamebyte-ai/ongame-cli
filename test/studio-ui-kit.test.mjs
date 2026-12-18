@@ -33,7 +33,7 @@ test('make-game names the kit and its check', () => {
 
 test('win title is Perfect! and ads are labelled', () => {
   const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
-  assert.match(theme, /STUDIO_FONT = '"OnGame Play", "Lilita One"/);
+  assert.match(theme, /STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One"/);
   assert.match(theme, /win: 'Perfect!'/);
   assert.match(theme, /watchAdDouble: 'Watch ad: x2'/);
 });
@@ -54,6 +54,11 @@ test('font assets are installed and checked without overwriting a conflicting as
   assert.equal(applyTo(game).ok, true);
   const font = join(game, FONT_DIR, FONT_FILES[0]);
   assert.equal(readFileSync(font).readUInt32BE(), 0x00010000);
+  const curve = join(game, FONT_DIR, 'onGameCurve-Regular.woff2');
+  assert.ok(readFileSync(curve).equals(readFileSync(join(root, 'skills/game-font/onGameCurve-Regular.woff2'))));
+  rmSync(curve);
+  assert.equal(checkGame(game).status, 1);
+  assert.equal(applyTo(game).ok, true);
   assert.equal(applyTo(game).ok, true);
   rmSync(font);
   assert.equal(checkGame(game).status, 1);
@@ -260,7 +265,7 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
   assert.equal(theme.getStudioThemeId(), 'bead-bay');
   assert.equal(theme.getStudioTheme().palette.royal, theme.BEAD_BAY_KIT.royal);
   assert.equal(theme.getStudioTheme().palette.surface, theme.BEAD_BAY_KIT.surface);
-  assert.match(theme.getStudioTheme().fontFamily, /^"OnGame Play"/);
+  assert.match(theme.getStudioTheme().fontFamily, /^"onGame Curve", "OnGame Play"/);
   assert.equal(navSkin.studioNavPalette().bar, navSkin.BEAD_BAY_NAV_PALETTE.bar);
 
   // StudioFireworks climbs, detonates, respects reduced motion, and cleans up
@@ -354,7 +359,7 @@ test('nested web build loads font and missing or slow font cannot block boot', a
     const simulated = {
       document: { baseURI: 'https://test.invalid/rack/build/42/index.html', fonts: { add: face => added.push(face) } },
       FontFace: class {
-        constructor(name, source) { called.push([name, source]); }
+        constructor(name, source) { this.family = name; called.push([name, source]); }
         load() { return response(this); }
       },
       URL, setTimeout, clearTimeout,
@@ -364,8 +369,16 @@ test('nested web build loads font and missing or slow font cannot block boot', a
     return { added, called };
   };
   const worked = await run(async face => face);
-  assert.equal(worked.added.length, 1);
-  assert.deepEqual(worked.called, [['OnGame Play', 'url("https://test.invalid/rack/build/42/fonts/ongame-play-v1.ttf")']]);
+  assert.equal(worked.added.length, 2);
+  assert.deepEqual(worked.called, [
+    ['onGame Curve', 'url("https://test.invalid/rack/build/42/fonts/onGameCurve-Regular.woff2")'],
+    ['OnGame Play', 'url("https://test.invalid/rack/build/42/fonts/ongame-play-v1.ttf")'],
+  ]);
+  const fallback = await run(async face => {
+    if (face.family === 'onGame Curve') throw new Error('404');
+    return face;
+  });
+  assert.deepEqual(fallback.added.map(face => face.family), ['OnGame Play']);
   assert.equal((await run(async () => { throw new Error('404'); })).added.length, 0);
   const late = await run(face => new Promise(resolve => setTimeout(() => resolve(face), 40)));
   await new Promise(resolve => setTimeout(resolve, 60));

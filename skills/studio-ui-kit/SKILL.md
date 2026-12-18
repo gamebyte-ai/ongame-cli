@@ -20,12 +20,12 @@ node <this skill's dir>/apply.mjs <gameDir>
 
 Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts`, `studioPopups.ts` and
 `studioCelebration.ts`.
-It also installs the versioned OnGame Play font and notice in `public/fonts/`.
+It installs the onGame Curve WOFF2 plus the OnGame Play fallback and its notice in `public/fonts/`.
 OnGame Play has Turkish, Spanish and Portuguese accents as well as tabular digits. A missing or slow font uses the fallback stack without preventing the game from starting.
 
 In async game boot, call and await `loadStudioFont()` from `studioKitTheme.ts` before creating any studio
-UI (no top-level await). If the game serves assets from another location, pass its resolved font URL.
-Both Studio themes use OnGame Play by default and keep their own fallback faces. UI copy stays owned by the game.
+UI (no top-level await). If the game serves assets from another location, pass the resolved OnGame Play fallback URL; Curve is installed at `fonts/onGameCurve-Regular.woff2`.
+The kit uses onGame Curve by default and falls back to OnGame Play. UI copy stays owned by the game.
 Verify Turkish headings such as “İşlem Başarılı”, “Değiştir” and “Çıkış” on the shipped font;
 do not depend on per-letter browser fallback.
 A second run refreshes stale copies. It never overwrites a same-named file without the
