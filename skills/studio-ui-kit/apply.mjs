@@ -14,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 export const MARKER = '// ongame:studio-ui-kit';
 export const FILES = Object.freeze(['studioKitTheme.ts', 'studioNavSkin.ts', 'studioScreens.ts', 'studioPopups.ts']);
 export const SHELL_DIR = join('src', 'shell');
+export const FONT_DIR = join('public', 'fonts');
+export const FONT_FILES = Object.freeze(['ongame-play-v1.ttf', 'ongame-play-v1-NOTICE.txt']);
+export const SKILL_FONTS = join(fileURLToPath(new URL('.', import.meta.url)), 'fonts');
 export const SKILL_SHELL = join(fileURLToPath(new URL('.', import.meta.url)), 'shell');
 
 const shown = (dir, path) => relative(dir, path).split(sep).join('/');
@@ -44,8 +47,19 @@ export function applyTo(gameDir) {
     }
     writes.push([dest, bytes]);
   }
-  if (writes.length) mkdirSync(dir, { recursive: true });
-  for (const [dest, bytes] of writes) writeFileSync(dest, bytes);
+  for (const name of FONT_FILES) {
+    const bytes = readFileSync(join(SKILL_FONTS, name));
+    const dest = join(g.root, FONT_DIR, name);
+    if (existsSync(dest)) {
+      if (readFileSync(dest).equals(bytes)) continue;
+      return { reason: 'game-file', detail: `${shown(g.root, dest)} conflicts with the bundled font` };
+    }
+    writes.push([dest, bytes]);
+  }
+  for (const [dest, bytes] of writes) {
+    mkdirSync(join(dest, '..'), { recursive: true });
+    writeFileSync(dest, bytes);
+  }
   return { ok: true };
 }
 
