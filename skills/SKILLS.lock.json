@@ -168,9 +168,9 @@
       "lines": 32
     },
     "soft-launch-end-card": {
-      "sha256": "3c43565738faf0e76dc33b6e9d4c1e75cb778b6e7566105250de92d4ea18f593",
-      "bytes": 11699,
-      "lines": 155
+      "sha256": "fcf9ad0a5a7840be01381453f89afae812229a337f80d292b5fd18b7ea2c363b",
+      "bytes": 12554,
+      "lines": 162
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",
@@ -203,9 +203,9 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "b8c40d5bfaa7f28b1cc4a5b4f89c69b437670cd0f760b047f7c1850e5b23fa72",
-      "bytes": 12571,
-      "lines": 179
+      "sha256": "655adc1f22c496d18b81103c8861f4aa3b27f8a1133af5f9007775e524a9032c",
+      "bytes": 14806,
+      "lines": 206
     },
     "terrain": {
       "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",

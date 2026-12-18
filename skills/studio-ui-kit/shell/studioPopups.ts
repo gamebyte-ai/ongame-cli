@@ -13,8 +13,9 @@
  */
 import * as PIXI from 'pixi.js';
 import {
-  STUDIO_COPY, STUDIO_KIT, STUDIO_SCRIM, StudioButton, easeOutCubic, easeOutQuad, fit, fitText,
-  paintStudioPopupFrame, studioCloseButton, studioText,
+  STUDIO_COPY, StudioButton, easeOutCubic, easeOutQuad, fit, fitText,
+  paintStudioPopupFrame, resolveStudioTheme, studioCloseButton, studioText,
+  type StudioThemeId,
 } from './studioKitTheme.js';
 
 const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60; // inferred: Cube Land keeps the tween in code
@@ -28,17 +29,19 @@ export interface StudioPopupOptions {
   closable?: boolean;
   /** True arches the title glyphs gently across the header band (Cube Land SETTINGS ribbon). */
   curvedTitle?: boolean;
+  /** Optional starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
+  theme?: StudioThemeId;
 }
 
 /** Builds an arched single-line header title centred on (0, 0) using studioText per glyph. */
-function buildCurvedTitle(title: string, size: number): PIXI.Container {
+function buildCurvedTitle(title: string, size: number, theme?: StudioThemeId): PIXI.Container {
   const wrap = new PIXI.Container();
   const chars = [...title];
   if (chars.length <= 1) {
-    wrap.addChild(studioText(title, size));
+    wrap.addChild(studioText(title, size, undefined, theme));
     return wrap;
   }
-  const glyphs = chars.map((ch) => studioText(ch, size));
+  const glyphs = chars.map((ch) => studioText(ch, size, undefined, theme));
   const spacing = Math.round(size * 0.16);
   const widths = glyphs.map((g, i) => (chars[i] === ' ' ? size * 0.32 : Math.max(size * 0.42, g.width)));
   const totalW = widths.reduce((a, b) => a + b, 0) + spacing * (glyphs.length - 1);
@@ -74,15 +77,20 @@ export class StudioPopup extends PIXI.Container {
   private lastW = 0;
   private lastH = 0;
 
-  public constructor(title: string, private readonly opts: StudioPopupOptions) {
+  protected readonly themeId?: StudioThemeId;
+  private readonly opts: StudioPopupOptions;
+
+  public constructor(title: string, opts: StudioPopupOptions) {
     super();
+    this.opts = opts;
+    this.themeId = opts.theme;
     this.contentH = opts.contentHeight;
     this.label = `studio-popup-${title}`;
-    this.titleNode = opts.curvedTitle ? buildCurvedTitle(title, 34) : studioText(title, 34);
+    this.titleNode = opts.curvedTitle ? buildCurvedTitle(title, 34, opts.theme) : studioText(title, 34, undefined, opts.theme);
     this.scrim.eventMode = 'static'; // swallows taps on the screen behind
     this.panel.addChild(this.frame, this.titleNode, this.content);
     if (opts.closable !== false) {
-      this.closeButton = studioCloseButton(22, () => this.close());
+      this.closeButton = studioCloseButton(22, () => this.close(), opts.theme);
       this.panel.addChild(this.closeButton);
     }
     this.addChild(this.scrim, this.panel);
@@ -135,12 +143,13 @@ export class StudioPopup extends PIXI.Container {
   public resize(width: number, height: number): void {
     this.lastW = width;
     this.lastH = height;
+    const spec = resolveStudioTheme(this.themeId);
     const w = this.cardW = Math.min(this.opts.maxWidth ?? 352, width - 32);
     const headerH = Math.round(w * 0.25), pad = Math.round(w * 0.07);
     const h = headerH + pad + this.contentH + pad;
     const x = (width - w) / 2, y = Math.max(24, (height - h) / 2);
-    this.scrim.clear().rect(0, 0, width, height).fill(STUDIO_SCRIM.popup);
-    paintStudioPopupFrame(this.frame, x, 0, w, h, headerH);
+    this.scrim.clear().rect(0, 0, width, height).fill(spec.scrim.popup);
+    paintStudioPopupFrame(this.frame, x, 0, w, h, headerH, spec.id);
     this.frame.hitArea = new PIXI.Rectangle(x, 0, w, h);
     this.titleNode.position.set(width / 2, headerH / 2 + 2);
     fitText(this.titleNode, w - 124);
@@ -165,20 +174,27 @@ export class StudioToggle extends PIXI.Container {
   public onChange: (on: boolean) => void = () => {};
   private readonly track = new PIXI.Graphics();
   private readonly knob = new PIXI.Graphics();
-  private readonly onText = studioText(STUDIO_COPY.on, 16);
-  private readonly offText = studioText(STUDIO_COPY.off, 16);
+  private readonly onText: PIXI.Text;
+  private readonly offText: PIXI.Text;
+  private readonly themeId?: StudioThemeId;
+  private checked: boolean;
   private pos: number;
   public static readonly W = 96;
   public static readonly H = 48;
 
-  public constructor(private checked: boolean) {
+  public constructor(checked: boolean, theme?: StudioThemeId) {
     super();
+    this.checked = checked;
+    this.themeId = theme;
+    const spec = resolveStudioTheme(theme);
+    this.onText = studioText(STUDIO_COPY.on, 16, undefined, spec.id);
+    this.offText = studioText(STUDIO_COPY.off, 16, undefined, spec.id);
     const { W, H } = StudioToggle;
     this.pos = checked ? 1 : 0;
     const knobR = H / 2 - 4;
     this.knob
-      .circle(0, 2, knobR).fill({ color: STUDIO_KIT.outline, alpha: 0.35 })
-      .circle(0, 0, knobR).fill(0xfffaf0).stroke({ width: 2.5, color: STUDIO_KIT.outline })
+      .circle(0, 2, knobR).fill({ color: spec.palette.outline, alpha: 0.35 })
+      .circle(0, 0, knobR).fill(0xfffaf0).stroke({ width: 2.5, color: spec.palette.outline })
       .circle(0, -4, knobR * 0.42).fill({ color: 0xffffff, alpha: 0.75 });
     this.onText.x = -W / 4 + 4;
     this.offText.x = W / 4 - 4;
@@ -211,9 +227,10 @@ export class StudioToggle extends PIXI.Container {
 
   private paint(): void {
     const { W, H } = StudioToggle;
+    const p = resolveStudioTheme(this.themeId).palette;
     this.track.clear()
-      .roundRect(-W / 2, -H / 2, W, H, H / 2).fill(this.checked ? STUDIO_KIT.green : STUDIO_KIT.navy)
-      .stroke({ width: 3, color: this.checked ? STUDIO_KIT.greenDeep : STUDIO_KIT.outline })
+      .roundRect(-W / 2, -H / 2, W, H, H / 2).fill(this.checked ? p.green : p.navy)
+      .stroke({ width: 3, color: this.checked ? p.greenDeep : p.outline })
       .roundRect(-W / 2 + 6, -H / 2 + 4, W - 12, H * 0.34, H * 0.2).fill({ color: 0xffffff, alpha: this.checked ? 0.22 : 0.1 });
     this.onText.visible = this.checked;
     this.offText.visible = !this.checked;
@@ -250,6 +267,8 @@ export interface StudioSettingsOptions {
   showSupport?: boolean;
   /** Show a Privacy button in lobby mode (auto-shown if onPrivacy is provided). */
   showPrivacy?: boolean;
+  /** Optional starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
+  theme?: StudioThemeId;
   onContinue?: () => void;
   onQuit?: () => void;
   onSupport?: () => void;
@@ -260,22 +279,25 @@ const ROW_H = 70;
 const ACTIONS_H = 66;
 const FOOTER_H = 26;
 
-function drawDefaultSettingIcon(key: StudioSettingKey): PIXI.Graphics {
+function drawDefaultSettingIcon(key: StudioSettingKey, theme?: StudioThemeId): PIXI.Graphics {
   const g = new PIXI.Graphics();
-  const stroke = { width: 2.5, color: STUDIO_KIT.outline, join: 'round' as const, cap: 'round' as const };
+  const spec = resolveStudioTheme(theme);
+  const p = spec.palette;
+  const accent = spec.popup.iconAccent;
+  const stroke = { width: 2.5, color: p.outline, join: 'round' as const, cap: 'round' as const };
   if (key === 'music') {
-    g.circle(-7, 8, 5.5).fill(STUDIO_KIT.gold).stroke(stroke)
-      .circle(7, 5, 5.5).fill(STUDIO_KIT.gold).stroke(stroke)
-      .moveTo(-2, 7).lineTo(-2, -10).lineTo(12, -13).lineTo(12, 4).stroke({ width: 3.5, color: STUDIO_KIT.gold, join: 'round', cap: 'round' });
+    g.circle(-7, 8, 5.5).fill(p.gold).stroke(stroke)
+      .circle(7, 5, 5.5).fill(p.gold).stroke(stroke)
+      .moveTo(-2, 7).lineTo(-2, -10).lineTo(12, -13).lineTo(12, 4).stroke({ width: 3.5, color: p.gold, join: 'round', cap: 'round' });
   } else if (key === 'sound') {
-    g.poly([-12, -5, -5, -5, 3, -12, 3, 12, -5, 5, -12, 5]).fill(STUDIO_KIT.gold).stroke(stroke)
-      .arc(4, 0, 7, -0.75, 0.75).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round' })
-      .arc(4, 0, 12, -0.75, 0.75).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round' });
+    g.poly([-12, -5, -5, -5, 3, -12, 3, 12, -5, 5, -12, 5]).fill(p.gold).stroke(stroke)
+      .arc(4, 0, 7, -0.75, 0.75).stroke({ width: 2.5, color: accent, cap: 'round' })
+      .arc(4, 0, 12, -0.75, 0.75).stroke({ width: 2.5, color: accent, cap: 'round' });
   } else {
-    g.roundRect(-7, -12, 14, 24, 3).fill(STUDIO_KIT.gold).stroke(stroke)
-      .roundRect(-4.5, -8, 9, 14, 1.5).fill(STUDIO_KIT.navy)
-      .moveTo(-12, -7).lineTo(-14, 0).lineTo(-12, 7).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round', join: 'round' })
-      .moveTo(12, -7).lineTo(14, 0).lineTo(12, 7).stroke({ width: 2.5, color: STUDIO_KIT.rim, cap: 'round', join: 'round' });
+    g.roundRect(-7, -12, 14, 24, 3).fill(p.gold).stroke(stroke)
+      .roundRect(-4.5, -8, 9, 14, 1.5).fill(p.navy)
+      .moveTo(-12, -7).lineTo(-14, 0).lineTo(-12, 7).stroke({ width: 2.5, color: accent, cap: 'round', join: 'round' })
+      .moveTo(12, -7).lineTo(14, 0).lineTo(12, 7).stroke({ width: 2.5, color: accent, cap: 'round', join: 'round' });
   }
   return g;
 }
@@ -326,7 +348,9 @@ export class StudioSettings extends StudioPopup {
     super(STUDIO_COPY.settings, {
       contentHeight: keys.length * ROW_H + actionsH + footerH,
       curvedTitle: opts.curvedHeader !== false,
+      theme: opts.theme,
     });
+    const spec = resolveStudioTheme(opts.theme);
     this.mode = mode;
     this.onContinue = opts.onContinue ?? (() => this.close());
     this.onQuit = opts.onQuit ?? (() => {});
@@ -340,39 +364,39 @@ export class StudioSettings extends StudioPopup {
       hit.label = `setting-row-${key}`;
       hit.eventMode = 'static';
       hit.cursor = 'pointer';
-      const toggle = new StudioToggle(values[key] ?? false);
+      const toggle = new StudioToggle(values[key] ?? false, opts.theme);
       toggle.onChange = (on) => this.onChange(key, on);
       hit.on('pointertap', () => toggle.set(!toggle.value, true));
-      const caption = studioText(STUDIO_COPY[key], 24);
+      const caption = studioText(STUDIO_COPY[key], 24, undefined, opts.theme);
       caption.anchor.set(0, 0.5);
-      const icon = icons[key] ?? (showDefaultIcons ? drawDefaultSettingIcon(key) : undefined);
+      const icon = icons[key] ?? (showDefaultIcons ? drawDefaultSettingIcon(key, opts.theme) : undefined);
       if (icon) hit.addChild(icon);
       hit.addChild(caption, toggle);
       this.content.addChild(hit);
       this.rows.push({ key, hit, caption, toggle, icon });
     }
 
-    this.continueBtn = new StudioButton(STUDIO_COPY.continue, 'green', { width: 146, height: 52 }, undefined, { breathe: true });
+    this.continueBtn = new StudioButton(STUDIO_COPY.continue, 'green', { width: 146, height: 52 }, undefined, { breathe: true, theme: opts.theme });
     this.continueBtn.onPress = () => this.onContinue();
-    this.quitBtn = new StudioButton(STUDIO_COPY.quit, 'red', { width: 120, height: 52 });
+    this.quitBtn = new StudioButton(STUDIO_COPY.quit, 'red', { width: 120, height: 52 }, undefined, { theme: opts.theme });
     this.quitBtn.onPress = () => this.onQuit();
     this.ingameActions.addChild(this.continueBtn, this.quitBtn);
     this.content.addChild(this.ingameActions);
 
     if (hasSupport) {
-      this.supportBtn = new StudioButton(STUDIO_COPY.support, 'blue', { width: 132, height: 46 });
+      this.supportBtn = new StudioButton(STUDIO_COPY.support, 'blue', { width: 132, height: 46 }, undefined, { theme: opts.theme });
       this.supportBtn.onPress = () => this.onSupport();
       this.lobbyActions.addChild(this.supportBtn);
     }
     if (hasPrivacy) {
-      this.privacyBtn = new StudioButton(STUDIO_COPY.privacy, 'blue', { width: 132, height: 46 });
+      this.privacyBtn = new StudioButton(STUDIO_COPY.privacy, 'blue', { width: 132, height: 46 }, undefined, { theme: opts.theme });
       this.privacyBtn.onPress = () => this.onPrivacy();
       this.lobbyActions.addChild(this.privacyBtn);
     }
     this.content.addChild(this.lobbyActions);
 
     if (opts.version) {
-      this.footer = studioText(opts.version, 14, STUDIO_KIT.rim);
+      this.footer = studioText(opts.version, 14, spec.popup.footerText, opts.theme);
       this.content.addChild(this.footer);
     }
     this.syncActionVisibility();
@@ -425,7 +449,8 @@ export class StudioSettings extends StudioPopup {
       fitText(row.caption, maxLabelW);
       if (i < this.rows.length - 1) this.lines.moveTo(-half, (i + 1) * ROW_H).lineTo(half, (i + 1) * ROW_H);
     });
-    this.lines.stroke({ width: 2, color: STUDIO_KIT.rim, alpha: 0.25 });
+    const spec = resolveStudioTheme(this.themeId);
+    this.lines.stroke({ width: 2, color: spec.popup.rowDivider, alpha: spec.popup.rowDividerAlpha });
 
     const rowsBottom = this.rows.length * ROW_H;
     const gap = 12;

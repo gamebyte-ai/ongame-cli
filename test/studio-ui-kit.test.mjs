@@ -2,9 +2,11 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as nodeModule from 'node:module';
 import { applyTo, MARKER, FILES, FONT_DIR, FONT_FILES } from '../skills/studio-ui-kit/apply.mjs';
 import { checkGame } from '../skills/studio-ui-kit/check.mjs';
 
@@ -128,21 +130,184 @@ test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets,
   assert.ok(polish.includes('template:shell-settings'), 'phases/polish SKILL.md should reference template:shell-settings');
 });
 
-test('Settings survives corrupt data and denied storage writes', async () => {
-  const { stripTypeScriptTypes } = await import('node:module');
+test('Settings survives corrupt data and denied storage writes', () => {
   const source = read('skills/studio-ui-kit/shell/studioPopups.ts');
   const storeSource = source.slice(source.indexOf('export function localStorageStudioSettingsStore'), source.indexOf('function createUrlAudioDriver'));
   const storage = {
     getItem: () => '{',
     setItem() { throw new Error('QuotaExceededError'); },
   };
-  const makeStore = new Function('globalThis', stripTypeScriptTypes(storeSource.replace('export ', '')) +
+  const makeStore = new Function('globalThis', nodeModule.stripTypeScriptTypes(storeSource.replace('export ', '')) +
     '\nreturn localStorageStudioSettingsStore;')({ localStorage: storage });
   const store = makeStore();
   assert.equal(store.load(), null);
   assert.doesNotThrow(() => store.save({ music: false, sound: true }));
   storage.getItem = () => '{"music":false,"sound":true}';
   assert.deepEqual(store.load(), { music: false, sound: true, vibration: undefined });
+});
+
+const PIXI_KIT_FAKE = `
+export class ObservablePoint {
+  constructor(x = 0, y = 0) { this.x = x; this.y = y; }
+  set(x, y = x) { this.x = x; this.y = y; }
+}
+export class Container {
+  constructor() {
+    this.position = new ObservablePoint();
+    this.scale = new ObservablePoint(1, 1);
+    this.children = [];
+    this.alpha = 1;
+    this.rotation = 0;
+    this.visible = true;
+    this.destroyed = false;
+    this.tint = 0xffffff;
+    this.eventMode = 'passive';
+    this.cursor = 'default';
+    this.label = '';
+    this._listeners = new Map();
+  }
+  get x() { return this.position.x; }
+  set x(v) { this.position.x = v; }
+  get y() { return this.position.y; }
+  set y(v) { this.position.y = v; }
+  addChild(...items) { this.children.push(...items); return items[0]; }
+  addChildAt(item, idx) { this.children.splice(idx, 0, item); return item; }
+  removeChild(item) { this.children = this.children.filter((c) => c !== item); return item; }
+  removeChildren() { const out = this.children; this.children = []; return out; }
+  getLocalBounds() { return { x: -40, y: -20, width: 80, height: 40 }; }
+  on(ev, fn) { const arr = this._listeners.get(ev) || []; arr.push(fn); this._listeners.set(ev, arr); return this; }
+  emit(ev, ...args) { for (const fn of this._listeners.get(ev) || []) fn(...args); }
+  removeAllListeners() { this._listeners.clear(); return this; }
+  destroy() { this.destroyed = true; }
+}
+const chain = (cls, names) => { for (const n of names) cls.prototype[n] = function () { return this; }; };
+export class FillGradient {
+  constructor(opts = {}) { this.opts = opts; this.stops = []; }
+  addColorStop(offset, color) { this.stops.push([offset, color]); return this; }
+  destroy() {}
+}
+export class Graphics extends Container {}
+chain(Graphics, [
+  'clear', 'rect', 'roundRect', 'circle', 'ellipse', 'poly', 'arc', 'star',
+  'moveTo', 'lineTo', 'quadraticCurveTo', 'closePath', 'fill', 'stroke',
+]);
+export class Rectangle {
+  constructor(x = 0, y = 0, width = 0, height = 0) { this.x = x; this.y = y; this.width = width; this.height = height; }
+}
+export class Text extends Container {
+  constructor({ text = '', style = {} } = {}) {
+    super();
+    this.text = String(text);
+    this.style = style;
+    this.anchor = new ObservablePoint();
+  }
+  get width() { return Math.max(10, this.text.length * ((this.style.fontSize || 24) * 0.56)); }
+  get height() { return (this.style.fontSize || 24) * 1.15; }
+}
+export const Texture = { WHITE: {} };
+export class Sprite extends Container {
+  constructor(tex) {
+    super();
+    this.texture = tex;
+    this.anchor = new ObservablePoint();
+    this.tint = 0xffffff;
+    this.width = 10;
+    this.height = 10;
+  }
+}
+export const Ticker = { shared: { add() {}, remove() {} } };
+`;
+
+async function loadKitRuntime(dir) {
+  const lib = join(scratch, dir);
+  mkdirSync(lib, { recursive: true });
+  writeFileSync(join(lib, 'pixi.mjs'), PIXI_KIT_FAKE);
+  writeFileSync(
+    join(lib, 'rewardSparkle.mjs'),
+    'import { Container } from "./pixi.mjs";\nexport class StudioRewardSparkle extends Container { attach() {} update() {} setReducedMotion() {} clear() {} }\n',
+  );
+  writeFileSync(
+    join(lib, 'BottomNav.mjs'),
+    'import { Container } from "./pixi.mjs";\nexport class BottomNav extends Container {}\n',
+  );
+  for (const name of ['studioKitTheme', 'studioCelebration', 'studioNavSkin', 'studioScreens']) {
+    const js = nodeModule
+      .stripTypeScriptTypes(read(`skills/studio-ui-kit/shell/${name}.ts`))
+      .replace(/from 'pixi\.js'/g, "from './pixi.mjs'")
+      .replace(/from '\.\/(\w+)\.js'/g, "from './$1.mjs'");
+    writeFileSync(join(lib, `${name}.mjs`), js);
+  }
+  const theme = await import(pathToFileURL(join(lib, 'studioKitTheme.mjs')).href);
+  const celeb = await import(pathToFileURL(join(lib, 'studioCelebration.mjs')).href);
+  const navSkin = await import(pathToFileURL(join(lib, 'studioNavSkin.mjs')).href);
+  const screens = await import(pathToFileURL(join(lib, 'studioScreens.mjs')).href);
+  return { theme, celeb, navSkin, screens };
+}
+
+test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and run', async () => {
+  assert.ok(FILES.includes('studioCelebration.ts'));
+  const grad = spawnSync(process.execPath, [join(root, 'skills/gradients/check.mjs'), join(root, 'skills/studio-ui-kit/shell')], { encoding: 'utf8' });
+  assert.equal(grad.status, 0, grad.stdout + grad.stderr);
+
+  const { theme, celeb, navSkin, screens } = await loadKitRuntime('kit-bead-juicy');
+
+  // Theme switching: default royal-blue-gold -> bead-bay -> restore
+  assert.equal(theme.getStudioThemeId(), 'royal-blue-gold');
+  assert.equal(theme.getStudioTheme().palette.royal, theme.STUDIO_KIT.royal);
+  assert.ok(theme.STUDIO_BUNDLE_THEMES['coastal-sand'], 'coastal-sand bundle theme exported');
+
+  theme.setStudioTheme('bead-bay');
+  assert.equal(theme.getStudioThemeId(), 'bead-bay');
+  assert.equal(theme.getStudioTheme().palette.royal, theme.BEAD_BAY_KIT.royal);
+  assert.equal(theme.getStudioTheme().palette.surface, theme.BEAD_BAY_KIT.surface);
+  assert.match(theme.getStudioTheme().fontFamily, /^"onGame Curve", "OnGame Play"/);
+  assert.equal(navSkin.studioNavPalette().bar, navSkin.BEAD_BAY_NAV_PALETTE.bar);
+
+  // StudioFireworks climbs, detonates, respects reduced motion, and cleans up
+  const fw = new celeb.StudioFireworks();
+  fw.resize(390, 844);
+  fw.start(390, 844);
+  fw.launch(195, 220, true); // golden willow rocket
+  for (let i = 0; i < 65; i += 1) fw.update(1 / 60);
+  assert.ok(fw.activeParticleCount > 0, 'fireworks spawned active particles');
+  fw.setReducedMotion(true);
+  fw.update(1 / 60);
+  fw.destroy();
+  assert.equal(fw.destroyed, true);
+
+  // StudioCelebrationShout arches "Amazing!", cycles praise words, and respects reduced motion
+  assert.equal(celeb.STUDIO_PRAISE_WORDS[0], 'Amazing!');
+  const shout = new celeb.StudioCelebrationShout({ word: 'Amazing!', palette: 'coastal-sky', fontSize: 44 });
+  assert.equal(shout.currentWord, 'Amazing!');
+  assert.equal(shout.letterCount, 'Amazing!'.length);
+  for (let i = 0; i < 35; i += 1) shout.update(1 / 60);
+  const nextWord = shout.pickPraise(1);
+  assert.equal(nextWord, celeb.STUDIO_PRAISE_WORDS[1]);
+  assert.equal(shout.currentWord, celeb.STUDIO_PRAISE_WORDS[1]);
+  shout.show('Wonderful!');
+  assert.equal(shout.currentWord, 'Wonderful!');
+  shout.setReducedMotion(true);
+  shout.update(1 / 60);
+  shout.destroy();
+  assert.equal(shout.destroyed, true);
+
+  // StudioResultCard('win') mounts fireworks & celebration shout by default in bead-bay theme
+  const win = new screens.StudioResultCard('win', {}, { reward: 50, theme: 'bead-bay' });
+  win.resize(390, 844);
+  for (let i = 0; i < 70; i += 1) win.update(1 / 60);
+  assert.ok(win.children.some((c) => c.label === 'studio-fireworks'), 'win card mounts StudioFireworks');
+  assert.ok(win.children.some((c) => c.label === 'studio-celebration-shout'), 'win card mounts StudioCelebrationShout');
+  win.setReducedMotion(true);
+  win.update(1 / 60);
+  win.destroy();
+
+  // Opt-out flags suppress celebration widgets cleanly
+  const plainWin = new screens.StudioResultCard('win', {}, { fireworks: false, celebrationShout: false });
+  assert.ok(!plainWin.children.some((c) => c.label === 'studio-fireworks'));
+  assert.ok(!plainWin.children.some((c) => c.label === 'studio-celebration-shout'));
+  plainWin.destroy();
+
+  theme.setStudioTheme('royal-blue-gold');
 });
 
 test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels', () => {

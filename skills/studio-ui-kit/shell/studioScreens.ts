@@ -9,10 +9,15 @@
 import * as PIXI from 'pixi.js';
 import { StudioRewardSparkle } from './rewardSparkle.js';
 import {
-  STUDIO_COPY, STUDIO_KIT, STUDIO_SCRIM, StudioButton,
-  bundleCardMetrics, easeOutCubic, fit, fitText, studioCloseButton, paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
-  paintStudioPanel, paintStudioRibbon, resolveBundleTheme, studioBundleGradients, studioText,
-  type StudioBundleTheme, type StudioBundleThemeInput, type StudioButtonKind,
+  STUDIO_PRAISE_WORDS, StudioCelebrationShout, StudioFireworks,
+  type StudioShoutPalette, type StudioShoutPaletteKey,
+} from './studioCelebration.js';
+import {
+  STUDIO_COPY, STUDIO_KIT, StudioButton,
+  bundleCardMetrics, easeOutCubic, fit, fitText, paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
+  paintStudioPanel, paintStudioRibbon, resolveBundleTheme, resolveStudioTheme, studioBundleGradients,
+  studioCloseButton, studioText,
+  type StudioBundleTheme, type StudioBundleThemeInput, type StudioButtonKind, type StudioThemeId,
 } from './studioKitTheme.js';
 
 export interface StudioInsets { top?: number; bottom?: number }
@@ -20,13 +25,17 @@ export interface StudioInsets { top?: number; bottom?: number }
 /** Backdrop: the kit gradient, with the game's own backdrop art (cover-fit) over it when given. */
 class Backdrop extends PIXI.Container {
   private readonly g = new PIXI.Graphics();
-  public constructor(private readonly art?: PIXI.Container) {
+  private readonly art?: PIXI.Container;
+  private readonly themeId?: StudioThemeId;
+  public constructor(art?: PIXI.Container, themeId?: StudioThemeId) {
     super();
+    this.art = art;
+    this.themeId = themeId;
     this.addChild(this.g);
     if (art) this.addChild(art);
   }
   public resize(width: number, height: number): void {
-    paintStudioBackdrop(this.g, width, height);
+    paintStudioBackdrop(this.g, width, height, this.themeId);
     if (!this.art) return;
     this.art.scale.set(1);
     const b = this.art.getLocalBounds();
@@ -35,24 +44,28 @@ class Backdrop extends PIXI.Container {
   }
 }
 
-export interface StudioSplashSlots { logo?: PIXI.Container; backdrop?: PIXI.Container }
+export interface StudioSplashSlots { logo?: PIXI.Container; backdrop?: PIXI.Container; theme?: StudioThemeId }
 
 /** Splash: the game's logo big in the upper half, "Loading..." and a gold bar near the bottom. */
 export class StudioSplash extends PIXI.Container {
   private readonly backdrop: Backdrop;
   private readonly track = new PIXI.Graphics();
   private readonly fill = new PIXI.Graphics();
-  private readonly caption = studioText(STUDIO_COPY.loading, 22);
+  private readonly caption: PIXI.Text;
+  private readonly slots: StudioSplashSlots;
   private progress = 0;
   private barBox = { x: 0, y: 0, w: 0, h: 22 };
-  public constructor(private readonly slots: StudioSplashSlots = {}) {
+  public constructor(slots: StudioSplashSlots = {}) {
     super();
+    this.slots = slots;
     this.label = 'studio-splash';
-    this.backdrop = new Backdrop(slots.backdrop);
+    this.backdrop = new Backdrop(slots.backdrop, slots.theme);
+    this.caption = studioText(STUDIO_COPY.loading, 22, undefined, slots.theme);
     this.addChild(this.backdrop, this.track, this.fill, this.caption);
     if (slots.logo) this.addChild(slots.logo);
   }
   public resize(width: number, height: number, insets: StudioInsets = {}): void {
+    const p = resolveStudioTheme(this.slots.theme).palette;
     this.backdrop.resize(width, height);
     if (this.slots.logo) {
       fit(this.slots.logo, width * 0.72, height * 0.36);
@@ -61,22 +74,23 @@ export class StudioSplash extends PIXI.Container {
     const w = Math.min(320, width * 0.68), y = height - (insets.bottom ?? 0) - 110;
     this.barBox = { x: (width - w) / 2, y, w, h: 22 };
     this.caption.position.set(width / 2, y - 26);
-    this.track.clear().roundRect(this.barBox.x - 4, y - 4, w + 8, 30, 15).fill(STUDIO_KIT.goldDeep)
-      .roundRect(this.barBox.x, y, w, 22, 11).fill(STUDIO_KIT.navy);
+    this.track.clear().roundRect(this.barBox.x - 4, y - 4, w + 8, 30, 15).fill(p.goldDeep)
+      .roundRect(this.barBox.x, y, w, 22, 11).fill(p.navy);
     this.setProgress(this.progress);
   }
   /** `shown` is 0-1: the eased value from the splash template, never a fake timer. */
   public setProgress(shown: number): void {
+    const p = resolveStudioTheme(this.slots.theme).palette;
     this.progress = Math.min(1, Math.max(0, shown));
     const { x, y, w, h } = this.barBox;
     const fw = Math.max(h, w * this.progress);
-    this.fill.clear().roundRect(x, y, fw, h, h / 2).fill(STUDIO_KIT.gold)
+    this.fill.clear().roundRect(x, y, fw, h, h / 2).fill(p.gold)
       .roundRect(x + 4, y + 3, fw - 8, h * 0.35, h * 0.2).fill({ color: 0xffffff, alpha: 0.45 });
     this.fill.visible = this.progress > 0;
   }
 }
 
-export interface StudioLobbySlots { avatar?: PIXI.Container; backdrop?: PIXI.Container; levelArt?: PIXI.Container }
+export interface StudioLobbySlots { avatar?: PIXI.Container; backdrop?: PIXI.Container; levelArt?: PIXI.Container; theme?: StudioThemeId }
 
 /** The text in the lives pill: "Full" at max, else the time to the next life as mm:ss (Cube Land). */
 export function studioLivesCaption(lives: number, max: number, msToNext: number): string {
@@ -96,15 +110,20 @@ export class StudioLobby extends PIXI.Container {
   private readonly backdrop: Backdrop;
   private readonly ring = new PIXI.Graphics();
   private readonly livesPill = new PIXI.Graphics();
-  private readonly livesCaption = studioText(STUDIO_COPY.livesFull, 18);
+  private readonly livesCaption: PIXI.Text;
   private readonly card = new PIXI.Graphics();
   private readonly ribbon = new PIXI.Graphics();
-  private readonly levelText = studioText('', 26);
-  private readonly play = new StudioButton(STUDIO_COPY.play, 'green', { width: 210, height: 82 }, undefined, { breathe: true });
-  public constructor(private readonly slots: StudioLobbySlots = {}, level = 1) {
+  private readonly levelText: PIXI.Text;
+  private readonly slots: StudioLobbySlots;
+  private readonly play: StudioButton;
+  public constructor(slots: StudioLobbySlots = {}, level = 1) {
     super();
+    this.slots = slots;
     this.label = 'studio-lobby';
-    this.backdrop = new Backdrop(slots.backdrop);
+    this.backdrop = new Backdrop(slots.backdrop, slots.theme);
+    this.livesCaption = studioText(STUDIO_COPY.livesFull, 18, undefined, slots.theme);
+    this.levelText = studioText('', 26, undefined, slots.theme);
+    this.play = new StudioButton(STUDIO_COPY.play, 'green', { width: 210, height: 82 }, undefined, { breathe: true, theme: slots.theme });
     this.livesPill.eventMode = 'static';
     this.livesPill.cursor = 'pointer';
     this.livesPill.on('pointertap', () => this.onLives());
@@ -121,11 +140,13 @@ export class StudioLobby extends PIXI.Container {
   public setReducedMotion(reduced: boolean): void { this.play.setBreathe(!reduced); }
   /** `contentBottom` is the bottom bar's `nav.contentBottom` (or the screen bottom when the bar is hidden). */
   public resize(width: number, height: number, contentBottom: number, insets: StudioInsets = {}): void {
+    const spec = resolveStudioTheme(this.slots.theme);
+    const p = spec.palette;
     this.backdrop.resize(width, height);
     const top = (insets.top ?? 0) + 14, r = 32;
     this.ring.clear();
     if (this.slots.avatar) {
-      this.ring.circle(16 + r, top + r, r).fill(STUDIO_KIT.navy).stroke({ width: 5, color: STUDIO_KIT.gold });
+      this.ring.circle(16 + r, top + r, r).fill(p.navy).stroke({ width: 5, color: spec.ribbonBorder });
       fit(this.slots.avatar, r * 1.6, r * 1.6);
       this.slots.avatar.position.set(16 + r, top + r);
     }
@@ -134,15 +155,15 @@ export class StudioLobby extends PIXI.Container {
     this.chipSlots.coins.set(chipX + (width - chipX) / 2, top + r);
     // The heart (the chip's icon, about 40 px) covers the pill's left end; the caption sits in the rest.
     const pillX = chipX + 16, pillW = Math.max(70, this.chipSlots.coins.x - 10 - pillX), pillH = 34;
-    this.livesPill.clear().roundRect(pillX, top + r - pillH / 2, pillW, pillH, pillH / 2).fill(STUDIO_KIT.navy)
-      .stroke({ width: 3, color: STUDIO_KIT.gold });
+    this.livesPill.clear().roundRect(pillX, top + r - pillH / 2, pillW, pillH, pillH / 2).fill(p.navy)
+      .stroke({ width: 3, color: spec.ribbonBorder });
     this.livesPill.hitArea = new PIXI.Rectangle(chipX, top + r - 22, pillX + pillW - chipX, 44);
     this.livesCaption.position.set(pillX + 14 + (pillW - 14) / 2, top + r);
     fitText(this.livesCaption, pillW - 28);
     const cw = Math.min(330, width - 48), ch = 170, cx = width / 2;
     const playY = contentBottom - 70, cardY = Math.min(playY - 70 - ch, (top + 2 * r + playY) / 2 - ch / 2);
-    paintStudioPanel(this.card, cx - cw / 2, cardY, cw, ch);
-    paintStudioRibbon(this.ribbon, cx, cardY, Math.min(190, cw * 0.6), 40);
+    paintStudioPanel(this.card, cx - cw / 2, cardY, cw, ch, 22, spec.id);
+    paintStudioRibbon(this.ribbon, cx, cardY, Math.min(190, cw * 0.6), 40, 'royal', spec.id);
     this.levelText.position.set(cx, cardY - 2);
     if (this.slots.levelArt) {
       fit(this.slots.levelArt, cw - 40, ch - 50);
@@ -233,6 +254,15 @@ export interface StudioResultOptions {
   /** Win: false hides "Watch ad: x2" at first. Cube Land offers it from level 11 while a rewarded ad is ready;
    *  keep it live with `bindDoubleOffer`. */
   doubleOffer?: boolean;
+  /** Starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
+  theme?: StudioThemeId;
+  /** Win: Juicy Sort climbing fireworks & willow bursts behind the card (default true). */
+  fireworks?: boolean;
+  /** Win: Juicy Sort glossy arched celebration shout above the card (default true -> "Amazing!").
+   *  Pass a custom word (or STUDIO_PRAISE_WORDS[i]) to customize, or false to hide. */
+  celebrationShout?: boolean | string;
+  /** Optional palette for the celebration shout ('golden-mango' | 'berry-gold' | 'coastal-sky' | 'sunset-coral'). */
+  celebrationPalette?: StudioShoutPaletteKey | StudioShoutPalette;
 }
 
 /** Cube Land's title glow burst, one play of 1 s: opacity and scale keyframes at (seconds, value). */
@@ -256,8 +286,9 @@ interface Confetto { s: PIXI.Sprite; vx: number; vy: number; spin: number; life:
 
 /** The end card over the game: "Perfect!" on a win, "Out of Moves" on a fail. Win buttons sit side by side:
  *  Continue and "Watch ad: x2" (an ad is always labelled as one). Fail buttons: the extra-moves offer and Give Up,
- *  plus ×. On open the title types in over a one-shot glow burst (gold on a win, red on a fail); 1 s later a win
- *  throws confetti from both top corners. Nothing loops except the reward sparkles. Call update(dt) every frame. */
+ *  plus ×. On open the title types in over a one-shot glow burst (gold on a win, red on a fail); a win also plays
+ *  Juicy Sort fireworks + arched "Amazing!" celebration shout and throws confetti from both sides at 1 s.
+ *  Call update(dt) every frame. */
 export class StudioResultCard extends PIXI.Container {
   public onContinue: () => void = () => {};
   public onDouble: () => void = () => {};
@@ -265,6 +296,8 @@ export class StudioResultCard extends PIXI.Container {
   public onGiveUp: () => void = () => {};
   public onClose: () => void = () => {};
   private readonly scrim = new PIXI.Graphics();
+  private readonly fireworks?: StudioFireworks;
+  private readonly shout?: StudioCelebrationShout;
   private readonly glow = new PIXI.Graphics();
   private readonly card = new PIXI.Graphics();
   private readonly ribbon = new PIXI.Graphics();
@@ -282,14 +315,21 @@ export class StudioResultCard extends PIXI.Container {
   private double?: StudioButton;
   private unwatchDouble?: () => void;
   private size?: { width: number; height: number };
+  public readonly mode: StudioResultMode;
+  private readonly slots: StudioResultSlots;
+  private readonly options: StudioResultOptions;
   private age = 0;
   private reduced = false;
-  public constructor(public readonly mode: StudioResultMode, private readonly slots: StudioResultSlots = {}, private readonly options: StudioResultOptions = {}) {
+  public constructor(mode: StudioResultMode, slots: StudioResultSlots = {}, options: StudioResultOptions = {}) {
     super();
+    this.mode = mode;
+    this.slots = slots;
+    this.options = options;
     this.label = `studio-${mode}`;
+    const spec = resolveStudioTheme(options.theme);
     const win = mode === 'win';
     for (const ch of win ? STUDIO_COPY.win : STUDIO_COPY.fail) {
-      const t = studioText(ch, win ? 48 : 34, win ? STUDIO_KIT.gold : STUDIO_KIT.text);
+      const t = studioText(ch, win ? 48 : 34, win ? spec.palette.gold : spec.palette.text, spec.id);
       this.letters.push(t);
       this.title.addChild(t);
     }
@@ -304,8 +344,23 @@ export class StudioResultCard extends PIXI.Container {
     this.glow.alpha = 0;
     this.confettiLayer.eventMode = this.glow.eventMode = 'none';
     this.scrim.eventMode = 'static'; // swallows taps on the game behind
-    this.addChild(this.scrim, this.glow, this.card, this.ribbon, this.title, this.body, this.sparkleLayer);
+    this.addChild(this.scrim);
+    if (win && options.fireworks !== false) {
+      this.fireworks = new StudioFireworks();
+      this.addChild(this.fireworks);
+    }
+    this.addChild(this.glow, this.card, this.ribbon, this.title, this.body, this.sparkleLayer);
     if (win) this.buildWin(); else this.buildFail();
+    if (win && options.celebrationShout !== false) {
+      const word = typeof options.celebrationShout === 'string' ? options.celebrationShout : STUDIO_PRAISE_WORDS[0];
+      this.shout = new StudioCelebrationShout({
+        word,
+        fontSize: 48,
+        theme: spec.id,
+        palette: options.celebrationPalette,
+      });
+      this.addChild(this.shout);
+    }
     this.addChild(this.confettiLayer);
     this.update(0);
   }
@@ -316,9 +371,11 @@ export class StudioResultCard extends PIXI.Container {
     this.sparkleLayer.addChild(fx);
   }
 
-  /** Call every frame with the frame time in seconds: it plays the opening and twinkles the stars and coin. */
+  /** Call every frame with the frame time in seconds: it plays the opening, fireworks, shout, and sparkles. */
   public update(dt: number): void {
     for (const { fx } of this.sparkles) fx.update(dt);
+    this.fireworks?.update(dt);
+    this.shout?.update(dt);
     const before = this.age;
     this.age += dt;
     const t = this.reduced ? Infinity : this.age;
@@ -369,10 +426,12 @@ export class StudioResultCard extends PIXI.Container {
     }
   }
 
-  /** Honour prefers-reduced-motion: the title shows at once, no burst, no confetti, the glints stop. */
+  /** Honour prefers-reduced-motion: the title shows at once, no burst, no fireworks/confetti, the glints stop. */
   public setReducedMotion(reduced: boolean): void {
     this.reduced = reduced;
     for (const { fx } of this.sparkles) fx.setReducedMotion(reduced);
+    this.fireworks?.setReducedMotion(reduced);
+    this.shout?.setReducedMotion(reduced);
     this.update(0);
   }
 
@@ -391,7 +450,7 @@ export class StudioResultCard extends PIXI.Container {
   }
 
   private button(label: string, kind: 'green' | 'red' | 'blue', press: () => void, icon?: PIXI.Container, width = 230): StudioButton {
-    const b = new StudioButton(label, kind, { width, height: 60 }, icon, { breathe: kind === 'green' });
+    const b = new StudioButton(label, kind, { width, height: 60 }, icon, { breathe: kind === 'green', theme: this.options.theme });
     b.onPress = press;
     this.buttons.push(b);
     this.addChild(b);
@@ -399,11 +458,13 @@ export class StudioResultCard extends PIXI.Container {
   }
 
   private buildWin(): void {
+    const spec = resolveStudioTheme(this.options.theme);
+    const p = spec.palette;
     const stars = this.options.stars ?? 0;
     if (stars > 0) {
       for (let i = 0; i < 3; i++) {
-        const s = new PIXI.Graphics().star(0, 0, 5, 34, 16).fill(i < stars ? STUDIO_KIT.gold : STUDIO_KIT.navy)
-          .stroke({ width: 4, color: STUDIO_KIT.goldEdge });
+        const s = new PIXI.Graphics().star(0, 0, 5, 34, 16).fill(i < stars ? p.gold : p.navy)
+          .stroke({ width: 4, color: spec.frameBorder });
         s.label = `star-${i}`;
         this.body.addChild(s);
         if (i < stars) this.sparkle(s, i === 1 ? 82 : 68, 3);
@@ -411,8 +472,8 @@ export class StudioResultCard extends PIXI.Container {
     }
     const reward = new PIXI.Container();
     reward.label = 'reward';
-    const band = paintStudioRibbon(new PIXI.Graphics(), 0, 0, 150, 46, 'red');
-    const amount = studioText(`+${this.options.reward ?? 0}`, 30);
+    const band = paintStudioRibbon(new PIXI.Graphics(), 0, 0, 150, 46, 'red', spec.id);
+    const amount = studioText(`+${this.options.reward ?? 0}`, 30, undefined, spec.id);
     reward.addChild(band, amount);
     if (this.slots.coin) {
       fit(this.slots.coin, 36, 36);
@@ -428,22 +489,33 @@ export class StudioResultCard extends PIXI.Container {
   }
 
   private buildFail(): void {
+    const spec = resolveStudioTheme(this.options.theme);
     if (this.slots.loss) this.body.addChild(this.slots.loss);
-    if (this.options.lives !== false) this.body.addChild(studioText(STUDIO_COPY.loseLife, 22));
+    if (this.options.lives !== false) this.body.addChild(studioText(STUDIO_COPY.loseLife, 22, undefined, spec.id));
     const offer = this.options.continueOffer;
     if (offer) this.button(`${offer.label}  ${offer.price}`, 'green', () => this.onBuyMoves(), this.slots.coin);
     this.button(STUDIO_COPY.giveUp, 'red', () => this.onGiveUp());
-    this.close = studioCloseButton(20, () => this.onClose());
+    this.close = studioCloseButton(20, () => this.onClose(), spec.id);
     this.addChild(this.close);
   }
 
   public resize(width: number, height: number): void {
+    const firstResize = !this.size;
     this.size = { width, height };
-    this.scrim.clear().rect(0, 0, width, height).fill(STUDIO_SCRIM.result);
+    const spec = resolveStudioTheme(this.options.theme);
+    this.scrim.clear().rect(0, 0, width, height).fill(spec.scrim.result);
+    if (this.fireworks) {
+      if (firstResize) this.fireworks.start(width, height);
+      else this.fireworks.resize(width, height);
+    }
     const win = this.mode === 'win';
     const hasStars = (this.options.stars ?? 0) > 0;
-    const cw = Math.min(330, width - 40), ch = win ? (hasStars ? 380 : 290) : 440, cx = width / 2, cy = height / 2 + 10;
+    const cw = Math.min(330, width - 40), ch = win ? (hasStars ? 380 : 290) : 440, cx = width / 2, cy = height / 2 + (this.shout ? 34 : 10);
     const top = cy - ch / 2;
+    if (this.shout) {
+      this.shout.setMaxWidth(Math.min(340, width - 36));
+      this.shout.position.set(cx, Math.max(66, top - 62));
+    }
     const rgb = win ? '255, 236, 150' : '255, 90, 80';
     this.glowFill ??= new PIXI.FillGradient({
       type: 'radial', center: { x: 0.5, y: 0.5 }, innerRadius: 0, outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5,
@@ -451,9 +523,9 @@ export class StudioResultCard extends PIXI.Container {
     });
     this.glow.clear().circle(0, 0, cw * 0.6).fill(this.glowFill);
     this.glow.position.set(cx, top + 2);
-    paintStudioPanel(this.card, cx - cw / 2, top, cw, ch);
+    paintStudioPanel(this.card, cx - cw / 2, top, cw, ch, 22, spec.id);
     const band = cw * (win ? 0.78 : 0.74);
-    paintStudioRibbon(this.ribbon, cx, top + 6, band, win ? 70 : 54);
+    paintStudioRibbon(this.ribbon, cx, top + 6, band, win ? 70 : 54, 'royal', spec.id);
     this.title.position.set(cx, top + 2);
     this.title.scale.set(Math.min(1, (band - 24) / this.titleWidth));
     let y = top + (win ? 100 : 110);
@@ -557,15 +629,17 @@ export class StudioShopBundleCard extends PIXI.Container {
   private readonly pillsBg = new PIXI.Graphics();
   private readonly itemPills: { wrap: PIXI.Container; icon?: PIXI.Container; text: PIXI.Text }[] = [];
   private readonly buyButton: StudioButton;
+  private readonly slots: StudioShopBundleSlots;
   private reducedMotion = false;
   private lastW = 0;
   private lastH = 0;
 
   public constructor(
     options: StudioShopBundleOptions,
-    private readonly slots: StudioShopBundleSlots = {},
+    slots: StudioShopBundleSlots = {},
   ) {
     super();
+    this.slots = slots;
     this.label = `studio-bundle-${typeof options.theme === 'string' ? options.theme : 'custom'}`;
     this.theme = resolveBundleTheme(options.theme);
     const count = Math.max(3, Math.min(4, Math.round(options.sparkleCount ?? 3)));
