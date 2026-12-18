@@ -15,7 +15,7 @@ export const STUDIO_KIT = Object.freeze({
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
 
-export const STUDIO_FONT = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const STUDIO_FONT = '"onGame Curve", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
