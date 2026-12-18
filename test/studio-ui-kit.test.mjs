@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as nodeModule from 'node:module';
-import { applyTo, MARKER, FILES } from '../skills/studio-ui-kit/apply.mjs';
+import { applyTo, MARKER, FILES, FONT_DIR, FONT_FILES } from '../skills/studio-ui-kit/apply.mjs';
 import { checkGame } from '../skills/studio-ui-kit/check.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -33,6 +33,7 @@ test('make-game names the kit and its check', () => {
 
 test('win title is Perfect! and ads are labelled', () => {
   const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  assert.match(theme, /STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One"/);
   assert.match(theme, /win: 'Perfect!'/);
   assert.match(theme, /watchAdDouble: 'Watch ad: x2'/);
 });
@@ -46,6 +47,19 @@ test('apply writes the kit and check passes', () => {
   assert.equal(applyTo(game).ok, true);
   for (const f of FILES) assert.ok(readFileSync(join(game, 'src', 'shell', f), 'utf8').startsWith(MARKER), f);
   assert.equal(checkGame(game).status, 0);
+});
+
+test('font assets are installed and checked without overwriting a conflicting asset', () => {
+  const game = makeGame('font');
+  assert.equal(applyTo(game).ok, true);
+  const font = join(game, FONT_DIR, FONT_FILES[0]);
+  assert.equal(readFileSync(font).readUInt32BE(), 0x00010000);
+  assert.equal(applyTo(game).ok, true);
+  rmSync(font);
+  assert.equal(checkGame(game).status, 1);
+  writeFileSync(font, 'game-owned');
+  assert.equal(applyTo(game).reason, 'game-file');
+  assert.equal(readFileSync(font, 'utf8'), 'game-owned');
 });
 
 test('check fails a stale or partial kit', () => {
@@ -244,7 +258,9 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
 
   theme.setStudioTheme('bead-bay');
   assert.equal(theme.getStudioThemeId(), 'bead-bay');
-  assert.equal(theme.getStudioTheme().palette.panelTop, theme.BEAD_BAY_KIT.panelTop);
+  assert.equal(theme.getStudioTheme().palette.royal, theme.BEAD_BAY_KIT.royal);
+  assert.equal(theme.getStudioTheme().palette.surface, theme.BEAD_BAY_KIT.surface);
+  assert.match(theme.getStudioTheme().fontFamily, /^"onGame Curve", "OnGame Play"/);
   assert.equal(navSkin.studioNavPalette().bar, navSkin.BEAD_BAY_NAV_PALETTE.bar);
 
   // StudioFireworks climbs, detonates, respects reduced motion, and cleans up
@@ -294,3 +310,64 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
   theme.setStudioTheme('royal-blue-gold');
 });
 
+test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels', () => {
+  const font = readFileSync(join(root, 'skills', 'studio-ui-kit', 'fonts', FONT_FILES[0]));
+  const u16 = (p) => font.readUInt16BE(p);
+  const u32 = (p) => font.readUInt32BE(p);
+  const tables = Array.from({ length: u16(4) }, (_, i) => 12 + 16 * i);
+  const dir = tables.find((p) => font.toString('ascii', p, p + 4) === 'cmap');
+  assert.notEqual(dir, undefined);
+  const cmap = u32(dir + 8);
+  const offsets = Array.from({ length: u16(cmap + 2) }, (_, i) => cmap + 4 + 8 * i)
+    .filter((p) => u16(p) === 0 || (u16(p) === 3 && u16(p + 2) === 1))
+    .map((p) => cmap + u32(p + 4)).filter((p) => u16(p) === 4);
+  assert.ok(offsets.length);
+  const has = (start, cp) => {
+    const n = u16(start + 6) / 2;
+    for (let i = 0; i < n; i++) {
+      const min = u16(start + 16 + 2 * (n + i));
+      const max = u16(start + 14 + 2 * i);
+      if (cp < min || cp > max) continue;
+      const delta = u16(start + 16 + 2 * (2 * n + i));
+      const p = start + 16 + 2 * (3 * n + i);
+      const offset = u16(p);
+      if (!offset) return ((cp + delta) & 65535) !== 0;
+      const glyph = u16(p + offset + 2 * (cp - min));
+      return glyph !== 0 && ((glyph + delta) & 65535) !== 0;
+    }
+    return false;
+  };
+  for (const c of 'ABCxyzÇçĞğİıÖöŞşÜü0123456789₺€$%×!?') {
+    assert.ok(offsets.every(p => has(p, c.codePointAt(0))), `missing glyph: ${c}`);
+  }
+});
+
+test('nested web build loads font and missing or slow font cannot block boot', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { stripTypeScriptTypes } = await import('node:module');
+  // Isolate the real loader from the Pixi-only display code.
+  const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  const piece = theme.slice(theme.indexOf('let loadedStudioFont'), theme.indexOf('/** Default words.'));
+  const code = stripTypeScriptTypes(piece).replace('export function', 'function');
+  const run = async (response) => {
+    const added = [], called = [];
+    const simulated = {
+      document: { baseURI: 'https://test.invalid/rack/build/42/index.html', fonts: { add: face => added.push(face) } },
+      FontFace: class {
+        constructor(name, source) { called.push([name, source]); }
+        load() { return response(this); }
+      },
+      URL, setTimeout, clearTimeout,
+    };
+    const wait = runInNewContext(code + '\nloadStudioFont(undefined, 15);', simulated);
+    await wait;
+    return { added, called };
+  };
+  const worked = await run(async face => face);
+  assert.equal(worked.added.length, 1);
+  assert.deepEqual(worked.called, [['OnGame Play', 'url("https://test.invalid/rack/build/42/fonts/ongame-play-v1.ttf")']]);
+  assert.equal((await run(async () => { throw new Error('404'); })).added.length, 0);
+  const late = await run(face => new Promise(resolve => setTimeout(() => resolve(face), 40)));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(late.added.length, 0, 'a late font must not change previously measured text');
+});

@@ -1,0 +1,8 @@
+OnGame Play Black — Version 1.200
+An onGame UI display font sourced from an independent, text-only
+Nano Banana 3 drawing sheet, traced as original vector contours, with
+manually drawn accents, punctuation, game symbols and letter spacing.
+No third-party glyph source, outline, binary, or reference image is included.
+
+Rebuild: python -m pip install fonttools; python build-font.py
+The source nb-glyphs.json and builder are provided for reproducibility.

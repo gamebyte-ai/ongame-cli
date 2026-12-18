@@ -15,7 +15,31 @@ export const STUDIO_KIT = Object.freeze({
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
 
-export const STUDIO_FONT = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+
+let loadedStudioFont: Promise<void> | undefined;
+
+/** Await before measuring Pixi text. Missing or slow assets retain the fallback stack. */
+export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 1800): Promise<void> {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return Promise.resolve();
+  return loadedStudioFont ??= (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const fontSet = document.fonts;
+      const assetUrl = new URL(url, document.baseURI).href;
+      const face = new FontFace('OnGame Play', `url(${JSON.stringify(assetUrl)})`, { weight: '900' });
+      const deadline = new Promise<undefined>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      });
+      const ready = await Promise.race([face.load(), deadline]);
+      if (ready) fontSet.add(ready);
+    } catch {
+      // Fallback faces let the game start; registering a late face would change already-measured text.
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
+}
 
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
@@ -83,7 +107,7 @@ export const BEAD_BAY_SCRIM: StudioScrimSpec = Object.freeze({
   result: { color: 0x0a2235, alpha: 0.92 },
 });
 
-export const BEAD_BAY_FONT = '"Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+export const BEAD_BAY_FONT = '"onGame Curve", "OnGame Play", "Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
 
 export interface StudioThemeNavSpec {
   readonly selected: number;

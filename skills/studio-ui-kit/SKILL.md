@@ -20,6 +20,14 @@ node <this skill's dir>/apply.mjs <gameDir>
 
 Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts`, `studioPopups.ts` and
 `studioCelebration.ts`.
+It also installs the versioned OnGame Play font and notice in `public/fonts/`.
+OnGame Play has Turkish, Spanish and Portuguese accents as well as tabular digits. A missing or slow font uses the fallback stack without preventing the game from starting.
+
+In async game boot, call and await `loadStudioFont()` from `studioKitTheme.ts` before creating any studio
+UI (no top-level await). If the game serves assets from another location, pass its resolved font URL.
+The kit uses onGame Curve by default and falls back to OnGame Play. UI copy stays owned by the game.
+Verify Turkish headings such as “İşlem Başarılı”, “Değiştir” and “Çıkış” on the shipped font;
+do not depend on per-letter browser fallback.
 A second run refreshes stale copies. It never overwrites a same-named file without the
 `// ongame:studio-ui-kit` marker: it exits 2 and writes nothing.
 
@@ -46,11 +54,11 @@ to individual widgets to switch from the default `'royal-blue-gold'` look to the
 
 | token | colour | use |
 |---|---|---|
-| `navy` / `royal` | `#1f6fa8` / `#4da6dc` | coastal sky backdrop edge and header bands |
-| `sky` | `#8bd4f2` | sunlit coastal backdrop centre, active tab bulge |
-| `panelTop` / `panelBottom` | `#fff4dc` / `#f0d9af` | warm sand-parchment cards and popups |
-| `panelEdge` | `#b8844c` | driftwood timber rims and warm card outlines |
-| `gold` / `green` / `blue` | `#f5b83d` / `#3dc882` / `#3ab4d8` | warm amber/gold accents, coastal mint go, lagoon ad buttons |
+| `navy` / `royal` | `#186890` / `#3d91c8` | coastal sky backdrop edge, nav caption outline, header bands |
+| `sky` / `skyHorizon` | `#83d9fa` / `#f5e6c2` | sunlit coastal sky backdrop, active tab bulge |
+| `surface` / `surfaceDeep` | `#fff9e9` / `#f3ddb0` | warm sand-parchment cards and popups |
+| `driftwood` / `driftwoodDeep` | `#efcfa4` / `#d9b98c` | driftwood timber nav tray and warm card frames |
+| `gold` / `green` / `blue` | `#f7c948` / `#66d44a` / `#4eb0dd` | warm amber/gold accents, coastal mint go, lagoon ad buttons |
 
 - `paintStudioBackdrop`, `paintStudioPanel`, `paintStudioRibbon`, `paintStudioBundleCard` and
   `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`) and

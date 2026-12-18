@@ -283,6 +283,7 @@ new game and in a change to a finished one:
   a bulge over the selected tab, label only there), the Splash, Lobby, Win ("Perfect!") and Fail screens,
   `StudioShopBundleCard` for standardized Shop bundles, and Juicy Sort celebration VFX (`StudioFireworks` + arched
   `"Amazing!"` `StudioCelebrationShout`). Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+  Await `loadStudioFont()` in async boot before building the studio HUD or screens.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
   default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
   The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real
@@ -480,6 +481,10 @@ If verification is unavailable, state what remains unverified. Do not mark a nat
 evidence, and do not claim a phase or review happened when it did not.
 Keep verification to **one clean pass** — do not repeat browser launches or run redundant test suites (`skills/game-verify/SKILL.md`).
 For a web game:
+- Default to **onGame Curve** unless the game specifies a custom face. The launch card installer embeds the WOFF2.
+  Before measuring text, await `document.fonts.load('900 16px "onGame Curve"').catch(() => [])`. Use
+  `"onGame Curve", sans-serif` for Canvas and Pixi text. Keep fallback for punctuation and scripts beyond English
+  and Turkish. Native projects can import `skills/game-font/onGameCurve-Regular.ttf`.
 - The onGame launch card (`credit` skill) is required in every game: run
   `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
   `node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it.

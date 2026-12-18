@@ -222,3 +222,15 @@ test('refuses a game with no index.html or no <body>, with a reason', () => {
   expect(r2.status).toBe(2);
   expect(r2.stderr).toContain('no <body>');
 });
+
+test('reapplying restores a missing default face exactly once', () => {
+  const dir = game();
+  execFileSync(process.execPath, [APPLY, dir]);
+  const font = fs.readFileSync(path.resolve(import.meta.dirname, '../skills/game-font/onGameCurve-Regular.woff2'));
+  assert.equal(font.toString('ascii', 0, 4), 'wOF2');
+  const data = font.toString('base64');
+  fs.writeFileSync(path.join(dir, 'index.html'), read(dir).replace(data, ''));
+  execFileSync(process.execPath, [APPLY, dir]);
+  assert.equal(count(read(dir), data), 1);
+  assert.match(read(dir), /:where\(body\).*font-family: "onGame Curve", sans-serif/);
+});

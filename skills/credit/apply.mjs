@@ -35,6 +35,9 @@ const SVG = "<svg class=\"ogc-logo\" aria-hidden=\"true\" viewBox=\"0 0 1174 250
 
 const BLOCK_TEMPLATE = `${OPEN}
 <style>
+  @font-face { font-family: "onGame Curve"; font-weight: 100 900; font-display: swap;
+    src: url(data:font/woff2;base64,${readFileSync(new URL("../game-font/onGameCurve-Regular.woff2", import.meta.url)).toString("base64")}) format("woff2"); }
+  :where(body) { font-family: "onGame Curve", sans-serif; }
   #ogc-card { position: fixed; inset: 0; z-index: 2147483000; background: #0e121b; display: flex;
     align-items: center; justify-content: center; transition: opacity .35s ease; }
   #ogc-card.ogc-done { opacity: 0; pointer-events: none; }
