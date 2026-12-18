@@ -226,11 +226,13 @@ test('refuses a game with no index.html or no <body>, with a reason', () => {
 test('reapplying restores a missing default face exactly once', () => {
   const dir = game();
   execFileSync(process.execPath, [APPLY, dir]);
-  const font = fs.readFileSync(path.resolve(import.meta.dirname, '../skills/game-font/onGameCurve-Regular.woff2'));
-  assert.equal(font.toString('ascii', 0, 4), 'wOF2');
+  const font = fs.readFileSync(path.resolve(import.meta.dirname, '../skills/studio-ui-kit/fonts/ongame-play-v1.ttf'));
+  assert.equal(font.readUInt32BE(0), 0x00010000);
   const data = font.toString('base64');
-  fs.writeFileSync(path.join(dir, 'index.html'), read(dir).replace(data, ''));
+  fs.writeFileSync(path.join(dir, 'index.html'), read(dir).replace(data, 'obsolete-font-bytes'));
+  assert.equal(spawnSync(process.execPath, [APPLY, '--check', path.join(dir, 'index.html')], { encoding: 'utf8' }).status, 1);
   execFileSync(process.execPath, [APPLY, dir]);
   assert.equal(count(read(dir), data), 1);
-  assert.match(read(dir), /:where\(body\).*font-family: "onGame Curve", sans-serif/);
+  assert.ok(!read(dir).includes('obsolete-font-bytes'));
+  assert.match(read(dir), /:where\(body\).*font-family: "OnGame Play", sans-serif/);
 });

@@ -15,7 +15,7 @@ export const STUDIO_KIT = Object.freeze({
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
 
-export const STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const STUDIO_FONT = '"OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
 
 let loadedStudioFont: Promise<void> | undefined;
 
@@ -107,7 +107,7 @@ export const BEAD_BAY_SCRIM: StudioScrimSpec = Object.freeze({
   result: { color: 0x0a2235, alpha: 0.92 },
 });
 
-export const BEAD_BAY_FONT = '"onGame Curve", "OnGame Play", "Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+export const BEAD_BAY_FONT = '"OnGame Play", "Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
 
 export interface StudioThemeNavSpec {
   readonly selected: number;
