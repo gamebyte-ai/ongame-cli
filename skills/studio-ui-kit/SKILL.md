@@ -1,11 +1,13 @@
 ---
 name: studio-ui-kit
-description: When a web game should wear the studio's Royal Blue and Gold look (approved concept m_rys3xgrp) — apply.mjs copies the palette, the bottom-bar skin (48 px icons, a raised bulge over the selected tab, label only on it), the Splash, Lobby, Win ("Perfect!") and Fail screens, the popup and Settings, and the Cube Land motion (tint press, breathing CTAs, one-shot title burst and confetti, HUD punch); check.mjs fails stale copies.
+description: When a web game should wear one of the studio's starter UI themes — Royal Blue and Gold (approved concept m_rys3xgrp) or Bead Bay Coastal Sand & Driftwood (extracted from src-bead-bay) — apply.mjs copies the palettes, bottom-bar skin (48 px icons, raised bulge over selected tab, label only on it), Splash, Lobby, Win ("Perfect!") and Fail screens, popups and Settings, Cube Land motion, and Juicy Sort celebration fireworks and arched "Amazing!" shout; check.mjs fails stale copies.
 ---
 
-The Royal Blue and Gold kit is the studio's game-neutral shell look. It is opt-in: use it when the game's
-art direction picks it, or when the user asks for the studio look. The kit carries no game's art. The game
-drops in its own logo, backdrop, avatar and icons.
+The studio UI kit is the game-neutral shell look with two built-in starter themes: **`royal-blue-gold`** (default,
+approved concept `m_rys3xgrp`) and **`bead-bay`** (warm coastal sky, sand-parchment panels, driftwood timber rims,
+turquoise/amber/mint buttons extracted from `src-bead-bay`). It is opt-in: use it when the game's art direction
+picks a starter theme, or when the user asks for the studio or Bead Bay look. The kit carries no game's art. The
+game drops in its own logo, backdrop, avatar and icons.
 
 Look at `references/screens-reference.jpg` (concept m_rys3xgrp) before you place anything. The bottom-bar
 reference is forge asset `m_p1hd3nro`; it shows another studio's game, so it is not copied here.
@@ -16,7 +18,8 @@ reference is forge asset `m_p1hd3nro`; it shows another studio's game, so it is 
 node <this skill's dir>/apply.mjs <gameDir>
 ```
 
-Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts` and `studioPopups.ts`.
+Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts`, `studioPopups.ts` and
+`studioCelebration.ts`.
 A second run refreshes stale copies. It never overwrites a same-named file without the
 `// ongame:studio-ui-kit` marker: it exits 2 and writes nothing.
 
@@ -24,7 +27,12 @@ A second run refreshes stale copies. It never overwrites a same-named file witho
 with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
 `studioScreens.ts` imports `./rewardSparkle.js` from `skills/studio-effects/SKILL.md`. Run its `apply.mjs` first.
 
-## 2. Palette and parts (`studioKitTheme.ts`)
+## 2. Starter themes and palette (`studioKitTheme.ts`)
+
+Call `setStudioTheme('bead-bay')` at boot (before constructing screens/popups/nav) or pass `{ theme: 'bead-bay' }`
+to individual widgets to switch from the default `'royal-blue-gold'` look to the Bead Bay coastal starter theme.
+
+### Royal Blue & Gold (`royal-blue-gold`, default)
 
 | token | colour | use |
 |---|---|---|
@@ -34,14 +42,25 @@ with `skills/menu-icons/SKILL.md`. The kit restyles the bar; it never copies it.
 | `gold` | `#ffcf3f` | frames, titles, progress bar |
 | `green` / `red` / `blue` | `#45cf3d` / `#f0524a` / `#3b93ff` | go, stop and ad buttons |
 
+### Bead Bay Coastal (`bead-bay`, `BEAD_BAY_KIT`)
+
+| token | colour | use |
+|---|---|---|
+| `navy` / `royal` | `#1f6fa8` / `#4da6dc` | coastal sky backdrop edge and header bands |
+| `sky` | `#8bd4f2` | sunlit coastal backdrop centre, active tab bulge |
+| `panelTop` / `panelBottom` | `#fff4dc` / `#f0d9af` | warm sand-parchment cards and popups |
+| `panelEdge` | `#b8844c` | driftwood timber rims and warm card outlines |
+| `gold` / `green` / `blue` | `#f5b83d` / `#3dc882` / `#3ab4d8` | warm amber/gold accents, coastal mint go, lagoon ad buttons |
+
 - `paintStudioBackdrop`, `paintStudioPanel`, `paintStudioRibbon`, `paintStudioBundleCard` and
-  `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`).
+  `paintStudioBundleRibbon` each draw one shape with one gradient fill (`skills/gradients/SKILL.md`) and
+  respect the active theme (or an explicit `themeId` argument).
 - `STUDIO_BUNDLE_THEMES` provides the 4 Shop bundle tier palettes measured from Cube Land
-  (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) and `STUDIO_KIT.coinGold`
-  (`#ffd300`) for hero gold/sparkle accents.
+  (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) plus `'coastal-sand'` for Bead Bay, and
+  `STUDIO_KIT.coinGold` (`#ffd300`) for hero gold/sparkle accents.
 - `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
 - `STUDIO_COPY` holds the default words. Localise them; keep the win title "Perfect!".
-- `STUDIO_SCRIM` holds the measured dims: popups `#112648` at 98%, win and fail cards `#0d1e37` at 96%.
+- `STUDIO_SCRIM` and `BEAD_BAY_SCRIM` hold the measured dims (`resolveStudioTheme` selects the matching scrim).
 - `paintStudioPopupFrame` draws one popup card (no second card inside). `studioCloseButton(r, onPress)` is the round ×.
 - `STUDIO_PLAY_ON_PRICES` is the Fail card's coin ladder: 900, then 1,900, then 2,900. After that, no more moves.
 
@@ -75,9 +94,17 @@ Call `resize` on every layout change.
   wire `card.onBuy` to the store purchase flow.
 
 - Win title is **"Perfect!"** (Can, i_8alwsuur). Never "Level Complete!".
+- **Win celebration animations (`studioCelebration.ts`, extracted from Juicy Sort):** win cards mount
+  `StudioFireworks` (curved climbing rockets, 24-star multi-color bursts + 20-star golden willow bursts,
+  8-segment tapered trails, single-shape radial `FillGradient` flashes, 4-point glints) and
+  `StudioCelebrationShout` (arched glossy `"Amazing!"` praise shout with staggered `easeOutBack` letter
+  jump-in, squash-stretch settle, idle float/sway, breathing halo, and diagonal shine sweep) by default.
+  Override via `StudioResultCard('win', slots, { fireworks: false, celebrationShout: 'Awesome!', celebrationPalette: 'coastal-sky' })`.
+  Both classes can also be mounted standalone on any custom win screen or combo burst, honour
+  `setReducedMotion(true)`, and allocate zero objects inside `update(dt)`.
 - **Win and Fail open the Cube Land way.** The title types in, one letter every 0.03 s, each shrinking from 2x
   over 0.3 s. A glow burst plays once behind it in 1 s (gold on a win, red on a fail). On a win, confetti
-  flies from both sides 1 s after opening. Nothing spins or loops except the reward sparkles. Call `update(dt)`.
+  flies from both sides 1 s after opening alongside the celebration fireworks and shout. Call `update(dt)`.
 - The win card has no stars by default (Cube Land has none). Pass `stars` only when the game's design scores them.
 - Win buttons sit side by side: Continue, and **"Watch ad: x2"**, which doubles the coin reward. Ads stay labelled as ads.
   Show x2 by the Cube Land rule: from level 11, while a rewarded ad is ready (`skills/game-services/SKILL.md`).
@@ -135,14 +162,14 @@ selected one, with no label, as in Cube Land. Build them with `template:shell-bo
 and moving icons from `skills/menu-icons/SKILL.md`, then:
 
 ```ts
-import { StudioNavSkin, STUDIO_NAV_PALETTE, studioTabIcon } from './shell/studioNavSkin.js';
+import { StudioNavSkin, studioNavPalette, studioTabIcon } from './shell/studioNavSkin.js';
 
 // shop, home and settings are the menu-icons partedIcon(...) results
 const nav = new BottomNav([
   { id: 'shop', label: 'Shop', icon: () => studioTabIcon(shop.view) },
   { id: 'home', label: 'Home', icon: () => studioTabIcon(home.view) },
   { id: 'settings', label: 'Settings', icon: () => studioTabIcon(settings.view) },
-], 'home', STUDIO_NAV_PALETTE);
+], 'home', studioNavPalette()); // returns STUDIO_NAV_PALETTE or BEAD_BAY_NAV_PALETTE for the active theme
 const skin = new StudioNavSkin(nav);
 // each frame, after nav.update(dt), and after every nav.resize(...):
 skin.update();

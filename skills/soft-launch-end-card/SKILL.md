@@ -17,11 +17,17 @@ requested a custom end-card design. Do not invent a one-off victory layout or di
   (`continueButtonTexture` / `watchAdButtonTexture`), color palette (`palette`), and theme-matched splash/particle
   assets and VFX (`splashTexture`, `particleTexture`, `vfxTheme`, `mechanicVfx`).
 
-**What stays identical across every soft-launch game (motion choreography from `com.pg.slice`, `v_332x520b`):**
-- Dark scrim fade over paused gameplay, pooled multi-color radial fireworks, **multi-bounce dropping/stacking coins**
-  with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction, bounce sparkle glints, and live coin
-  counter tally, concurrent two-line non-overlapping letter-by-letter `"Level N / Completed"` title, milestone icon +
-  right-to-left progress bar reveal + increment, and glossy 3D `"Continue"` CTA pop-in.
+**What stays identical across every soft-launch game (motion choreography from `com.pg.slice`, `v_332x520b`, with
+Juicy Sort celebration animations):**
+- Dark scrim fade over paused gameplay, pooled **Juicy Sort fireworks** (`CelebratoryFireworks`: curved climbing
+  rockets, 24-star 8-tone multi-color bursts and 20-star golden willow bursts, 8-segment tapered trails, single-shape
+  radial `FillGradient` flashes, 4-point glints), arched glossy **"Amazing!" celebration shout**
+  (`CelebrationShoutBanner`: staggered letter jump-in, squash-stretch settle, idle float/sway, breathing halo, shine
+  sweep; `SOFT_LAUNCH_PRAISE_WORDS` / `pickSoftLaunchPraise(level)` / `celebrationShout` option), **multi-bounce
+  dropping/stacking coins** with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction, bounce
+  sparkle glints, and live coin counter tally, concurrent two-line non-overlapping letter-by-letter
+  `"Level N / Completed"` title, milestone icon + right-to-left progress bar reveal + increment, and glossy 3D
+  `"Continue"` CTA pop-in.
 
 **Mandatory quality standards (every soft-launch game):**
 1. **Non-overlapping logo kerning & line spacing:** stroke-aware glyph advance (`computeLetterLineLayout`) and
@@ -59,12 +65,13 @@ kerning math, coin bounce physics, and normalized layout ratios below.
 | Dark scrim (`#060912`) | `0 ms` | `233 ms` | alpha `0 -> 0.86`, swallows taps on gameplay behind |
 | Theme slap-impact splash FX | `0 ms` | `150–420 ms` | crest slap squash-stretch + micro-shake, radial flash, shockwave ring, spreading splash blotches + 20 pooled theme particles |
 | Logo line 1 letter-by-letter | `140 ms` | `140 ms`/char | `36 ms` stagger ("pıtır pıtır"), stroke-aware non-overlapping kerning, overshoot `2.35` |
-| Background fireworks | `167 ms` | loop (`460 ms`) | pooled multi-color radial bursts (gold, magenta, blue, green) |
+| Background fireworks (Juicy Sort) | `167 ms` | loop (`460 ms`) | climbing rockets with curved tapered trails, 24-star 8-tone multi-color bursts & 20-star golden willow bursts, radial `FillGradient` flashes & 4-point glints |
 | Pre-end-card mechanic VFX pass 2 | `333 ms` | `100 ms` | second theme sweep across logo |
 | Logo line 2 letter-by-letter | `433 ms` | `140 ms`/char | `36 ms` stagger, guaranteed vertical clearance under line 1, overshoot `2.4` |
 | Framing swoosh ring + glint | `567 ms` | `200 ms` | ring scales `0.82 -> 1.00`; specular glint sweeps `733–866 ms` |
 | Deliberate logo exit + burst | `1667 ms` | `166 ms` | anticipation swell + counter-tilt (`66 ms`), whip-spin upward collapse + exit shockwave & particle burst (`100 ms`) |
 | Multi-bounce coin stack (`10` coins) | `1833 ms` | `726 ms` | staggered drop from above with gravity, 3-bounce restitution, squash-stretch, pile-clink reaction, bounce sparkle glints (`y = 0.509`) |
+| Arched `"Amazing!"` celebration shout | `1833 ms` | `280 ms`/char | Juicy Sort arched glossy praise banner (`32 ms` stagger, squash-stretch settle, idle float/sway, breathing halo, shine sweep; pass `celebrationShout: false` to hide) |
 | `"Level N"` / `"Completed"` title | `2200 ms` | `120 ms`/char | **both lines pop left-to-right concurrently**, `40 ms` stagger, non-overlapping kerning (`y = 0.172 / 0.258`) |
 | Live coin tally + reward count pop | `1833–2367 ms` | pop `67 ms` | live tally climbs as coins land/bounce; bold count pops at `2300 ms` (`y = 0.552`) + twinkling golden sparkles |
 | Milestone icon / crate pop | `2500 ms` | `167 ms` | right-hand forged reward crate pops (`x = 0.795`, `y = 0.692`) |

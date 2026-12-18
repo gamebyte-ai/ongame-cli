@@ -490,3 +490,49 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
   assert.match(skillDoc, /3-bounce/);
 });
 
+test('Juicy Sort climbing-rocket fireworks and arched Amazing! celebration shout run on SoftLaunchEndCard', async () => {
+  const mod = await loadShell('card-juicy-celeb', 'softLaunchEndCard', 'endCardChoreography');
+
+  assert.equal(mod.SOFT_LAUNCH_PALETTE.fireworks.length, 8, '8 vivid Juicy Sort firework tones');
+  assert.equal(mod.SOFT_LAUNCH_PRAISE_WORDS[0], 'Amazing!');
+  assert.equal(mod.pickSoftLaunchPraise(1), 'Amazing!');
+  assert.equal(mod.pickSoftLaunchPraise(2), 'Awesome!');
+
+  const card = new mod.SoftLaunchEndCard();
+  card.resize(390, 844);
+  card.show({ level: 1, rewardCoins: 40 });
+
+  // Child indices 0..3 stay intact; celebration shout mounts at index 4
+  assert.equal(card.children[1].label, 'soft-launch-fireworks');
+  const shout = card.children[4];
+  assert.equal(shout.label, 'soft-launch-celebration-shout');
+  assert.equal(shout.visible, false, 'celebration shout stays hidden during Phase 1 logo intro');
+
+  // Tick into Phase 2 settled (~3.6 s) so rockets climb, detonate, and shout jumps in
+  for (let i = 0; i < 220; i += 1) card.update(1 / 60);
+  assert.equal(shout.visible, true, 'celebration shout becomes visible in Phase 2');
+  const wordLayer = shout.children[1];
+  const visibleChars = wordLayer.children.filter((c) => c.visible).map((c) => c.text).join('');
+  assert.equal(visibleChars, 'Amazing!', 'default celebration shout displays Amazing!');
+
+  // Custom word and opt-out (false) work cleanly
+  card.show({ level: 2, rewardCoins: 50, celebrationShout: mod.pickSoftLaunchPraise(2) });
+  card.skipToSettled();
+  const customChars = wordLayer.children.filter((c) => c.visible).map((c) => c.text).join('');
+  assert.equal(customChars, 'Awesome!');
+
+  card.show({ level: 3, rewardCoins: 50, celebrationShout: false });
+  card.skipToSettled();
+  assert.equal(shout.visible, false, 'celebrationShout: false hides the shout banner');
+
+  // Reduced motion freezes fireworks and renders shout cleanly without hiding it
+  card.show({ level: 4, rewardCoins: 50, reducedMotion: true });
+  card.skipToSettled();
+  assert.equal(card.children[1].visible, false, 'fireworks hide under reducedMotion');
+  assert.equal(shout.visible, true, 'shout still displays statically under reducedMotion');
+
+  card.destroy();
+  assert.equal(card.destroyed, true);
+});
+
+

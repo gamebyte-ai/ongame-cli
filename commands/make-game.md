@@ -278,10 +278,11 @@ new game and in a change to a finished one:
   tutorial finger (reference `m_qwcwy3bn`), layered tile shatter (reference `m_dgxouzrg`) and random reward sparkles.
   Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}` during the code or polish phase for every
   gamelabs web game.
-- the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
-  palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there), the Splash, Lobby,
-  Win ("Perfect!") and Fail screens, and `StudioShopBundleCard` for standardized Shop bundles. Run
-  `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+- the studio starter UI kit themes — Royal Blue and Gold (`'royal-blue-gold'`) or Bead Bay Coastal (`'bead-bay'`) —
+  when the art direction picks one — `skills/studio-ui-kit/SKILL.md`: starter palettes, bottom-bar skin (48 px icons,
+  a bulge over the selected tab, label only there), the Splash, Lobby, Win ("Perfect!") and Fail screens,
+  `StudioShopBundleCard` for standardized Shop bundles, and Juicy Sort celebration VFX (`StudioFireworks` + arched
+  `"Amazing!"` `StudioCelebrationShout`). Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
   default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
   The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real
@@ -289,8 +290,9 @@ new game and in a change to a finished one:
   own forged assets, custom NB3 font, ribbon/card frame, stars, coins, CTA button, color palette, and theme-matched
   particles/FX. The pre-end-card logo transition (`v_wro3lhza`) MUST use non-overlapping kerning & two-line clearance,
   juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter pop-in,
-  and a crisp deliberate exit burst; the post-splash end card (`v_332x520b`) MUST drop coins from above with gravity,
-  multi-bounce stacking/clinking, bounce glints, and live coin counter tally.
+  and a crisp deliberate exit burst; the post-splash end card (`v_332x520b`) includes Juicy Sort climbing-rocket/willow
+  fireworks and the arched `"Amazing!"` celebration shout (`celebrationShout`), and MUST drop coins from above with
+  gravity, multi-bounce stacking/clinking, bounce glints, and live coin counter tally.
   Run `node <pluginRoot>/skills/soft-launch-end-card/apply.mjs {gameDir}` for every soft-launch gamelabs web game.
 - the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
   slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from

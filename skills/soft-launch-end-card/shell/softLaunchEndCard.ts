@@ -64,8 +64,20 @@ export const SOFT_LAUNCH_PALETTE = Object.freeze({
   crateTop: 0xbfeaff,
   crateDeep: 0x1257a8,
   white: 0xffffff,
-  fireworks: Object.freeze([0xffdf40, 0xff3fb8, 0x3686ff, 0x34e86a] as const),
+  /** Eight vivid Juicy Sort firework burst colours (src/view/party.ts). */
+  fireworks: Object.freeze([0xff4a4f, 0xffc92e, 0x4b8bff, 0xff5fb0, 0xff9330, 0xb56bff, 0x7fdc3c, 0x3fe0d0] as const),
 });
+
+/** Juicy Sort praise word cycle (src/view/praise.ts). */
+export const SOFT_LAUNCH_PRAISE_WORDS: readonly string[] = Object.freeze([
+  'Amazing!', 'Awesome!', 'Great!', 'Wonderful!', 'Fantastic!', 'Beautiful!',
+]);
+
+/** Pick a deterministic praise word for a given 1-based level (level 1 -> "Amazing!"). */
+export function pickSoftLaunchPraise(level: number): string {
+  const idx = Math.max(0, Math.floor(level) - 1) % SOFT_LAUNCH_PRAISE_WORDS.length;
+  return SOFT_LAUNCH_PRAISE_WORDS[idx];
+}
 
 /** Built-in juicy slap/spread VFX themes tailored to the game's core mechanic. */
 export type LogoVfxTheme = 'splash' | 'slash' | 'shatter' | 'pop' | 'drift';
@@ -202,6 +214,8 @@ export interface SoftLaunchEndCardOptions {
   watchAdOffer?: WatchAdOffer;
   /** Optional logo configuration when using the built-in DimensionalLogoIntro. */
   logo?: DimensionalLogoOptions;
+  /** Arched Juicy Sort celebration shout above the title (default: "Amazing!"; pass false to hide). */
+  celebrationShout?: string | false;
   /** Start in reduced-motion mode. */
   reducedMotion?: boolean;
 }
@@ -494,74 +508,106 @@ class GlossyPillButton extends PIXI.Container {
   }
 }
 
-interface FireworkSlot {
+const FW_TRAIL_SEG = 8;
+const FW_TRAIL_STEP = 0.042;
+const FW_WILLOW_GOLD = 0xffc65a;
+const FW_ROCKET_HEAD = 0xffe2a0;
+
+interface FireworkRocket {
   active: boolean;
-  ageMs: number;
-  cx: number;
-  cy: number;
-  radius: number;
-  flash: PIXI.Graphics;
-  sparks: PIXI.Graphics[];
-  cosA: number[];
-  sinA: number[];
-  speeds: number[];
+  x0: number; y0: number; x1: number; y1: number; bend: number;
+  t: number; dur: number; willow: boolean; seed: number;
+  pts: number[];
+  ptCount: number;
+  sample: number;
 }
 
-/** Pooled multi-color radial fireworks behind the logo intro and end card (zero per-frame alloc). */
-class CelebratoryFireworks extends PIXI.Container {
-  private readonly slots: FireworkSlot[] = [];
-  private readonly flashes: PIXI.FillGradient[] = [];
+interface FireworkStar {
+  active: boolean;
+  x: number; y: number; vx: number; vy: number;
+  drag: number; gravity: number;
+  t: number; life: number; size: number; color: number;
+  pts: number[];
+  ptCount: number;
+  sample: number;
+}
+
+interface FireworkGlint {
+  active: boolean;
+  x: number; y: number; t: number; life: number; size: number; rot: number; color: number;
+}
+
+interface FireworkFlash {
+  active: boolean;
+  g: PIXI.Graphics;
+  t: number; life: number; maxScale: number;
+}
+
+function fwRand(seed: number): number {
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** Pooled Juicy Sort fireworks behind the logo intro and end card: curved climbing rockets,
+ *  24-star multi-color bursts, 20-star golden willow bursts, 8-segment tapered trails,
+ *  single-shape radial FillGradient flash halos, and 4-point glints (zero per-frame alloc). */
+export class CelebratoryFireworks extends PIXI.Container {
+  private readonly trailsG = new PIXI.Graphics();
+  private readonly sparksG = new PIXI.Graphics();
+  private readonly flashLayer = new PIXI.Container();
+  private readonly rockets: FireworkRocket[] = [];
+  private readonly stars: FireworkStar[] = [];
+  private readonly glints: FireworkGlint[] = [];
+  private readonly flashes: FireworkFlash[] = [];
+  private readonly flashGrads: PIXI.FillGradient[] = [];
+  private readonly willowFlashGrad: PIXI.FillGradient;
+  private readonly strokeStyle = { width: 1, color: 0xffffff, alpha: 1, cap: 'round' as const };
+  private readonly fillStyle = { color: 0xffffff, alpha: 1 };
   private nextSpawnMs: number = SOFT_LAUNCH_TIMING.fireworkStartMs;
   private spawnIndex = 0;
   private widthPx = 390;
   private heightPx = 844;
+  private dirty = false;
 
-  private static readonly SLOT_COUNT = 4;
-  private static readonly SPARKS_PER_SLOT = 14;
-  private static readonly SLOT_DURATION_MS = 780;
+  private static readonly MAX_ROCKETS = 6;
+  private static readonly MAX_STARS = 160;
+  private static readonly MAX_GLINTS = 36;
+  private static readonly MAX_FLASHES = 6;
 
   public constructor() {
     super();
     this.label = 'soft-launch-fireworks';
     for (const hex of SOFT_LAUNCH_PALETTE.fireworks) {
-      this.flashes.push(makeRadialGlow(hexToRgbString(hex), 0.72));
+      this.flashGrads.push(makeRadialGlow(hexToRgbString(hex), 0.72));
     }
-    for (let s = 0; s < CelebratoryFireworks.SLOT_COUNT; s++) {
-      const colorIndex = s % SOFT_LAUNCH_PALETTE.fireworks.length;
-      const color = SOFT_LAUNCH_PALETTE.fireworks[colorIndex];
-      const flash = new PIXI.Graphics().circle(0, 0, 56).fill(this.flashes[colorIndex]);
-      flash.visible = false;
-      this.addChild(flash);
+    this.willowFlashGrad = makeRadialGlow(hexToRgbString(FW_WILLOW_GOLD), 0.78);
 
-      const sparks: PIXI.Graphics[] = [];
-      const cosA: number[] = [];
-      const sinA: number[] = [];
-      const speeds: number[] = [];
-      for (let i = 0; i < CelebratoryFireworks.SPARKS_PER_SLOT; i++) {
-        const a = (i / CelebratoryFireworks.SPARKS_PER_SLOT) * Math.PI * 2 + s * 0.23;
-        const g = new PIXI.Graphics().roundRect(-2, -10, 4, 16, 2).fill(color);
-        g.rotation = a + Math.PI / 2;
-        g.visible = false;
-        this.addChild(g);
-        sparks.push(g);
-        cosA.push(Math.cos(a));
-        sinA.push(Math.sin(a));
-        speeds.push(0.72 + ((i * 37 + s * 13) % 10) * 0.04);
-      }
-
-      this.slots.push({
-        active: false,
-        ageMs: 0,
-        cx: 0,
-        cy: 0,
-        radius: 90,
-        flash,
-        sparks,
-        cosA,
-        sinA,
-        speeds,
+    for (let i = 0; i < CelebratoryFireworks.MAX_ROCKETS; i++) {
+      this.rockets.push({
+        active: false, x0: 0, y0: 0, x1: 0, y1: 0, bend: 0,
+        t: 0, dur: 0.58, willow: false, seed: 0,
+        pts: new Array<number>(FW_TRAIL_SEG * 2).fill(0),
+        ptCount: 0, sample: 0,
       });
     }
+    for (let i = 0; i < CelebratoryFireworks.MAX_STARS; i++) {
+      this.stars.push({
+        active: false, x: 0, y: 0, vx: 0, vy: 0, drag: 0.94, gravity: 160,
+        t: 0, life: 1, size: 3, color: FW_WILLOW_GOLD,
+        pts: new Array<number>(FW_TRAIL_SEG * 2).fill(0),
+        ptCount: 0, sample: 0,
+      });
+    }
+    for (let i = 0; i < CelebratoryFireworks.MAX_GLINTS; i++) {
+      this.glints.push({ active: false, x: 0, y: 0, t: 0, life: 0.45, size: 8, rot: 0, color: 0xffffff });
+    }
+    for (let i = 0; i < CelebratoryFireworks.MAX_FLASHES; i++) {
+      const g = new PIXI.Graphics().circle(0, 0, 62).fill(this.flashGrads[i % this.flashGrads.length]);
+      g.visible = false;
+      this.flashLayer.addChild(g);
+      this.flashes.push({ active: false, g, t: 0, life: 0.32, maxScale: 1.5 });
+    }
+    this.addChild(this.flashLayer, this.trailsG, this.sparksG);
   }
 
   public resize(width: number, height: number): void {
@@ -572,11 +618,134 @@ class CelebratoryFireworks extends PIXI.Container {
   public reset(): void {
     this.nextSpawnMs = SOFT_LAUNCH_TIMING.fireworkStartMs;
     this.spawnIndex = 0;
-    for (const slot of this.slots) {
-      slot.active = false;
-      slot.ageMs = 0;
-      slot.flash.visible = false;
-      for (const sp of slot.sparks) sp.visible = false;
+    for (const r of this.rockets) { r.active = false; r.ptCount = 0; }
+    for (const s of this.stars) { s.active = false; s.ptCount = 0; }
+    for (const g of this.glints) g.active = false;
+    for (const f of this.flashes) { f.active = false; f.g.visible = false; }
+    if (this.dirty) {
+      this.trailsG.clear();
+      this.sparksG.clear();
+      this.dirty = false;
+    }
+  }
+
+  private pushTrail(pts: number[], ptCount: number, x: number, y: number): number {
+    const cap = FW_TRAIL_SEG;
+    if (ptCount < cap) {
+      pts[ptCount * 2] = x;
+      pts[ptCount * 2 + 1] = y;
+      return ptCount + 1;
+    }
+    for (let i = 0; i < (cap - 1) * 2; i++) pts[i] = pts[i + 2];
+    pts[(cap - 1) * 2] = x;
+    pts[(cap - 1) * 2 + 1] = y;
+    return cap;
+  }
+
+  private launchRocket(elapsedMs: number): void {
+    let slot: FireworkRocket | null = null;
+    for (let i = 0; i < this.rockets.length; i++) {
+      if (!this.rockets[i].active) { slot = this.rockets[i]; break; }
+    }
+    if (!slot) return;
+    const idx = this.spawnIndex++;
+    const r1 = fwRand(idx * 3.1 + 1);
+    const r2 = fwRand(idx * 5.7 + 2);
+    const r3 = fwRand(idx * 7.3 + 3);
+    const normX = 0.16 + ((idx * 0.31 + r1 * 0.18) % 0.68);
+    const normY = elapsedMs < SOFT_LAUNCH_TIMING.logoEndMs
+      ? 0.22 + ((idx * 0.17 + r2 * 0.14) % 0.24)
+      : 0.14 + ((idx * 0.23 + r2 * 0.18) % 0.34);
+    const x1 = this.widthPx * normX;
+    const y1 = this.heightPx * normY;
+    const x0 = x1 + (r3 - 0.5) * this.widthPx * 0.18;
+    const y0 = this.heightPx * 0.94;
+    slot.active = true;
+    slot.x0 = x0;
+    slot.y0 = y0;
+    slot.x1 = x1;
+    slot.y1 = y1;
+    slot.bend = (r1 - 0.5) * 44;
+    slot.t = 0;
+    slot.dur = 0.52 + r2 * 0.14;
+    slot.willow = (idx % 3) === 2;
+    slot.seed = idx * 41 + 7;
+    slot.ptCount = 1;
+    slot.pts[0] = x0;
+    slot.pts[1] = y0;
+    slot.sample = 0;
+  }
+
+  private detonate(cx: number, cy: number, willow: boolean, seed: number): void {
+    const tones = SOFT_LAUNCH_PALETTE.fireworks;
+    const primaryIdx = Math.abs(seed) % tones.length;
+    const secondaryIdx = (primaryIdx + 2) % tones.length;
+    const accentIdx = (primaryIdx + 5) % tones.length;
+
+    // Pooled single-shape radial FillGradient burst flash.
+    for (let i = 0; i < this.flashes.length; i++) {
+      const f = this.flashes[i];
+      if (!f.active) {
+        f.active = true;
+        f.t = 0;
+        f.life = willow ? 0.38 : 0.3;
+        f.maxScale = willow ? 1.65 : 1.45;
+        f.g.clear().circle(0, 0, 62).fill(willow ? this.willowFlashGrad : this.flashGrads[primaryIdx]);
+        f.g.position.set(cx, cy);
+        f.g.scale.set(0.28);
+        f.g.alpha = 0.92;
+        f.g.visible = true;
+        break;
+      }
+    }
+
+    const count = willow ? 20 : 24;
+    const baseSpeed = Math.max(125, Math.min(230, this.widthPx * 0.42));
+    let spawned = 0;
+    for (let i = 0; i < this.stars.length && spawned < count; i++) {
+      const st = this.stars[i];
+      if (st.active) continue;
+      const a = (spawned / count) * Math.PI * 2 + (fwRand(seed + spawned * 1.7) - 0.5) * 0.18;
+      const spd = baseSpeed * (willow ? 0.55 + fwRand(seed + spawned * 2.3) * 0.45 : 0.65 + fwRand(seed + spawned * 2.3) * 0.55);
+      st.active = true;
+      st.x = cx;
+      st.y = cy;
+      st.vx = Math.cos(a) * spd;
+      st.vy = Math.sin(a) * spd - (willow ? 26 : 16);
+      st.drag = willow ? 0.962 : 0.94;
+      st.gravity = willow ? 255 : 165;
+      st.t = 0;
+      st.life = willow ? 1.25 + fwRand(seed + spawned * 3.1) * 0.55 : 0.88 + fwRand(seed + spawned * 3.1) * 0.44;
+      st.size = willow ? 2.6 + fwRand(seed + spawned * 4.3) * 1.1 : 2.8 + fwRand(seed + spawned * 4.3) * 1.4;
+      st.color = willow
+        ? FW_WILLOW_GOLD
+        : spawned % 5 === 0
+          ? tones[accentIdx]
+          : spawned % 2 === 0
+            ? tones[primaryIdx]
+            : tones[secondaryIdx];
+      st.ptCount = 1;
+      st.pts[0] = cx;
+      st.pts[1] = cy;
+      st.sample = 0;
+      spawned++;
+    }
+
+    let glintCount = 0;
+    for (let i = 0; i < this.glints.length && glintCount < 6; i++) {
+      const gl = this.glints[i];
+      if (gl.active) continue;
+      const a = (glintCount / 6) * Math.PI * 2 + 0.35;
+      const dist = 16 + fwRand(seed + glintCount * 5.1) * 34;
+      gl.active = true;
+      gl.x = cx + Math.cos(a) * dist;
+      gl.y = cy + Math.sin(a) * dist;
+      gl.t = 0;
+      gl.life = 0.36 + fwRand(seed + glintCount * 6.7) * 0.24;
+      gl.size = 6 + fwRand(seed + glintCount * 7.9) * 5;
+      gl.rot = a;
+      gl.color = willow ? 0xfff2c2 : tones[primaryIdx];
+      glintCount++;
     }
   }
 
@@ -584,56 +753,363 @@ class CelebratoryFireworks extends PIXI.Container {
     this.visible = enabled;
     if (!enabled) return;
 
-    const dtMs = Math.max(0, dtSec * 1000);
+    const dt = Math.max(0, Math.min(0.05, dtSec));
     if (spawning && elapsedMs >= this.nextSpawnMs) {
-      const slot = this.slots[this.spawnIndex % this.slots.length];
-      const normX = 0.2 + ((this.spawnIndex * 0.31) % 0.6);
-      const normY = elapsedMs < SOFT_LAUNCH_TIMING.logoEndMs
-        ? 0.28 + ((this.spawnIndex * 0.17) % 0.22)
-        : 0.2 + ((this.spawnIndex * 0.23) % 0.38);
-      slot.active = true;
-      slot.ageMs = 0;
-      slot.cx = this.widthPx * normX;
-      slot.cy = this.heightPx * normY;
-      slot.radius = Math.max(68, Math.min(130, this.widthPx * 0.22));
-      this.spawnIndex++;
+      if (this.spawnIndex === 0) {
+        // Immediate opening burst so fireworks read on frame 1 alongside climbing rockets.
+        this.detonate(this.widthPx * 0.28, this.heightPx * 0.24, false, 11);
+      }
+      this.launchRocket(elapsedMs);
       this.nextSpawnMs = elapsedMs + SOFT_LAUNCH_TIMING.fireworkIntervalMs;
     }
 
-    for (const slot of this.slots) {
-      if (!slot.active) continue;
-      slot.ageMs += dtMs;
-      const t = slot.ageMs / CelebratoryFireworks.SLOT_DURATION_MS;
-      if (t >= 1) {
-        slot.active = false;
-        slot.flash.visible = false;
-        for (const sp of slot.sparks) sp.visible = false;
+    // Update burst flash halos.
+    for (let i = 0; i < this.flashes.length; i++) {
+      const f = this.flashes[i];
+      if (!f.active) continue;
+      f.t += dt;
+      const p = f.t / f.life;
+      if (p >= 1) {
+        f.active = false;
+        f.g.visible = false;
         continue;
       }
-      const flashT = clamp01(t / 0.28);
-      slot.flash.visible = t < 0.38;
-      if (slot.flash.visible) {
-        slot.flash.position.set(slot.cx, slot.cy);
-        slot.flash.scale.set(0.35 + flashT * 1.05);
-        slot.flash.alpha = 1 - clamp01((t - 0.08) / 0.3);
+      f.g.scale.set(0.28 + easeOutCubic(p) * f.maxScale);
+      f.g.alpha = (1 - p) * 0.88;
+    }
+
+    // Update climbing rockets.
+    for (let i = 0; i < this.rockets.length; i++) {
+      const r = this.rockets[i];
+      if (!r.active) continue;
+      r.t += dt;
+      const p = clamp01(r.t / r.dur);
+      const u = 1 - p;
+      const mx = (r.x0 + r.x1) * 0.5 + r.bend;
+      const my = (r.y0 + r.y1) * 0.5 - 24;
+      const x = u * u * r.x0 + 2 * u * p * mx + p * p * r.x1;
+      const y = u * u * r.y0 + 2 * u * p * my + p * p * r.y1;
+      r.sample += dt;
+      if (r.sample >= FW_TRAIL_STEP || r.ptCount < 2) {
+        r.sample = 0;
+        r.ptCount = this.pushTrail(r.pts, r.ptCount, x, y);
+      } else {
+        const last = (r.ptCount - 1) * 2;
+        r.pts[last] = x;
+        r.pts[last + 1] = y;
       }
-      const ease = easeOutCubic(t);
-      const gravity = t * t * 34;
-      const sparkAlpha = 1 - clamp01((t - 0.35) / 0.65);
-      const sparkScale = 1 - t * 0.45;
-      for (let i = 0; i < slot.sparks.length; i++) {
-        const sp = slot.sparks[i];
-        const dist = slot.radius * slot.speeds[i] * ease;
-        sp.visible = true;
-        sp.position.set(slot.cx + slot.cosA[i] * dist, slot.cy + slot.sinA[i] * dist + gravity);
-        sp.scale.set(sparkScale);
-        sp.alpha = sparkAlpha;
+      if (p >= 1) {
+        r.active = false;
+        this.detonate(r.x1, r.y1, r.willow, r.seed);
+      }
+    }
+
+    // Update burst stars (hoist loop-invariant drag damping).
+    const dragStep = dt * 60;
+    const dampWillow = Math.pow(0.962, dragStep);
+    const dampNormal = Math.pow(0.94, dragStep);
+    let anyDrawn = false;
+    for (let i = 0; i < this.rockets.length; i++) {
+      if (this.rockets[i].active && this.rockets[i].ptCount >= 2) { anyDrawn = true; break; }
+    }
+    for (let i = 0; i < this.stars.length; i++) {
+      const st = this.stars[i];
+      if (!st.active) continue;
+      st.t += dt;
+      if (st.t >= st.life) {
+        st.active = false;
+        continue;
+      }
+      const d = st.drag === 0.962 ? dampWillow : dampNormal;
+      st.vx *= d;
+      st.vy = st.vy * d + st.gravity * dt;
+      st.x += st.vx * dt;
+      st.y += st.vy * dt;
+      st.sample += dt;
+      if (st.sample >= FW_TRAIL_STEP) {
+        st.sample = 0;
+        st.ptCount = this.pushTrail(st.pts, st.ptCount, st.x, st.y);
+      }
+      anyDrawn = true;
+    }
+
+    // Update 4-point glints.
+    for (let i = 0; i < this.glints.length; i++) {
+      const gl = this.glints[i];
+      if (!gl.active) continue;
+      gl.t += dt;
+      if (gl.t >= gl.life) gl.active = false;
+      else anyDrawn = true;
+    }
+
+    if (!anyDrawn) {
+      if (this.dirty) {
+        this.trailsG.clear();
+        this.sparksG.clear();
+        this.dirty = false;
+      }
+      return;
+    }
+
+    // Render trails & sparks in two batched passes.
+    this.trailsG.clear();
+    this.sparksG.clear();
+    this.dirty = true;
+    const stStyle = this.strokeStyle;
+    const flStyle = this.fillStyle;
+
+    for (let i = 0; i < this.rockets.length; i++) {
+      const r = this.rockets[i];
+      if (!r.active || r.ptCount < 2) continue;
+      this.strokeTrail(r.pts, r.ptCount, 1.2, 2.4, FW_WILLOW_GOLD, 0.72);
+      const hx = r.pts[(r.ptCount - 1) * 2];
+      const hy = r.pts[(r.ptCount - 1) * 2 + 1];
+      flStyle.color = FW_ROCKET_HEAD; flStyle.alpha = 0.95;
+      this.sparksG.circle(hx, hy, 3.2).fill(flStyle);
+    }
+
+    for (let i = 0; i < this.stars.length; i++) {
+      const st = this.stars[i];
+      if (!st.active) continue;
+      const p = st.t / st.life;
+      const alpha = p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3;
+      this.strokeTrail(st.pts, st.ptCount, 0.9, st.size * 0.78, st.color, alpha * 0.72);
+      if (st.ptCount >= 1) {
+        const lx = st.pts[(st.ptCount - 1) * 2];
+        const ly = st.pts[(st.ptCount - 1) * 2 + 1];
+        stStyle.width = st.size * 0.9; stStyle.color = st.color; stStyle.alpha = alpha * 0.85;
+        this.trailsG.moveTo(lx, ly).lineTo(st.x, st.y).stroke(stStyle);
+      }
+      flStyle.color = st.color; flStyle.alpha = alpha;
+      this.sparksG.circle(st.x, st.y, st.size * (1 - p * 0.35)).fill(flStyle);
+      flStyle.color = 0xffffff; flStyle.alpha = alpha * 0.9;
+      this.sparksG.circle(st.x, st.y, st.size * 0.45).fill(flStyle);
+    }
+
+    for (let i = 0; i < this.glints.length; i++) {
+      const gl = this.glints[i];
+      if (!gl.active) continue;
+      const p = gl.t / gl.life;
+      const s = Math.sin(p * Math.PI);
+      const r = gl.size * (0.4 + s * 0.8);
+      flStyle.color = gl.color; flStyle.alpha = s * 0.92;
+      this.sparksG.star(gl.x, gl.y, 4, r, r * 0.28, gl.rot + p * 0.7).fill(flStyle);
+    }
+  }
+
+  private strokeTrail(pts: number[], ptCount: number, minW: number, spanW: number, color: number, maxAlpha: number): void {
+    const st = this.strokeStyle;
+    st.color = color;
+    for (let k = 1; k < ptCount; k++) {
+      const frac = k / ptCount;
+      st.width = minW + frac * spanW;
+      st.alpha = maxAlpha * frac;
+      this.trailsG.moveTo(pts[(k - 1) * 2], pts[(k - 1) * 2 + 1]).lineTo(pts[k * 2], pts[k * 2 + 1]).stroke(st);
+    }
+  }
+
+  public override destroy(options?: PIXI.DestroyOptions): void {
+    for (const f of this.flashGrads) f.destroy();
+    this.willowFlashGrad.destroy();
+    super.destroy(options ?? { children: true });
+  }
+}
+
+/** Juicy Sort arched glossy praise shout ("Amazing!", "Awesome!", ...) with staggered
+ *  letter jump-in, squash-stretch settle, idle float/sway, breathing halo, and shine sweep. */
+export class CelebrationShoutBanner extends PIXI.Container {
+  private readonly halo = new PIXI.Graphics();
+  private readonly wordLayer = new PIXI.Container();
+  private readonly glint = new PIXI.Graphics();
+  private readonly haloGrad: PIXI.FillGradient;
+  private readonly textGrad: PIXI.FillGradient;
+  private readonly chars: PIXI.Text[] = [];
+  private readonly charWidths: number[] = [];
+  private readonly charBaseX: number[] = [];
+  private readonly charBaseY: number[] = [];
+  private readonly charBaseRot: number[] = [];
+  private readonly popScratch = { visible: false, scale: 0, alpha: 0, offsetY: 0, rotation: 0 };
+  private activeLen = 0;
+  private wordSpan = 160;
+  private lastText = '';
+  private lastFontSize = 0;
+  private lastMaxWidth = 0;
+  private lettersSettled = false;
+  private lastReduced = false;
+
+  private static readonly MAX_CHARS = 16;
+  private static readonly LETTER_STAGGER_MS = 32;
+  private static readonly LETTER_POP_MS = 280;
+
+  public constructor(fontFamily: string) {
+    super();
+    this.label = 'soft-launch-celebration-shout';
+    this.haloGrad = makeRadialGlow('255, 224, 118', 0.56);
+    this.textGrad = new PIXI.FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0 },
+      end: { x: 0, y: 1 },
+      colorStops: [
+        { offset: 0, color: 0xfff8b8 },
+        { offset: 0.48, color: 0xffcf3f },
+        { offset: 1, color: 0xff7b1c },
+      ],
+    });
+    this.halo.ellipse(0, 0, 128, 44).fill(this.haloGrad);
+    this.glint.star(0, 0, 4, 13, 3.6, Math.PI * 0.25).fill({ color: 0xffffff, alpha: 0.92 });
+    this.glint.visible = false;
+
+    for (let i = 0; i < CelebrationShoutBanner.MAX_CHARS; i++) {
+      const ch = new PIXI.Text({
+        text: '',
+        style: {
+          fontFamily,
+          fontSize: 40,
+          fontWeight: '900',
+          fill: this.textGrad,
+          stroke: { color: 0x6b2508, width: 6, join: 'round' },
+          dropShadow: { color: 0x3a1204, alpha: 0.72, angle: Math.PI / 2, distance: 4, blur: 1 },
+        },
+      });
+      ch.anchor.set(0.5);
+      ch.visible = false;
+      this.chars.push(ch);
+      this.charWidths.push(0);
+      this.charBaseX.push(0);
+      this.charBaseY.push(0);
+      this.charBaseRot.push(0);
+      this.wordLayer.addChild(ch);
+    }
+
+    this.addChild(this.halo, this.wordLayer, this.glint);
+    this.visible = false;
+  }
+
+  public configure(text: string | false, fontSize: number, maxWidth: number): void {
+    const clean = text === false ? '' : text.trim();
+    if (!clean) {
+      this.activeLen = 0;
+      this.lastText = '';
+      this.visible = false;
+      return;
+    }
+    if (clean === this.lastText && fontSize === this.lastFontSize && maxWidth === this.lastMaxWidth) return;
+    const glyphs = Array.from(clean).slice(0, CelebrationShoutBanner.MAX_CHARS);
+    const rasterChanged = clean !== this.lastText || fontSize !== this.lastFontSize;
+    this.lastText = clean;
+    this.lastFontSize = fontSize;
+    this.lastMaxWidth = maxWidth;
+    this.activeLen = glyphs.length;
+    this.lettersSettled = false;
+
+    const widths: number[] = [];
+    if (rasterChanged) {
+      const strokeW = Math.max(4, Math.round(fontSize * 0.15));
+      for (let i = 0; i < glyphs.length; i++) {
+        const node = this.chars[i];
+        node.text = glyphs[i];
+        node.style.fontSize = fontSize;
+        node.style.stroke = { color: 0x6b2508, width: strokeW, join: 'round' };
+        const w = glyphs[i] === ' ' ? fontSize * 0.32 : Math.max(fontSize * 0.36, node.width);
+        this.charWidths[i] = w;
+        widths.push(w);
+      }
+      for (let i = glyphs.length; i < this.chars.length; i++) {
+        this.chars[i].visible = false;
+      }
+    } else {
+      for (let i = 0; i < glyphs.length; i++) widths.push(this.charWidths[i]);
+    }
+    const layout = computeLetterLineLayout(glyphs.join(''), widths, fontSize, Math.round(fontSize * 0.14), maxWidth);
+    const archR = Math.max(240, layout.totalWidth * 1.45);
+    this.wordSpan = Math.max(80, layout.totalWidth * layout.fitScale);
+    for (let i = 0; i < glyphs.length; i++) {
+      const ox = layout.offsets[i] * layout.fitScale;
+      const theta = ox / archR;
+      const bx = Math.sin(theta) * archR;
+      const by = (1 - Math.cos(theta)) * archR * 0.72;
+      this.charBaseX[i] = bx;
+      this.charBaseY[i] = by;
+      this.charBaseRot[i] = theta * 0.65;
+      const node = this.chars[i];
+      node.position.set(bx, by);
+      node.rotation = this.charBaseRot[i];
+      node.scale.set(layout.fitScale);
+    }
+    this.halo.scale.set(Math.max(0.75, (this.wordSpan + 70) / 256), Math.max(0.7, fontSize / 40));
+  }
+
+  public update(elapsedMs: number, startMs: number, active: boolean, reducedMotion: boolean): void {
+    if (!active || this.activeLen === 0) {
+      this.visible = false;
+      this.lettersSettled = false;
+      return;
+    }
+    const localMs = elapsedMs - startMs;
+    if (!reducedMotion && localMs < 0) {
+      this.visible = false;
+      this.lettersSettled = false;
+      return;
+    }
+    if (reducedMotion !== this.lastReduced) {
+      this.lastReduced = reducedMotion;
+      this.lettersSettled = false;
+    }
+    this.visible = true;
+    const tSec = Math.max(0, localMs) * 0.001;
+    const idleFloat = reducedMotion ? 0 : Math.sin(tSec * 2.2) * 3.2;
+    const idleSway = reducedMotion ? 0 : Math.sin(tSec * 1.4) * 0.022;
+    this.wordLayer.position.set(0, idleFloat);
+    this.wordLayer.rotation = idleSway;
+
+    const haloBreath = reducedMotion ? 1 : 0.94 + Math.sin(tSec * 3.1) * 0.08;
+    this.halo.alpha = reducedMotion ? 0.55 : 0.48 + Math.sin(tSec * 3.1) * 0.14;
+    this.halo.scale.y = Math.max(0.65, haloBreath);
+
+    if (!this.lettersSettled) {
+      let allDone = true;
+      for (let i = 0; i < this.activeLen; i++) {
+        const ch = this.chars[i];
+        const pop = evaluateLetterPop(
+          elapsedMs, startMs, i,
+          CelebrationShoutBanner.LETTER_STAGGER_MS,
+          CelebrationShoutBanner.LETTER_POP_MS,
+          2.2, reducedMotion, this.popScratch,
+        );
+        ch.visible = pop.visible;
+        if (!pop.visible) { allDone = false; continue; }
+        const p = reducedMotion ? 1 : segmentProgress(localMs, i * CelebrationShoutBanner.LETTER_STAGGER_MS, CelebrationShoutBanner.LETTER_POP_MS);
+        if (p < 1) allDone = false;
+        const settle = p < 1 ? Math.sin(p * Math.PI) * 0.14 : 0;
+        ch.position.set(this.charBaseX[i], this.charBaseY[i] + pop.offsetY * 1.5);
+        ch.scale.set(pop.scale * (1 + settle), pop.scale * (1 - settle * 0.65));
+        ch.rotation = this.charBaseRot[i] + pop.rotation * 1.2;
+        ch.alpha = pop.alpha;
+      }
+      if (allDone) this.lettersSettled = true;
+    }
+
+    if (reducedMotion) {
+      this.glint.visible = false;
+    } else {
+      const cycle = tSec % 2.8;
+      if (cycle > 0.65 && cycle < 1.3) {
+        const gp = (cycle - 0.65) / 0.65;
+        this.glint.visible = true;
+        this.glint.position.set((gp - 0.5) * this.wordSpan * 1.12, -8 + Math.sin(gp * Math.PI) * -6 + idleFloat);
+        const gs = Math.sin(gp * Math.PI);
+        this.glint.scale.set(0.45 + gs * 0.9);
+        this.glint.rotation = gp * 2.2;
+        this.glint.alpha = gs * 0.92;
+      } else {
+        this.glint.visible = false;
       }
     }
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {
-    for (const f of this.flashes) f.destroy();
+    this.haloGrad.destroy();
+    this.textGrad.destroy();
     super.destroy(options ?? { children: true });
   }
 }
@@ -1186,6 +1662,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly fireworks = new CelebratoryFireworks();
   private readonly preEndCardHost = new PIXI.Container();
   private readonly cardLayer = new PIXI.Container();
+  private readonly celebrationShout: CelebrationShoutBanner;
   private readonly cardFrameHost: PIXI.Container | null;
   private readonly titleLine1 = new LetterPopLine();
   private readonly titleLine2 = new LetterPopLine();
@@ -1352,7 +1829,8 @@ export class SoftLaunchEndCard extends PIXI.Container {
     } else {
       this.cardFrameHost = null;
     }
-    this.addChild(this.scrim, this.fireworks, this.preEndCardHost, this.cardLayer);
+    this.celebrationShout = new CelebrationShoutBanner(this.fontFamily);
+    this.addChild(this.scrim, this.fireworks, this.preEndCardHost, this.cardLayer, this.celebrationShout);
   }
 
   private buildPooledStars(): void {
@@ -1494,6 +1972,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.titleBuiltFontSize = this.layoutData.titleFontSize;
     this.titleLine1.setLine(line1, this.layoutData.titleFontSize, this.titleGrad, this.palette.titleOutline, this.palette.titleShadow, titleMaxW, this.fontFamily);
     this.titleLine2.setLine(line2, this.layoutData.titleFontSize, this.titleGrad, this.palette.titleOutline, this.palette.titleShadow, titleMaxW, this.fontFamily);
+    this.configureCelebrationShout(options);
 
     this.rewardText.text = this.reducedMotion ? `${options.rewardCoins}` : '0';
     this.continueButton.setLabel(options.continueLabel ?? 'Continue');
@@ -1538,6 +2017,14 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.applyFrame(0);
   }
 
+  private configureCelebrationShout(options: SoftLaunchEndCardOptions): void {
+    const L = this.layoutData;
+    const shoutText = options.celebrationShout === undefined ? 'Amazing!' : options.celebrationShout;
+    const fontSize = Math.round(Math.max(24, Math.min(40, L.titleFontSize * 0.78)));
+    this.celebrationShout.configure(shoutText, fontSize, L.width * 0.76);
+    this.celebrationShout.position.set(L.cx, Math.max(28, L.titleLine1Y - Math.round(L.titleFontSize * 1.12)));
+  }
+
   public hide(): void {
     this.running = false;
     this.settled = false;
@@ -1545,6 +2032,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.continueButton.setInteractive(false);
     this.watchAdButton.setInteractive(false);
     this.fireworks.reset();
+    this.celebrationShout.visible = false;
   }
 
   public resize(width: number, height: number, insets: EndCardInsets = {}): void {
@@ -1618,6 +2106,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.continueButton.layout(L.ctaWidth, L.ctaHeight);
     this.watchAdButton.position.set(L.cx, L.secondaryCtaY);
     this.watchAdButton.layout(L.secondaryCtaWidth, L.secondaryCtaHeight);
+    if (this.currentOptions) this.configureCelebrationShout(this.currentOptions);
     this.lastFillDrawn = -1;
   }
 
@@ -1654,6 +2143,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
 
     if (this.settled) {
       this.fireworks.update(this.elapsedMs, dtSec, !this.reducedMotion, !this.reducedMotion);
+      this.celebrationShout.update(this.elapsedMs, T.coinsStartMs, true, this.reducedMotion);
       this.updateSparkles(L.scale);
       return;
     }
@@ -1674,6 +2164,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
     }
 
     this.cardLayer.visible = st.active;
+    this.celebrationShout.update(this.elapsedMs, T.coinsStartMs, st.active, this.reducedMotion);
     if (!st.active) return;
 
     this.titleLine1.applyTiming(this.elapsedMs, T.titleStartMs, T.titleLetterStaggerMs, T.titleLetterPopMs, 2.0, this.reducedMotion);

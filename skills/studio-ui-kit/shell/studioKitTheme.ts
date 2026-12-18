@@ -35,48 +35,324 @@ export const STUDIO_SCRIM = Object.freeze({
   result: { color: 0x0d1e37, alpha: 0.96 },
 });
 
+/** Starter themes shipped in studio-ui-kit: Royal Blue & Gold (default, m_rys3xgrp) and Bead Bay (sunlit coastal, m_0id2xpk1). */
+export type StudioThemeId = 'royal-blue-gold' | 'bead-bay';
+
+export interface StudioPalette {
+  readonly navy: number;
+  readonly royal: number;
+  readonly sky: number;
+  readonly rim: number;
+  readonly gold: number;
+  readonly goldDeep: number;
+  readonly goldShine: number;
+  readonly goldEdge: number;
+  readonly coinGold: number;
+  readonly green: number;
+  readonly greenDeep: number;
+  readonly red: number;
+  readonly redDeep: number;
+  readonly blue: number;
+  readonly blueDeep: number;
+  readonly text: number;
+  readonly outline: number;
+}
+
+export interface StudioScrimSpec {
+  readonly popup: { readonly color: number; readonly alpha: number };
+  readonly result: { readonly color: number; readonly alpha: number };
+}
+
+/** Sunlit coastal Bead Bay starter palette extracted from gamebyte-ai/src-bead-bay-963211c0f2
+ *  (src/meta/sky.ts, src/meta/navbar.ts, src/shell/tokens.ts, docs/ART_DIRECTION.md). */
+export const BEAD_BAY_KIT = Object.freeze({
+  navy: 0x186890, royal: 0x3d91c8, sky: 0x83d9fa, rim: 0xfff9e9,
+  gold: 0xf7c948, goldDeep: 0xd69828, goldShine: 0xfff4dc, goldEdge: 0x693315,
+  coinGold: 0xffd300,
+  green: 0x66d44a, greenDeep: 0x1e9418, red: 0xf07a6a, redDeep: 0xc94f40,
+  blue: 0x4eb0dd, blueDeep: 0x2f7fd8, text: 0xffffff, outline: 0x693315,
+  // Bead Bay coastal surface & sky accents
+  skyMid: 0xcce6df, skyHorizon: 0xf5e6c2, skyBottom: 0xa6e3fc, skyGlow: 0xffeab6,
+  surface: 0xfff9e9, surfaceDeep: 0xf3ddb0, driftwood: 0xefcfa4, driftwoodDeep: 0xd9b98c,
+  turquoise: 0x4cc3c9, awningTeal: 0x3aa6a6, ink: 0x693315,
+  navSelectedTop: 0x73cfed, navSelectedDeep: 0x54b0de, navCaptionOutline: 0x186890,
+});
+
+export const BEAD_BAY_SCRIM: StudioScrimSpec = Object.freeze({
+  popup: { color: 0x0d2b40, alpha: 0.94 },
+  result: { color: 0x0a2235, alpha: 0.92 },
+});
+
+export const BEAD_BAY_FONT = '"Fredoka", "Baloo 2", "Arial Rounded MT Bold", system-ui, sans-serif';
+
+export interface StudioThemeNavSpec {
+  readonly selected: number;
+  readonly selectedDeep?: number;
+  readonly rimWidth: number;
+  readonly bottomLip?: { readonly color: number; readonly alpha: number };
+  readonly captionOutline: number;
+}
+
+export interface StudioThemePopupSpec {
+  readonly header: number;
+  readonly headerAlpha: number;
+  readonly rim: number;
+  readonly headerDivider: number;
+  readonly rowDivider: number;
+  readonly rowDividerAlpha: number;
+  readonly iconAccent: number;
+  readonly footerText: number;
+}
+
+export interface StudioThemeBackdropSpec {
+  readonly type: 'linear' | 'radial';
+  readonly centerY?: number;
+  readonly outerRadius?: number;
+  readonly stops: readonly { readonly offset: number; readonly color: number }[];
+  readonly glow?: {
+    readonly centerY: number;
+    readonly radiusX: number;
+    readonly radiusY: number;
+    readonly outerRadius: number;
+    readonly stops: readonly { readonly offset: number; readonly color: string }[];
+  };
+}
+
+export interface StudioThemeSpec {
+  readonly id: StudioThemeId;
+  readonly label: string;
+  readonly palette: StudioPalette;
+  readonly fontFamily: string;
+  readonly scrim: StudioScrimSpec;
+  readonly backdrop: StudioThemeBackdropSpec;
+  readonly frameStops: readonly number[];
+  readonly panelStops: readonly number[];
+  readonly barStops: readonly number[];
+  readonly panelInnerStrokeAlpha: number;
+  readonly ribbonGloss: boolean;
+  readonly frameBorder: number;
+  readonly ribbonBorder: number;
+  readonly closeFill: number;
+  readonly popup: StudioThemePopupSpec;
+  readonly nav: StudioThemeNavSpec;
+  readonly defaultShoutPalette: 'golden-mango' | 'coastal-sky';
+}
+
+export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = Object.freeze({
+  'royal-blue-gold': Object.freeze({
+    id: 'royal-blue-gold',
+    label: 'Royal Blue & Gold',
+    palette: STUDIO_KIT,
+    fontFamily: STUDIO_FONT,
+    scrim: STUDIO_SCRIM,
+    backdrop: Object.freeze({
+      type: 'radial' as const,
+      centerY: 0.38,
+      outerRadius: 0.75,
+      stops: [
+        { offset: 0, color: STUDIO_KIT.sky },
+        { offset: 0.55, color: STUDIO_KIT.royal },
+        { offset: 1, color: STUDIO_KIT.navy },
+      ],
+    }),
+    frameStops: [STUDIO_KIT.goldShine, STUDIO_KIT.gold, STUDIO_KIT.goldDeep],
+    panelStops: [STUDIO_KIT.royal, STUDIO_KIT.navy],
+    barStops: [STUDIO_KIT.sky, STUDIO_KIT.royal],
+    panelInnerStrokeAlpha: 0.6,
+    ribbonGloss: false,
+    frameBorder: STUDIO_KIT.goldEdge,
+    ribbonBorder: STUDIO_KIT.gold,
+    closeFill: 0xd8285a,
+    popup: Object.freeze({
+      header: STUDIO_KIT.navy,
+      headerAlpha: 0.75,
+      rim: STUDIO_KIT.gold,
+      headerDivider: STUDIO_KIT.gold,
+      rowDivider: STUDIO_KIT.rim,
+      rowDividerAlpha: 0.25,
+      iconAccent: STUDIO_KIT.rim,
+      footerText: STUDIO_KIT.rim,
+    }),
+    nav: Object.freeze({
+      selected: STUDIO_KIT.sky,
+      rimWidth: 3,
+      captionOutline: STUDIO_KIT.outline,
+    }),
+    defaultShoutPalette: 'golden-mango',
+  }),
+  'bead-bay': Object.freeze({
+    id: 'bead-bay',
+    label: 'Bead Bay',
+    palette: BEAD_BAY_KIT,
+    fontFamily: BEAD_BAY_FONT,
+    scrim: BEAD_BAY_SCRIM,
+    backdrop: Object.freeze({
+      type: 'linear' as const,
+      stops: [
+        { offset: 0, color: BEAD_BAY_KIT.sky },
+        { offset: 0.3, color: BEAD_BAY_KIT.skyMid },
+        { offset: 0.52, color: BEAD_BAY_KIT.skyHorizon },
+        { offset: 0.78, color: 0xc8e8e8 },
+        { offset: 1, color: BEAD_BAY_KIT.skyBottom },
+      ],
+      glow: Object.freeze({
+        centerY: 0.48,
+        radiusX: 0.58,
+        radiusY: 0.44,
+        outerRadius: 0.65,
+        stops: [
+          { offset: 0, color: 'rgba(255, 247, 222, 0.78)' },
+          { offset: 0.42, color: 'rgba(255, 234, 182, 0.48)' },
+          { offset: 1, color: 'rgba(255, 234, 182, 0)' },
+        ],
+      }),
+    }),
+    frameStops: [BEAD_BAY_KIT.goldShine, BEAD_BAY_KIT.driftwood, BEAD_BAY_KIT.driftwoodDeep],
+    panelStops: [BEAD_BAY_KIT.surface, BEAD_BAY_KIT.surfaceDeep],
+    barStops: [BEAD_BAY_KIT.blue, BEAD_BAY_KIT.royal],
+    panelInnerStrokeAlpha: 0.35,
+    ribbonGloss: true,
+    frameBorder: BEAD_BAY_KIT.goldEdge,
+    ribbonBorder: BEAD_BAY_KIT.rim,
+    closeFill: BEAD_BAY_KIT.red,
+    popup: Object.freeze({
+      header: BEAD_BAY_KIT.royal,
+      headerAlpha: 0.96,
+      rim: BEAD_BAY_KIT.driftwoodDeep,
+      headerDivider: BEAD_BAY_KIT.driftwood,
+      rowDivider: BEAD_BAY_KIT.driftwoodDeep,
+      rowDividerAlpha: 0.55,
+      iconAccent: BEAD_BAY_KIT.turquoise,
+      footerText: BEAD_BAY_KIT.ink,
+    }),
+    nav: Object.freeze({
+      selected: BEAD_BAY_KIT.navSelectedTop,
+      selectedDeep: BEAD_BAY_KIT.navSelectedDeep,
+      rimWidth: 3.5,
+      bottomLip: Object.freeze({ color: BEAD_BAY_KIT.driftwood, alpha: 0.7 }),
+      captionOutline: BEAD_BAY_KIT.navCaptionOutline,
+    }),
+    defaultShoutPalette: 'coastal-sky',
+  }),
+});
+
+let activeThemeId: StudioThemeId = 'royal-blue-gold';
+
+/** Switches the active starter theme for subsequent studio-ui-kit screens, popups, nav skin, and painters. */
+export function setStudioTheme(theme: StudioThemeId): StudioThemeSpec {
+  activeThemeId = theme;
+  return STUDIO_THEMES[activeThemeId];
+}
+
+/** Returns the active starter theme id ('royal-blue-gold' by default). */
+export function getStudioThemeId(): StudioThemeId {
+  return activeThemeId;
+}
+
+/** Returns the active starter theme specification. */
+export function getStudioTheme(): StudioThemeSpec {
+  return STUDIO_THEMES[activeThemeId];
+}
+
+/** Resolves an explicit theme id or falls back to the active starter theme. */
+export function resolveStudioTheme(theme?: StudioThemeId): StudioThemeSpec {
+  return STUDIO_THEMES[theme ?? activeThemeId];
+}
+
 export const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3;
 export const easeOutQuad = (t: number): number => 1 - (1 - t) * (1 - t);
 
 export type StudioButtonKind = 'green' | 'red' | 'blue' | 'gold';
-const BUTTON_COLOURS: Record<StudioButtonKind, readonly [number, number]> = {
-  green: [STUDIO_KIT.green, STUDIO_KIT.greenDeep], red: [STUDIO_KIT.red, STUDIO_KIT.redDeep],
-  blue: [STUDIO_KIT.blue, STUDIO_KIT.blueDeep], gold: [STUDIO_KIT.gold, STUDIO_KIT.goldDeep],
-};
+function buttonColours(p: StudioPalette): Record<StudioButtonKind, readonly [number, number]> {
+  return {
+    green: [p.green, p.greenDeep], red: [p.red, p.redDeep],
+    blue: [p.blue, p.blueDeep], gold: [p.gold, p.goldDeep],
+  };
+}
 
 const vertical = (stops: readonly number[]): PIXI.FillGradient => new PIXI.FillGradient({
   type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 },
   colorStops: stops.map((color, i) => ({ offset: i / (stops.length - 1), color })),
 });
 
-type StudioGradientKey = 'backdrop' | 'frame' | 'panel' | 'bar' | StudioButtonKind;
-let shared: Record<StudioGradientKey, PIXI.FillGradient> | null = null;
-/** The kit's gradients, made on first use and shared by every screen. */
-export function studioGradients(): Record<StudioGradientKey, PIXI.FillGradient> {
-  shared ??= {
-    backdrop: new PIXI.FillGradient({
-      type: 'radial', center: { x: 0.5, y: 0.38 }, innerRadius: 0, outerCenter: { x: 0.5, y: 0.38 }, outerRadius: 0.75,
-      colorStops: [{ offset: 0, color: STUDIO_KIT.sky }, { offset: 0.55, color: STUDIO_KIT.royal }, { offset: 1, color: STUDIO_KIT.navy }],
-    }),
-    frame: vertical([STUDIO_KIT.goldShine, STUDIO_KIT.gold, STUDIO_KIT.goldDeep]),
-    panel: vertical([STUDIO_KIT.royal, STUDIO_KIT.navy]),
-    bar: vertical([STUDIO_KIT.sky, STUDIO_KIT.royal]),
-    ...(Object.fromEntries(Object.entries(BUTTON_COLOURS).map(([k, [top, deep]]) => [k, vertical([top, deep])])) as Record<StudioButtonKind, PIXI.FillGradient>),
-  };
-  return shared;
+export interface StudioGradientSet {
+  readonly backdrop: PIXI.FillGradient;
+  readonly backdropGlow?: PIXI.FillGradient;
+  readonly frame: PIXI.FillGradient;
+  readonly panel: PIXI.FillGradient;
+  readonly bar: PIXI.FillGradient;
+  readonly navActive?: PIXI.FillGradient;
+  readonly green: PIXI.FillGradient;
+  readonly red: PIXI.FillGradient;
+  readonly blue: PIXI.FillGradient;
+  readonly gold: PIXI.FillGradient;
+}
+const sharedGradients: Partial<Record<StudioThemeId, StudioGradientSet>> = {};
+/** The kit's gradients for `theme` (defaults to the active theme), made on first use and shared by every screen. */
+export function studioGradients(theme?: StudioThemeId): StudioGradientSet {
+  const spec = resolveStudioTheme(theme);
+  let set = sharedGradients[spec.id];
+  if (!set) {
+    const p = spec.palette;
+    const buttons = Object.fromEntries(
+      Object.entries(buttonColours(p)).map(([k, [top, deep]]) => [k, vertical([top, deep])]),
+    ) as Record<StudioButtonKind, PIXI.FillGradient>;
+    const bd = spec.backdrop;
+    const backdrop = bd.type === 'linear'
+      ? new PIXI.FillGradient({
+        type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: 1 },
+        colorStops: bd.stops.map((s) => ({ offset: s.offset, color: s.color })),
+      })
+      : new PIXI.FillGradient({
+        type: 'radial',
+        center: { x: 0.5, y: bd.centerY ?? 0.38 }, innerRadius: 0,
+        outerCenter: { x: 0.5, y: bd.centerY ?? 0.38 }, outerRadius: bd.outerRadius ?? 0.75,
+        colorStops: bd.stops.map((s) => ({ offset: s.offset, color: s.color })),
+      });
+    const backdropGlow = bd.glow
+      ? new PIXI.FillGradient({
+        type: 'radial',
+        center: { x: 0.5, y: bd.glow.centerY }, innerRadius: 0,
+        outerCenter: { x: 0.5, y: bd.glow.centerY }, outerRadius: bd.glow.outerRadius,
+        colorStops: bd.glow.stops.map((s) => ({ offset: s.offset, color: s.color })),
+      })
+      : undefined;
+    const navActive = spec.nav.selectedDeep !== undefined
+      ? vertical([spec.nav.selected, spec.nav.selectedDeep])
+      : undefined;
+    set = {
+      backdrop,
+      backdropGlow,
+      frame: vertical(spec.frameStops),
+      panel: vertical(spec.panelStops),
+      bar: vertical(spec.barStops),
+      navActive,
+      ...buttons,
+    };
+    sharedGradients[spec.id] = set;
+  }
+  return set;
 }
 
-/** The kit's full-screen royal blue backdrop, behind a game's own backdrop art or on its own. */
-export function paintStudioBackdrop(g: PIXI.Graphics, width: number, height: number): PIXI.Graphics {
-  return g.clear().rect(0, 0, width, height).fill(studioGradients().backdrop);
+/** The kit's full-screen themed backdrop (Royal Blue radial or Bead Bay sunlit coastal sky), behind a game's own backdrop art or on its own. */
+export function paintStudioBackdrop(g: PIXI.Graphics, width: number, height: number, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  g.clear().rect(0, 0, width, height).fill(gr.backdrop);
+  const glow = spec.backdrop.glow;
+  if (glow && gr.backdropGlow) {
+    g.ellipse(width * 0.5, height * glow.centerY, width * glow.radiusX, height * glow.radiusY).fill(gr.backdropGlow);
+  }
+  return g;
 }
 
-/** A gold-framed royal panel: the level card, the win and fail cards. (x, y) is the top-left corner. */
-export function paintStudioPanel(g: PIXI.Graphics, x: number, y: number, w: number, h: number, radius = 22): PIXI.Graphics {
-  const gr = studioGradients();
+/** A themed framed panel: gold-framed royal panel or driftwood-framed Bead Bay cream panel. (x, y) is the top-left corner. */
+export function paintStudioPanel(g: PIXI.Graphics, x: number, y: number, w: number, h: number, radius = 22, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
   return g.clear()
-    .roundRect(x, y, w, h, radius).fill(gr.frame).stroke({ width: 3, color: STUDIO_KIT.goldEdge })
-    .roundRect(x + 9, y + 9, w - 18, h - 18, radius - 7).fill(gr.panel).stroke({ width: 2, color: STUDIO_KIT.goldEdge, alpha: 0.6 });
+    .roundRect(x, y, w, h, radius).fill(gr.frame).stroke({ width: 3, color: spec.frameBorder })
+    .roundRect(x + 9, y + 9, w - 18, h - 18, radius - 7).fill(gr.panel).stroke({ width: 2, color: spec.frameBorder, alpha: spec.panelInnerStrokeAlpha });
 }
 
 interface RibbonStyle {
@@ -114,25 +390,27 @@ function drawRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: numb
 }
 
 /** A title ribbon centred on (cx, cy): a band with folded tails behind it. */
-export function paintStudioRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, kind: 'royal' | 'red' = 'royal'): PIXI.Graphics {
-  const gr = studioGradients();
+export function paintStudioRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, kind: 'royal' | 'red' = 'royal', theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  const p = spec.palette;
   return drawRibbon(g, cx, cy, w, h, {
     band: kind === 'red' ? gr.red : gr.bar,
-    tail: kind === 'red' ? STUDIO_KIT.redDeep : STUDIO_KIT.navy,
-    tailStroke: STUDIO_KIT.goldEdge,
+    tail: kind === 'red' ? p.redDeep : p.navy,
+    tailStroke: spec.frameBorder,
     tailStrokeWidth: 3,
-    bandStroke: STUDIO_KIT.gold,
+    bandStroke: spec.ribbonBorder,
     bandStrokeWidth: 4,
     tailWidthFactor: 0.6,
     dropFactor: 0.28,
     notchFactor: 0.3,
     overlap: 10,
     radiusFactor: 0.22,
-    gloss: false,
+    gloss: spec.ribbonGloss,
   });
 }
 
-export type StudioBundleThemeKey = 'royal-amber' | 'magenta-gold' | 'cyan-cobalt' | 'purple-lavender';
+export type StudioBundleThemeKey = 'royal-amber' | 'magenta-gold' | 'cyan-cobalt' | 'purple-lavender' | 'coastal-sand';
 
 export interface StudioBundleTheme {
   readonly frame: number;
@@ -191,6 +469,15 @@ export const STUDIO_BUNDLE_THEMES: Readonly<Record<StudioBundleThemeKey, StudioB
     ribbonTop: 0xc13bfe, ribbonDeep: 0x9e20f7, ribbonTail: 0x5b12a8, ribbonStroke: 0xe7cafd,
     pillFill: 0x4a148c, pillEdge: 0xe7cafd,
     rayColor: 0xf4e0ff,
+  }),
+  'coastal-sand': Object.freeze({
+    frame: BEAD_BAY_KIT.turquoise, frameEdge: BEAD_BAY_KIT.navy,
+    topLight: BEAD_BAY_KIT.surface, topDeep: BEAD_BAY_KIT.surfaceDeep,
+    bottomTop: BEAD_BAY_KIT.driftwood, bottomDeep: BEAD_BAY_KIT.driftwoodDeep,
+    ribbonTop: BEAD_BAY_KIT.blue, ribbonDeep: BEAD_BAY_KIT.royal, ribbonTail: BEAD_BAY_KIT.navy, ribbonStroke: BEAD_BAY_KIT.rim,
+    pillFill: BEAD_BAY_KIT.awningTeal, pillEdge: BEAD_BAY_KIT.rim,
+    rayColor: BEAD_BAY_KIT.skyGlow,
+    coinText: BEAD_BAY_KIT.ink,
   }),
 });
 
@@ -315,23 +602,26 @@ export function paintStudioBundleRibbon(
   });
 }
 
-/** A popup card: one royal shape with a gold rim and a darker header band across its top (Cube Land's Popup_ card:
+/** A popup card: one piece with a framed rim and a distinct header band across its top (Cube Land's Popup_ card:
  *  one piece, no second card inside). (x, y) is the top-left corner; `headerH` is the band's height. */
-export function paintStudioPopupFrame(g: PIXI.Graphics, x: number, y: number, w: number, h: number, headerH: number): PIXI.Graphics {
+export function paintStudioPopupFrame(g: PIXI.Graphics, x: number, y: number, w: number, h: number, headerH: number, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
   const r = Math.max(12, w * 0.05);
   return g.clear()
-    .roundRect(x, y, w, h, r).fill(studioGradients().panel)
+    .roundRect(x, y, w, h, r).fill(gr.panel)
     .moveTo(x, y + headerH).lineTo(x, y + r).quadraticCurveTo(x, y, x + r, y)
     .lineTo(x + w - r, y).quadraticCurveTo(x + w, y, x + w, y + r).lineTo(x + w, y + headerH).closePath()
-    .fill({ color: STUDIO_KIT.navy, alpha: 0.75 })
-    .moveTo(x + 4, y + headerH).lineTo(x + w - 4, y + headerH).stroke({ width: 2, color: STUDIO_KIT.gold, alpha: 0.6 })
-    .roundRect(x, y, w, h, r).stroke({ width: 4, color: STUDIO_KIT.gold });
+    .fill({ color: spec.popup.header, alpha: spec.popup.headerAlpha })
+    .moveTo(x + 4, y + headerH).lineTo(x + w - 4, y + headerH).stroke({ width: 2, color: spec.popup.headerDivider, alpha: 0.65 })
+    .roundRect(x, y, w, h, r).stroke({ width: 4, color: spec.popup.rim });
 }
 
-/** The round close button (raspberry disc, cream ×, dark rim) of radius `r` on (0, 0). Its hit circle is at least 44 px. */
-export function studioCloseButton(r: number, onPress: () => void): PIXI.Graphics {
+/** The round close button (raspberry/coral disc, cream ×, dark rim) of radius `r` on (0, 0). Its hit circle is at least 44 px. */
+export function studioCloseButton(r: number, onPress: () => void, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
   const a = r * 0.36;
-  const g = new PIXI.Graphics().circle(0, 0, r).fill(0xd8285a).stroke({ width: Math.max(2, r * 0.16), color: STUDIO_KIT.outline })
+  const g = new PIXI.Graphics().circle(0, 0, r).fill(spec.closeFill).stroke({ width: Math.max(2, r * 0.16), color: spec.palette.outline })
     .moveTo(-a, -a).lineTo(a, a).moveTo(a, -a).lineTo(-a, a).stroke({ width: Math.max(3, r * 0.24), color: 0xfff3d6, cap: 'round' });
   g.label = 'close';
   g.eventMode = 'static';
@@ -354,12 +644,13 @@ export function fitText(text: PIXI.Container, maxW: number): void {
   text.scale.set(Math.min(1, maxW / Math.max(1, text.width)));
 }
 
-/** Big white kit text with a dark outline and drop shadow; `size` is the font size in px. */
-export function studioText(text: string, size: number, fill: number = STUDIO_KIT.text): PIXI.Text {
+/** Big outlined kit text with a dark stroke and drop shadow; `size` is the font size in px. */
+export function studioText(text: string, size: number, fill?: number, theme?: StudioThemeId): PIXI.Text {
+  const spec = resolveStudioTheme(theme);
   const t = new PIXI.Text({ text, style: {
-    fontFamily: STUDIO_FONT, fontSize: size, fontWeight: '900', fill, align: 'center',
-    stroke: { color: STUDIO_KIT.outline, width: Math.max(2, size * 0.14), join: 'round' },
-    dropShadow: { color: STUDIO_KIT.outline, alpha: 0.5, distance: Math.max(1, size * 0.06), angle: Math.PI / 2, blur: 0 },
+    fontFamily: spec.fontFamily, fontSize: size, fontWeight: '900', fill: fill ?? spec.palette.text, align: 'center',
+    stroke: { color: spec.palette.outline, width: Math.max(2, size * 0.14), join: 'round' },
+    dropShadow: { color: spec.palette.outline, alpha: 0.5, distance: Math.max(1, size * 0.06), angle: Math.PI / 2, blur: 0 },
   } });
   t.anchor.set(0.5);
   return t;
@@ -379,18 +670,24 @@ export class StudioButton extends PIXI.Container {
   private readonly face = new PIXI.Graphics();
   private readonly caption: PIXI.Text;
   private readonly h: number;
+  private readonly kind: StudioButtonKind;
+  private readonly icon?: PIXI.Container;
+  private readonly themeId?: StudioThemeId;
   private pressed = false;
   private enabled = true;
   private breathing = false;
   private shade = 1;
   private phase = 0;
   private running = false;
-  public constructor(label: string, private readonly kind: StudioButtonKind, size = { width: 220, height: 64 },
-    private readonly icon?: PIXI.Container, opts: { breathe?: boolean } = {}) {
+  public constructor(label: string, kind: StudioButtonKind, size = { width: 220, height: 64 },
+    icon?: PIXI.Container, opts: { breathe?: boolean; theme?: StudioThemeId } = {}) {
     super();
+    this.kind = kind;
+    this.icon = icon;
     this.h = size.height;
+    this.themeId = opts.theme;
     this.label = `button-${label}`;
-    this.caption = studioText(label, Math.round(this.h * 0.42));
+    this.caption = studioText(label, Math.round(this.h * 0.42), undefined, opts.theme);
     this.addChild(this.face, this.caption);
     if (icon) this.addChild(icon);
     this.setWidth(size.width);
@@ -406,9 +703,11 @@ export class StudioButton extends PIXI.Container {
 
   /** Repaints the button at a new width, e.g. when its card narrows on a small phone. */
   public setWidth(w: number): void {
+    const spec = resolveStudioTheme(this.themeId);
+    const colours = buttonColours(spec.palette);
     const h = this.h, lip = Math.round(h * 0.1);
-    this.face.clear().roundRect(-w / 2, -h / 2 + lip, w, h - lip, h * 0.3).fill(BUTTON_COLOURS[this.kind][1])
-      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients()[this.kind]).stroke({ width: 3, color: STUDIO_KIT.goldEdge })
+    this.face.clear().roundRect(-w / 2, -h / 2 + lip, w, h - lip, h * 0.3).fill(colours[this.kind][1])
+      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients(spec.id)[this.kind]).stroke({ width: 3, color: spec.frameBorder })
       .roundRect(-w / 2 + 8, -h / 2 + 5, w - 16, (h - lip) * 0.36, h * 0.18).fill({ color: 0xffffff, alpha: 0.28 });
     const gap = this.icon ? this.icon.width + 8 : 0;
     fitText(this.caption, w - 24 - gap);
