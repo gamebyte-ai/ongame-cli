@@ -1,0 +1,9 @@
+OnGame Play Black 1.0 — custom onGame studio display font
+
+The initial design sheets were generated with Nano Banana 3 and converted into
+editable, normalized vector outlines with onGame-specific spacing, accents and
+kerning. The commercial style reference is not included and its font outlines
+are not used in the shipped work. This notice is provenance, not a grant of an
+open-source license or an assertion of exclusivity for AI-generated artwork.
+
+Source: glyphs.json (outline coordinates) and build-font.py.

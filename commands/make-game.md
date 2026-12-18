@@ -281,7 +281,7 @@ new game and in a change to a finished one:
 - the studio Royal Blue and Gold shell look, when the art direction picks it — `skills/studio-ui-kit/SKILL.md`:
   palette, bottom-bar skin (48 px icons, a bulge over the selected tab, label only there), the Splash, Lobby,
   Win ("Perfect!") and Fail screens, and `StudioShopBundleCard` for standardized Shop bundles. Run
-  `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+  `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it. Await `loadStudioFont()` in async boot before building the studio HUD or screens.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
   default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
   The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real

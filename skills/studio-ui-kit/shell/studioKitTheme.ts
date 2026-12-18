@@ -15,7 +15,21 @@ export const STUDIO_KIT = Object.freeze({
   blue: 0x3b93ff, blueDeep: 0x1650bf, text: 0xffffff, outline: 0x0a2160,
 });
 
-export const STUDIO_FONT = '"Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+export const STUDIO_FONT = '"OnGame Play", "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+
+let loadedStudioFont: Promise<void> | undefined;
+
+/** Await during async game boot, before constructing Pixi UI or measuring text. */
+export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf'): Promise<void> {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined') return Promise.resolve();
+  return loadedStudioFont ??= (async () => {
+    const face = new FontFace('OnGame Play', `url(${JSON.stringify(url)})`, { weight: '900' });
+    document.fonts.add(await face.load());
+  })().catch((error: unknown) => {
+    loadedStudioFont = undefined;
+    throw error;
+  });
+}
 
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
