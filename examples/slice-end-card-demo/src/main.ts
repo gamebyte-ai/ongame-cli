@@ -63,8 +63,7 @@ async function boot(): Promise<void> {
   // A game with an Analytics switch applies the player's saved "off" HERE, before this first await: `setConsent(false)`
   // from './telemetry'. The deployed SDK starts after this module, and after an await it may already have sent what an
   // earlier visit left queued.
-  const font = new FontFace('Lilita One', 'url(fonts/LilitaOne-Regular.ttf)');
-  document.fonts.add(await font.load());
+  await document.fonts.load('900 16px "onGame Curve"').catch(() => []);
   await app.initialize();
 
   // Taps on labelled Pixi objects are counted by the deployed analytics. A no-op until the game has telemetry.

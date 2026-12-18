@@ -22,7 +22,7 @@ OnGame Play has Turkish, Spanish and Portuguese accents as well as tabular digit
 
 In async game boot, call and await `loadStudioFont()` from `studioKitTheme.ts` before creating any studio
 UI (no top-level await). If the game serves assets from another location, pass its resolved font URL.
-OnGame Play is the default display face in this kit. UI copy stays owned by the game.
+The kit uses onGame Curve by default and falls back to OnGame Play. UI copy stays owned by the game.
 Verify Turkish headings such as “İşlem Başarılı”, “Değiştir” and “Çıkış” on the shipped font;
 do not depend on per-letter browser fallback.
 A second run refreshes stale copies. It never overwrites a same-named file without the

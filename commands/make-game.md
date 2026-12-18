@@ -478,6 +478,10 @@ If verification is unavailable, state what remains unverified. Do not mark a nat
 evidence, and do not claim a phase or review happened when it did not.
 Keep verification to **one clean pass** — do not repeat browser launches or run redundant test suites (`skills/game-verify/SKILL.md`).
 For a web game:
+- Default to **onGame Curve** unless the game specifies a custom face. The launch card installer embeds the WOFF2.
+  Before measuring text, await `document.fonts.load('900 16px "onGame Curve"').catch(() => [])`. Use
+  `"onGame Curve", sans-serif` for Canvas and Pixi text. Keep fallback for punctuation and scripts beyond English
+  and Turkish. Native projects can import `skills/game-font/onGameCurve-Regular.ttf`.
 - The onGame launch card (`credit` skill) is required in every game: run
   `node <pluginRoot>/skills/credit/apply.mjs {gameDir}` before `npm run build`, then
   `node <pluginRoot>/skills/credit/apply.mjs --check {gameDir}/dist/index.html` after it.
