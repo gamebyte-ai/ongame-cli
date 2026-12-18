@@ -18,6 +18,8 @@ node <this skill's dir>/apply.mjs <gameDir>
 
 Writes `src/shell/studioKitTheme.ts`, `studioNavSkin.ts`, `studioScreens.ts` and `studioPopups.ts`.
 It also installs the versioned OnGame Play font and notice in `public/fonts/`.
+OnGame Play has Turkish, Spanish and Portuguese accents as well as tabular digits. A missing or slow font uses the fallback stack without preventing the game from starting.
+
 In async game boot, call and await `loadStudioFont()` from `studioKitTheme.ts` before creating any studio
 UI (no top-level await). If the game serves assets from another location, pass its resolved font URL.
 OnGame Play is the default display face in this kit. UI copy stays owned by the game.

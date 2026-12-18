@@ -19,16 +19,26 @@ export const STUDIO_FONT = '"OnGame Play", "Lilita One", "Arial Rounded MT Bold"
 
 let loadedStudioFont: Promise<void> | undefined;
 
-/** Await during async game boot, before constructing Pixi UI or measuring text. */
-export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf'): Promise<void> {
-  if (typeof document === 'undefined' || typeof FontFace === 'undefined') return Promise.resolve();
+/** Await before measuring Pixi text. Missing or slow assets retain the fallback stack. */
+export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 1800): Promise<void> {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined' || !document.fonts) return Promise.resolve();
   return loadedStudioFont ??= (async () => {
-    const face = new FontFace('OnGame Play', `url(${JSON.stringify(url)})`, { weight: '900' });
-    document.fonts.add(await face.load());
-  })().catch((error: unknown) => {
-    loadedStudioFont = undefined;
-    throw error;
-  });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const fontSet = document.fonts;
+      const assetUrl = new URL(url, document.baseURI).href;
+      const face = new FontFace('OnGame Play', `url(${JSON.stringify(assetUrl)})`, { weight: '900' });
+      const deadline = new Promise<undefined>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs);
+      });
+      const ready = await Promise.race([face.load(), deadline]);
+      if (ready) fontSet.add(ready);
+    } catch {
+      // Fallback faces let the game start; registering a late face would change already-measured text.
+    } finally {
+      clearTimeout(timer);
+    }
+  })();
 }
 
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */

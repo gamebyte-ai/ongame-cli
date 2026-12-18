@@ -176,3 +176,33 @@ test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels'
     assert.ok(offsets.every(p => has(p, c.codePointAt(0))), `missing glyph: ${c}`);
   }
 });
+
+test('nested web build loads font and missing or slow font cannot block boot', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { stripTypeScriptTypes } = await import('node:module');
+  // Isolate the real loader from the Pixi-only display code.
+  const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  const piece = theme.slice(theme.indexOf('let loadedStudioFont'), theme.indexOf('/** Default words.'));
+  const code = stripTypeScriptTypes(piece).replace('export function', 'function');
+  const run = async (response) => {
+    const added = [], called = [];
+    const simulated = {
+      document: { baseURI: 'https://test.invalid/rack/build/42/index.html', fonts: { add: face => added.push(face) } },
+      FontFace: class {
+        constructor(name, source) { called.push([name, source]); }
+        load() { return response(this); }
+      },
+      URL, setTimeout, clearTimeout,
+    };
+    const wait = runInNewContext(code + '\nloadStudioFont(undefined, 15);', simulated);
+    await wait;
+    return { added, called };
+  };
+  const worked = await run(async face => face);
+  assert.equal(worked.added.length, 1);
+  assert.deepEqual(worked.called, [['OnGame Play', 'url("https://test.invalid/rack/build/42/fonts/ongame-play-v1.ttf")']]);
+  assert.equal((await run(async () => { throw new Error('404'); })).added.length, 0);
+  const late = await run(face => new Promise(resolve => setTimeout(() => resolve(face), 40)));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.equal(late.added.length, 0, 'a late font must not change previously measured text');
+});
