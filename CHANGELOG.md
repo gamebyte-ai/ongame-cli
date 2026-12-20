@@ -3,11 +3,13 @@
 ## Unreleased
 
 - **Build it right the first time from a maker's repeated corrections (`skills/game-design`, `commands/make-game`,
-  `skills/intake`):** new `scene-composition.md` (objects generated at the scene angle, never skewed; grounded with
-  contact shadows; covered objects cannot be tapped; a new place per level; no cropped background) with the
-  `scene-stack.ts` helper (`drawOrder`, `pickAt`, `blockers`, `floating`); new `physics-feel.md` (no
-  interpenetration or jitter, heavy cloth, gentle push-in containers, edge loops on bending meshes, continuous
-  pulls); start-loop-stop sound for continuous actions; Forge by default without asking, prototypes included.
+  `skills/intake`, `skills/game-concept`, `skills/asset-anchor`):** new `scene-composition.md` (objects generated at
+  the scene angle, never skewed; grounded with contact shadows; covered objects cannot be tapped; a new place per
+  level; no cropped background) with the `scene-stack.ts` helper (`drawOrder`, `pickAt`, `blockers`, `floating`);
+  new `physics-feel.md` (no interpenetration or jitter, heavy cloth, gentle push-in containers, edge loops on bending
+  meshes, continuous pulls); start-loop-stop sound for continuous actions; Forge by default without asking, prototypes
+  included. Each rule now states when it applies and why in terms of the game's goal, so makers skip or adapt it when
+  the game design wants the opposite.
 
 - **Concept-first environment guidance:** choose the simplest technique that matches the approved
   concept from actual gameplay views. Bake or fake detail for visual-only scenery; preserve

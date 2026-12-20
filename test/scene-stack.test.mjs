@@ -8,7 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
+const cache = new Map();
+const read = (rel) => {
+  if (!cache.has(rel)) cache.set(rel, readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'));
+  return cache.get(rel);
+};
 const dir = mkdtempSync(join(tmpdir(), 'scene-stack-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -52,4 +56,21 @@ test('game rules link the scene, physics, Forge and loop-sound lessons', () => {
   for (const n of ['scene-composition.md', 'physics-feel.md', 'Forge by default', 'start-loop-stop']) assert.ok(rules.includes(n), n);
   assert.match(read('skills/game-design/scene-composition.md'), /Never skew, shear, squash or perspective-warp/);
   assert.match(read('skills/game-design/sound.md'), /## 7\. Continuous actions get one loop/);
+});
+
+test('every PR 253 lesson states when it applies and why in terms of the game goal', () => {
+  const blocks = [];
+  for (const file of ['skills/game-design/scene-composition.md', 'skills/game-design/physics-feel.md']) {
+    const sections = read(file).split(/^## \d+\. /m).slice(1);
+    assert.ok(sections.length >= 5, `${file} has its numbered sections`);
+    sections.forEach((sec, i) => blocks.push([`${file} section ${i + 1}`, sec]));
+  }
+  blocks.push(
+    ['sound.md section 7', read('skills/game-design/sound.md').split('## 7. Continuous actions get one loop')[1] ?? ''],
+    ['game-rules.md Forge by default', read('skills/game-design/game-rules.md').split('**Forge by default, prototypes included:**')[1]?.split('\n- ')[0] ?? ''],
+  );
+  for (const [label, text] of blocks) {
+    assert.match(text, /\*\*Applies when:\*\*/, `${label} states Applies when`);
+    assert.match(text, /\*\*Why \(game goal\):\*\*/, `${label} states Why (game goal)`);
+  }
 });

@@ -102,6 +102,12 @@ Make the missing sounds and run it again. Report the uncovered count before and 
 
 Source: a maker rejected per-step engine sounds ("vın vın") and a background magnet hum (Nov-Dec 2026).
 
+- **Applies when:** Sustained continuous actions and dense streams of rapidly arriving items. Skip
+  for discrete tap, tile-step or turn-based actions where each step is meant to register as a beat.
+- **Why (game goal):** A start-loop-stop envelope and soft pitch-stepped clinks keep long actions
+  smooth and pleasant instead of mechanical or fatiguing, while leaving quiet room for music (use
+  per-step ticks or a constant ambient bed only when rhythm, step counting or atmospheric drone is
+  the game's goal).
 - An action that lasts (dragging a car, a magnet pulling, a vacuum sucking, pouring sand) gets 3 rows:
   `<action>-start` (one-shot), `<action>-loop` (`loop: true`, steady, no pitch changes) and `<action>-stop`
   (one-shot). Start the loop when the action starts and stop it with a 100-200 ms fade when it ends.
