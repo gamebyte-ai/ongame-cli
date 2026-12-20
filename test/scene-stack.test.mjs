@@ -1,5 +1,5 @@
-// 2D scene stacking, tap occlusion and grounding (skills/game-design/scene-stack.ts) plus the rules that send
-// makers to it. Source: a maker's repeated tidy-garden corrections (board i_etm7mdjf).
+// Tests skills/game-design/scene-stack.ts (draw order, tap picking, blocking, floating) and that game-rules.md
+// links the scene, physics, Forge and loop-sound lessons.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { stripTypeScriptTypes } from 'node:module';

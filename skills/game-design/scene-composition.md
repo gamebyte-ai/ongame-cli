@@ -2,8 +2,8 @@
 
 Apply these rules to every 2D scene where objects sit in a place and the player taps or drags them:
 tidy, hidden-object, sort and pick-up puzzles, and any isometric or 3/4-view room, garden or shop.
-Source: a maker's 9 corrections across 10 builds of one tidy-garden game (Dec 19-20, 2026).
-Each rule below was asked for at least once and then asked for again.
+Source: a maker's 10 logged messages (1 prompt, 9 corrections) across 10 builds of one tidy-garden game
+(Dec 19-20, 2026). Each rule below comes from one of those corrections.
 
 ## 1. Generate every object at the scene's camera angle
 
