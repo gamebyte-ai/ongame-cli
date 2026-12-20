@@ -50,11 +50,12 @@ single assets, effects and additions to an already finished game.
   section's `Applies when` and `Why (game goal)` before adopting or adapting.
 - **Forge by default, prototypes included:** make every new visual and sound with onGame Forge
   (`forge_request`, `forge_batch`, `sound_request`) without asking first. **Applies when:** the game
-  needs new visual or audio assets (prototypes included); skip when the user asks for code-drawn
-  art, a simple template build reuses its template's own assets, or an abstract/geometric/procedural
-  visual style is itself the game's design goal. **Why (game goal):** real forged visuals and audio
-  let the player judge the game's actual feel from the first build instead of grey placeholders, and
-  Forge use within the user's plan is expected spend.
+  needs new visual or audio assets (prototypes included). Skip Forge for visuals when the user asks
+  for code-drawn art or an abstract/geometric/procedural look is itself the game's design goal (still
+  use Forge for new audio unless synthesized/code audio was explicitly chosen); skip both when a
+  simple template build reuses its template's own assets. **Why (game goal):** real forged visuals
+  and audio let the player judge the game's actual feel from the first build instead of grey
+  placeholders, and Forge use within the user's plan is expected spend.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a seamless looping track
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.
