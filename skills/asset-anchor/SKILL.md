@@ -11,6 +11,8 @@ description: Before ANY asset request for a game (forge_request, forge_batch) â€
 the one the user asks for three days later ("add a boss", "one more enemy", "a new icon"). A later request is where
 this is usually dropped, and it is the one where it costs most: a fresh generation with no anchor comes back in a
 different language, and the game visibly stops being one game.
+An object for a 2D scene is generated at the scene's camera angle, never skewed in code
+(`skills/game-design/scene-composition.md`).
 
 **A change request redraws only what it names.** When the user asks to change some assets, list the ones the
 request names. Redraw only those, each with `editOf` on the file the user approved for it. Leave every other approved

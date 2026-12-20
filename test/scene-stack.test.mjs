@@ -51,6 +51,5 @@ test('game rules link the scene, physics, Forge and loop-sound lessons', () => {
   const rules = read('skills/game-design/game-rules.md');
   for (const n of ['scene-composition.md', 'physics-feel.md', 'Forge by default', 'start-loop-stop']) assert.ok(rules.includes(n), n);
   assert.match(read('skills/game-design/scene-composition.md'), /Never skew, shear, squash or perspective-warp/);
-  assert.match(read('commands/make-game.md'), /make it with onGame Forge[\s\S]{0,80}without asking first/);
   assert.match(read('skills/game-design/sound.md'), /## 7\. Continuous actions get one loop/);
 });

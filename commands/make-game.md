@@ -8,9 +8,6 @@ Before preparing environment assets for a new or existing game, apply
 [concept-first environment representation](../skills/game-design/visual-quality.md#concept-first-environment-representation):
 match the concept in the actual playable views, and build real depth or a more capable proxy only
 where viewpoint, lighting, interaction or gameplay needs it. This is a build decision, not a phase or approval gate.
-When a game needs new art or sound, make it with onGame Forge (`forge_request`, `forge_batch`, `sound_request`)
-without asking first, prototypes included. Draw art in code only when the user asks for that, or when a simple
-template build reuses the template's own assets.
 For store builds only, read [Required play evidence](../skills/game-design/required-evidence.md) before the final play gate.
 
 

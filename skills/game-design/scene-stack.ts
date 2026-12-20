@@ -11,7 +11,7 @@ export interface StackItem {
   x: number; y: number; w: number; h: number;
   /** Contact point: where the object touches the surface it stands on. */
   foot: Point;
-  /** Surface stack height: 0 floor, 1 on a table, 2 on something on the table. */
+  /** Surface stack height: 0 floor, 1 on a table, 2 on something on the table (its support's layer + 1). */
   layer?: number;
   /** Id of the item this one lies on. The item below cannot be taken while this one is present. */
   restsOn?: string;
@@ -35,23 +35,24 @@ export function drawOrder<T extends StackItem>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => (a.layer ?? 0) - (b.layer ?? 0) || a.foot.y - b.foot.y || a.foot.x - b.foot.x);
 }
 
+const blocks = (item: StackItem, rank: number) => (o: StackItem, i: number) =>
+  o.restsOn === item.id || (i > rank && overlapShare(item, o) >= BLOCK_OVERLAP);
+
 /** Items that stop `item` from being taken: anything lying on it, or drawn in front and covering it. */
-export function blockers<T extends StackItem>(item: T, items: readonly T[], minOverlap = BLOCK_OVERLAP): T[] {
+export function blockers<T extends StackItem>(item: T, items: readonly T[]): T[] {
   const order = drawOrder(items);
-  const rank = order.indexOf(item);
-  return order.filter((o, i) => o !== item && (o.restsOn === item.id || (i > rank && overlapShare(item, o) >= minOverlap)));
+  return order.filter(blocks(item, order.indexOf(item)));
 }
 
 /**
  * The front-most item under the tap. A tap never passes through to an item behind it.
  * `blocked` is true when the picked item is still covered: play a refusal wiggle, do not take it.
  */
-export function pickAt<T extends StackItem>(items: readonly T[], p: Point, minOverlap = BLOCK_OVERLAP):
-  { item: T; blocked: boolean } | null {
+export function pickAt<T extends StackItem>(items: readonly T[], p: Point): { item: T; blocked: boolean } | null {
   const order = drawOrder(items);
   for (let i = order.length - 1; i >= 0; i--) {
     const item = order[i];
-    if (item.hit ? item.hit(p) : inBox(item, p)) return { item, blocked: blockers(item, items, minOverlap).length > 0 };
+    if (item.hit ? item.hit(p) : inBox(item, p)) return { item, blocked: order.some(blocks(item, i)) };
   }
   return null;
 }

@@ -33,7 +33,8 @@ If later work requests substantial custom visuals or a new concept, apply the no
 
 3b. **LOCK THE LOOK before any asset wave — write `docs/ART_DIRECTION.md`.** Palette, atmosphere numbers
    (fog colour / start / end, ambient, exposure), silhouette rules, material language, and what the game must NOT
-   look like. Call `knowledge_get({ key: "pattern:art-direction-contract" })` for how to measure those numbers from a
+   look like. A 2D scene with placed objects also records its camera angle and light direction
+   (`skills/game-design/scene-composition.md`). Call `knowledge_get({ key: "pattern:art-direction-contract" })` for how to measure those numbers from a
    reference and what to check first when fidelity is questioned. If it returns empty, continue with your own judgment.
 
 Concept pictures keep the chosen template's screen layout and are checked against it before the maker sees them:

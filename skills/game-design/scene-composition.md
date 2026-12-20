@@ -29,7 +29,7 @@ Each rule below was asked for at least once and then asked for again.
   soil. An object with no link to its place (a flower on a workbench, a boat on a tyre) is wrong.
 - Build the place around the objects. Do not drop every object on the floor in heaps: use the
   tables, shelves, hooks, pots and beds the place has, and fill it the way the reference does.
-- `floating()` in [scene-stack.ts](scene-stack.ts) returns every item whose foot is on no surface.
+- Copy `<pluginRoot>/skills/game-design/scene-stack.ts` into the game's `src/`. Its `floating()` returns every item whose foot is on no surface.
   Use it when the level generator places items, and move the item before the level is saved.
 
 ## 3. Draw order and taps follow the stack
@@ -40,8 +40,8 @@ Each rule below was asked for at least once and then asked for again.
   is refused with a small wiggle. This is the challenge of the genre. Route every tap through
   `pickAt()`: it returns the front-most object under the finger and whether it is still blocked.
   A tap never passes through an object to the one behind it.
-- Do not darken, grey or fade covered objects unless the user asks for it. The stack itself shows
-  what is blocked.
+- Do not darken, grey or fade covered objects unless the user asks for it. Being covered is how a
+  blocked object looks here (`skills/game-design/SKILL.md`, rule 2).
 - Do not snap objects into fixed slots. Objects lie where they fall in the composition, like the
   reference game, not in a grid of slots where each sits on top of something.
 

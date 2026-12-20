@@ -33,7 +33,8 @@ single assets, effects and additions to an already finished game.
   as one continuous stream.
 - **Forge by default, prototypes included:** make every new visual and sound with onGame Forge
   (`forge_request`, `forge_batch`, `sound_request`) without asking first. Draw art in code only when
-  the user asks for that. Forge use within the user's plan is expected spend, not a question.
+  the user asks for that, or a simple template build reuses the template's own assets. Forge use within
+  the user's plan is expected spend, not a question.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a seamless looping track
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.

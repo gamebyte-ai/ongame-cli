@@ -98,7 +98,6 @@ Make the missing sounds and run it again. Report the uncovered count before and 
 - Re-enabling Music fades in the active screen's track cleanly without restarting an already-running
   track.
 
-
 ## 7. Continuous actions get one loop, not repeated one-shots
 
 Source: a maker rejected per-step engine sounds ("vın vın") and a background magnet hum (Nov-Dec 2026).
