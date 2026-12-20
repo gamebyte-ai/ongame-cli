@@ -80,7 +80,7 @@ While the preference holds:
   cost real rework.
 - YOU judge what is critical. It is usually an action that cannot be undone, spending beyond what the user
   expected, publishing, or a contradiction where either answer changes the game. Ask that one question, then
-  continue.
+  continue. Forge use is expected spend (`skills/game-design/game-rules.md`, Forge by default).
 
 ## Use the confirmed request as the working prompt
 

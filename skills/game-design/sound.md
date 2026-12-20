@@ -98,3 +98,15 @@ Make the missing sounds and run it again. Report the uncovered count before and 
 - Re-enabling Music fades in the active screen's track cleanly without restarting an already-running
   track.
 
+## 7. Continuous actions get one loop, not repeated one-shots
+
+Source: a maker rejected per-step engine sounds ("vın vın") and a background magnet hum (Nov-Dec 2026).
+
+- An action that lasts (dragging a car, a magnet pulling, a vacuum sucking, pouring sand) gets 3 rows:
+  `<action>-start` (one-shot), `<action>-loop` (`loop: true`, steady, no pitch changes) and `<action>-stop`
+  (one-shot). Start the loop when the action starts and stop it with a 100-200 ms fade when it ends.
+- Never retrigger a one-shot on every step, cell or frame of a continuous action. Rapid identical one-shots
+  sound mechanical and irritating.
+- Many small items arriving close together (balls on a magnet, coins) use a short soft clink at low gain
+  with small pitch steps, never a loud hit per item.
+- No constant ambient hum under gameplay unless the design asks for one. Music already fills that space.

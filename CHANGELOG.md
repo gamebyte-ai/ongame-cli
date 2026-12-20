@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Build it right the first time from a maker's repeated corrections (`skills/game-design`, `commands/make-game`,
+  `skills/intake`):** new `scene-composition.md` (objects generated at the scene angle, never skewed; grounded with
+  contact shadows; covered objects cannot be tapped; a new place per level; no cropped background) with the
+  `scene-stack.ts` helper (`drawOrder`, `pickAt`, `blockers`, `floating`); new `physics-feel.md` (no
+  interpenetration or jitter, heavy cloth, gentle push-in containers, edge loops on bending meshes, continuous
+  pulls); start-loop-stop sound for continuous actions; Forge by default without asking, prototypes included.
+
 - **Concept-first environment guidance:** choose the simplest technique that matches the approved
   concept from actual gameplay views. Bake or fake detail for visual-only scenery; preserve
   real depth and behavior where the camera, dynamic lighting, or gameplay needs it. Apply
