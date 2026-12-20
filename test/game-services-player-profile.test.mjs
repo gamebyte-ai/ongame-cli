@@ -286,3 +286,56 @@ test('persistence isolates games, survives corrupt storage, notifies listeners, 
     }
   }
 });
+
+test('handles storage quota failures, malformed saved entries, mixed move reporting, strong-player mercy and quit streak reset', () => {
+  // 1. Storage failure falls back consistently to in-memory state across reads/writes.
+  const quotaStorage = {
+    getItem: () => null,
+    setItem: () => { throw new Error('QuotaExceededError'); },
+  };
+  const inMem = createPlayerProfiler(settings, { storage: quotaStorage, track: () => {} });
+  inMem.recordLevelAttempt({ level: 1, result: 'complete', durationMs: 20000 });
+  inMem.recordLevelAttempt({ level: 2, result: 'complete', durationMs: 22000 });
+  assert.equal(inMem.getPlayerProfile().metrics.levelsPlayed, 2);
+
+  // 2. Malformed elements in persisted arrays are discarded instead of throwing.
+  const malformed = memoryStorage();
+  malformed.setItem(`ongame:${settings.gameId}:${settings.storageNamespace}:player-profile`, JSON.stringify({
+    v: 1,
+    gameId: settings.gameId,
+    levels: [null, { result: 'bogus' }, { result: 'complete', durationMs: 15000, hints: 0, boosters: 0, retries: 0, bonus: 0 }],
+    moves: [null, { ok: 'yes' }, { ok: true, ms: 2000 }],
+    sessions: [null, { durationMs: -5 }, { durationMs: 60000 }],
+    completedStreaks: [null, -2, 4],
+  }));
+  const sanitized = createPlayerProfiler(settings, { storage: malformed, track: () => {} }).getPlayerProfile();
+  assert.equal(sanitized.metrics.winRate, 1);
+  assert.equal(sanitized.metrics.avgSolveMs, 2000);
+  assert.equal(sanitized.metrics.avgSessionDurationMs, 60000);
+
+  // 3. Mixed recordMove + coarse attempt reporting includes unrecorded mistakes in mistakeRate.
+  const mixed = createPlayerProfiler(settings, { storage: memoryStorage(), track: () => {} });
+  mixed.recordMove({ correct: true, solveMs: 2000 });
+  mixed.recordLevelAttempt({ level: 1, result: 'fail', durationMs: 30000, moves: 10, mistakes: 9 });
+  assert.equal(mixed.getPlayerProfile().metrics.mistakeRate, 0.9);
+
+  // 4. Previously strong player hitting 2 consecutive fails gets strictly negative mercy relief.
+  const mercy = createPlayerProfiler(settings, { storage: memoryStorage(), track: () => {} });
+  for (let i = 1; i <= 5; i++) {
+    for (let m = 0; m < 3; m++) mercy.recordMove({ correct: true, solveMs: 1400, familiarity: 'advanced' });
+    mercy.recordLevelAttempt({ level: i, result: 'complete', durationMs: 18000 });
+  }
+  mercy.recordLevelAttempt({ level: 6, result: 'fail', durationMs: 40000 });
+  mercy.recordLevelAttempt({ level: 6, result: 'fail', durationMs: 45000 });
+  const mercyAdj = mercy.getDifficultyAdjustment({ level: 6, baseDifficulty: 0.7 });
+  assert.ok(mercyAdj.delta < 0, `expected negative mercy delta for strong player after 2 fails, got ${mercyAdj.delta}`);
+  assert.ok(mercyAdj.band === 'easier' || mercyAdj.band === 'much_easier');
+  assert.ok(mercyAdj.reasons.includes('consecutive_fails'));
+
+  // 5. Quit resets consecutiveFails so fail -> quit -> fail is not 2 consecutive failures.
+  const quitCheck = createPlayerProfiler(settings, { storage: memoryStorage(), track: () => {} });
+  quitCheck.recordLevelAttempt({ level: 4, result: 'fail', durationMs: 30000 });
+  quitCheck.recordLevelAttempt({ level: 4, result: 'quit', durationMs: 10000 });
+  quitCheck.recordLevelAttempt({ level: 4, result: 'fail', durationMs: 30000 });
+  assert.equal(quitCheck.getPlayerProfile().metrics.consecutiveFails, 1);
+});

@@ -194,6 +194,8 @@ interface StoredLevel {
   boosters: number;
   retries: number;
   bonus: number;
+  extraMoves?: number;
+  extraMistakes?: number;
 }
 
 interface StoredMove {
@@ -259,9 +261,10 @@ const SLOW_SOLVE_MS = 8000;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 const cap = <T>(arr: T[], max: number): T[] => (arr.length > max ? arr.slice(-max) : arr);
-const finiteNonNeg = (value: number | undefined, fallback = 0): number =>
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const finiteNonNeg = (value: unknown, fallback = 0): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
-const nonNegInt = (value: number | undefined, fallback = 0): number =>
+const nonNegInt = (value: unknown, fallback = 0): number =>
   Math.floor(finiteNonNeg(value, fallback));
 
 function windowFromHour(hour: number): WindowBucket {
@@ -358,6 +361,7 @@ export function createPlayerProfiler(
   const key = `ongame:${settings.gameId}:${settings.storageNamespace}:player-profile`;
   const listeners = new Set<() => void>();
   let fallbackState: Save | null = null;
+  let storageFailed = false;
   let pendingGapMs: number | undefined;
 
   function resolveStorage(): Storage | null {
@@ -369,32 +373,121 @@ export function createPlayerProfiler(
     }
   }
 
+  function sanitizeSessions(raw: unknown): StoredSession[] {
+    if (!Array.isArray(raw)) return [];
+    const out: StoredSession[] = [];
+    for (const item of cap(raw, MAX_SESSIONS)) {
+      if (!isRecord(item) || typeof item.durationMs !== 'number' || !Number.isFinite(item.durationMs) || item.durationMs < 0) continue;
+      out.push({
+        durationMs: item.durationMs,
+        ...(typeof item.gapMs === 'number' && Number.isFinite(item.gapMs) && item.gapMs > 0 ? { gapMs: item.gapMs } : {}),
+      });
+    }
+    return out;
+  }
+
+  function sanitizeLevels(raw: unknown): StoredLevel[] {
+    if (!Array.isArray(raw)) return [];
+    const out: StoredLevel[] = [];
+    for (const item of cap(raw, cfg.windowSize)) {
+      if (!isRecord(item) || (item.result !== 'complete' && item.result !== 'fail' && item.result !== 'quit')) continue;
+      const extraMoves = nonNegInt(item.extraMoves, 0);
+      const extraMistakes = nonNegInt(item.extraMistakes, 0);
+      out.push({
+        result: item.result,
+        durationMs: Math.round(finiteNonNeg(item.durationMs, 0)),
+        hints: nonNegInt(item.hints, 0),
+        boosters: nonNegInt(item.boosters, 0),
+        retries: nonNegInt(item.retries, 0),
+        bonus: nonNegInt(item.bonus, 0),
+        ...(extraMoves > 0 ? { extraMoves } : {}),
+        ...(extraMistakes > 0 ? { extraMistakes } : {}),
+      });
+    }
+    return out;
+  }
+
+  function sanitizeMoves(raw: unknown): StoredMove[] {
+    if (!Array.isArray(raw)) return [];
+    const out: StoredMove[] = [];
+    for (const item of cap(raw, cfg.moveWindowSize)) {
+      if (!isRecord(item) || typeof item.ok !== 'boolean') continue;
+      out.push({
+        ok: item.ok,
+        ...(typeof item.ms === 'number' && Number.isFinite(item.ms) && item.ms > 0 ? { ms: Math.round(item.ms) } : {}),
+        ...(item.assisted === true ? { assisted: true } : {}),
+      });
+    }
+    return out;
+  }
+
   function load(): Save {
     const storage = resolveStorage();
-    if (!storage) {
+    if (!storage || storageFailed) {
       fallbackState ??= freshSave(settings.gameId);
       return fallbackState;
     }
+    let raw: string | null;
     try {
-      const raw = storage.getItem(key);
-      if (!raw) return freshSave(settings.gameId);
-      const parsed = JSON.parse(raw) as Partial<Save>;
-      if (!parsed || parsed.v !== 1 || parsed.gameId !== settings.gameId) return freshSave(settings.gameId);
+      raw = storage.getItem(key);
+    } catch {
+      storageFailed = true;
+      fallbackState ??= freshSave(settings.gameId);
+      return fallbackState;
+    }
+    if (!raw) return freshSave(settings.gameId);
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (!isRecord(parsed) || parsed.v !== 1 || parsed.gameId !== settings.gameId) return freshSave(settings.gameId);
       const base = freshSave(settings.gameId);
+      const pw = isRecord(parsed.playWindows) ? parsed.playWindows : {};
+      const totals = isRecord(parsed.totals) ? parsed.totals : {};
+      const fam = isRecord(totals.familiarity) ? totals.familiarity : {};
+      const pending = isRecord(parsed.pendingLevel) ? parsed.pendingLevel : {};
       return {
         ...base,
-        ...parsed,
-        playWindows: { ...base.playWindows, ...(parsed.playWindows ?? {}) },
-        totals: {
-          ...base.totals,
-          ...(parsed.totals ?? {}),
-          familiarity: { ...base.totals.familiarity, ...(parsed.totals?.familiarity ?? {}) },
+        sessionsCount: nonNegInt(parsed.sessionsCount, 0),
+        lastSessionStartAt: typeof parsed.lastSessionStartAt === 'number' && Number.isFinite(parsed.lastSessionStartAt)
+          ? parsed.lastSessionStartAt
+          : null,
+        playWindows: {
+          morning: nonNegInt(pw.morning, 0),
+          afternoon: nonNegInt(pw.afternoon, 0),
+          evening: nonNegInt(pw.evening, 0),
+          night: nonNegInt(pw.night, 0),
         },
-        pendingLevel: { ...base.pendingLevel, ...(parsed.pendingLevel ?? {}) },
-        sessions: Array.isArray(parsed.sessions) ? cap(parsed.sessions, MAX_SESSIONS) : [],
-        levels: Array.isArray(parsed.levels) ? cap(parsed.levels, cfg.windowSize) : [],
-        moves: Array.isArray(parsed.moves) ? cap(parsed.moves, cfg.moveWindowSize) : [],
-        completedStreaks: Array.isArray(parsed.completedStreaks) ? cap(parsed.completedStreaks, MAX_STREAKS) : [],
+        totals: {
+          levels: nonNegInt(totals.levels, 0),
+          moves: nonNegInt(totals.moves, 0),
+          correctMoves: nonNegInt(totals.correctMoves, 0),
+          mistakes: nonNegInt(totals.mistakes, 0),
+          bonus: nonNegInt(totals.bonus, 0),
+          familiarity: {
+            basic: nonNegInt(fam.basic, 0),
+            common: nonNegInt(fam.common, 0),
+            uncommon: nonNegInt(fam.uncommon, 0),
+            rare: nonNegInt(fam.rare, 0),
+            advanced: nonNegInt(fam.advanced, 0),
+          },
+        },
+        currentStreak: nonNegInt(parsed.currentStreak, 0),
+        maxStreak: nonNegInt(parsed.maxStreak, 0),
+        consecutiveWins: nonNegInt(parsed.consecutiveWins, 0),
+        consecutiveFails: nonNegInt(parsed.consecutiveFails, 0),
+        pendingLevel: {
+          moves: nonNegInt(pending.moves, 0),
+          mistakes: nonNegInt(pending.mistakes, 0),
+          hints: nonNegInt(pending.hints, 0),
+          boosters: nonNegInt(pending.boosters, 0),
+          bonus: nonNegInt(pending.bonus, 0),
+          familiarityMoves: nonNegInt(pending.familiarityMoves, 0),
+        },
+        sessions: sanitizeSessions(parsed.sessions),
+        levels: sanitizeLevels(parsed.levels),
+        moves: sanitizeMoves(parsed.moves),
+        completedStreaks: Array.isArray(parsed.completedStreaks)
+          ? cap(parsed.completedStreaks, MAX_STREAKS).filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0)
+          : [],
       };
     } catch {
       return freshSave(settings.gameId);
@@ -407,12 +500,13 @@ export function createPlayerProfiler(
     save.moves = cap(save.moves, cfg.moveWindowSize);
     save.completedStreaks = cap(save.completedStreaks, MAX_STREAKS);
     const storage = resolveStorage();
-    if (!storage) {
+    if (!storage || storageFailed) {
       fallbackState = save;
     } else {
       try {
         storage.setItem(key, JSON.stringify(save));
       } catch {
+        storageFailed = true;
         fallbackState = save;
       }
     }
@@ -436,6 +530,8 @@ export function createPlayerProfiler(
     let assistsSum = 0;
     let levelDurSum = 0;
     let bonusSum = 0;
+    let extraMovesSum = 0;
+    let extraMistakesSum = 0;
     for (let i = 0; i < levelsInWindow; i++) {
       const l = levels[i];
       if (l.result === 'complete') wins += 1;
@@ -445,6 +541,8 @@ export function createPlayerProfiler(
       assistsSum += l.hints + l.boosters;
       levelDurSum += l.durationMs;
       bonusSum += l.bonus;
+      extraMovesSum += l.extraMoves ?? 0;
+      extraMistakesSum += l.extraMistakes ?? 0;
     }
 
     const winRate = levelsInWindow ? wins / levelsInWindow : 0;
@@ -455,7 +553,7 @@ export function createPlayerProfiler(
     const avgLevelDurationMs = levelsInWindow ? levelDurSum / levelsInWindow : 0;
     const bonusPerLevel = levelsInWindow ? bonusSum / levelsInWindow : 0;
 
-    // Mistake rate uses recent move window when populated, otherwise falls back to level totals.
+    // Combine fine-grained recent moves with unrecorded level-level move deltas without double-counting.
     const moves = save.moves;
     const recentMovesCount = moves.length;
     let recentMistakes = 0;
@@ -475,10 +573,12 @@ export function createPlayerProfiler(
       }
     }
     const recentCorrect = recentMovesCount - recentMistakes;
-    const mistakeRate = recentMovesCount > 0
-      ? recentMistakes / recentMovesCount
+    const windowMoves = recentMovesCount + extraMovesSum;
+    const windowMistakes = recentMistakes + extraMistakesSum;
+    const mistakeRate = windowMoves > 0
+      ? clamp(windowMistakes / windowMoves, 0, 1)
       : save.totals.moves > 0
-        ? save.totals.mistakes / save.totals.moves
+        ? clamp(save.totals.mistakes / save.totals.moves, 0, 1)
         : 0;
     const assistedRate = recentCorrect > 0 ? recentAssisted / recentCorrect : 0;
     const avgSolveMs = solveTimes.length ? solveSum / solveTimes.length : 0;
@@ -774,6 +874,10 @@ export function createPlayerProfiler(
     const effectiveScale = m.consecutiveFails >= 2 ? Math.max(profile.confidence, 0.75) : profile.confidence;
     let delta = round2(clamp(rawDelta * effectiveScale, -cfg.maxDelta, cfg.maxDelta));
 
+    if (m.consecutiveFails >= 2) {
+      delta = Math.min(-Math.min(0.07, cfg.maxDelta), delta);
+    }
+
     if (isTutorial) {
       delta = Math.min(0, delta);
       reasons.push('tutorial_floor');
@@ -961,6 +1065,7 @@ export function createPlayerProfiler(
       pushStreakEnd(save);
     } else {
       save.consecutiveWins = 0;
+      save.consecutiveFails = 0;
       pushStreakEnd(save);
     }
 
@@ -971,6 +1076,8 @@ export function createPlayerProfiler(
       boosters,
       retries,
       bonus,
+      ...(extraMoves > 0 ? { extraMoves } : {}),
+      ...(extraMistakes > 0 ? { extraMistakes } : {}),
     });
 
     const hadFamiliarity = pending.familiarityMoves > 0;
