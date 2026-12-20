@@ -1,6 +1,6 @@
 ---
 name: game-services
-description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives), liveops (daily rewards, offers, timed events) and remote config modules into an existing TypeScript web game while preserving its identities.
+description: Install shared fake store, rewarded ads, analytics, wallet (coins, items, rewards, optional lives), liveops (daily rewards, offers, timed events), remote config and player profiling/adaptive difficulty modules into an existing TypeScript web game while preserving its identities.
 ---
 
 # Game services
@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. `all` adds `wallet` and `liveops` only when the config has their section. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, `player-profile`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet`, `liveops` and `player-profile` only when the config has their section (`playerProfile` for `player-profile`); `player-profile` can also be installed directly with defaults. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -99,6 +99,18 @@ Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the 
   The player's 0-99 bucket is stored locally, so a cohort stays stable on one device.
 - `src/telemetry.ts`: v2 analytics shim plus legacy level calls. It delegates to the existing SDK, creates
   no identifier and sends nothing without that SDK. See the analytics skill for consent and event contracts.
+- `src/player-profile.ts`: `recordSessionStart`, `recordSessionEnd`, `recordMove`, `recordHint`,
+  `recordLevelAttempt`, `getPlayerProfile`, `getDifficultyAdjustment`, `emitProfileSnapshot`, `resetProfile`,
+  `onChange`. Tracks bounded local behavior signals (pace, mistakes, hints/boosters, retries, play cadence,
+  consecutive streaks, item/word familiarity tiers `basic|common|uncommon|rare|advanced`, and extra/bonus
+  discoveries), derives behavior tags and coarse privacy-safe behavioral segments (never PII, raw text,
+  age, or gender), and exposes adaptive difficulty adjustments (`delta`, `multiplier`, `targetDifficulty`,
+  `band`, `starterAssists`, `preferredFamiliarity`, `hintSupport`, `confidence`, `reasons`) with a tutorial
+  safety floor and consecutive-fail mercy relief. Persists under
+  `ongame:<gameId>:<storageNamespace>:player-profile` and emits compact `design:player_profile` and
+  `design:player_knowledge` snapshots (<= 8 primitive keys) through the existing `ongameTelemetry` SDK when
+  consent allows. Optional config `playerProfile`: `windowSize`, `moveWindowSize`, `minSamples`, `emitEvents`,
+  `maxDelta`, `tutorialLevels`.
 
 ## Managed files and recovery
 
