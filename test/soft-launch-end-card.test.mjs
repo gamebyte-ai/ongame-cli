@@ -131,6 +131,10 @@ test('maker entry points and skills wire soft-launch-end-card', () => {
   assert.ok(read('skills/scene-transitions/SKILL.md').includes('skills/soft-launch-end-card/SKILL.md'));
 });
 
+test('shell defines no layout() method that would shadow @pixi/layout on a Container', () => {
+  assert.doesNotMatch(read('skills/soft-launch-end-card/shell/softLaunchEndCard.ts'), /^\s*(public |private |protected )?layout\s*\(/m);
+});
+
 test('apply installs shell modules, check passes, and gradient check passes', () => {
   const game = makeGame('game-ok', GAMELABS_APP);
   assert.equal(applyTo(game).ok, true);
