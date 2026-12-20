@@ -25,9 +25,19 @@ single assets, effects and additions to an already finished game.
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.
+- [2D scenes with placed objects](scene-composition.md): generate every object at the scene's camera
+  angle and never skew a flat sprite; ground each object on a real surface with a contact shadow;
+  covered objects cannot be tapped (`scene-stack.ts`); every level is a new place; never crop the background.
+- [Physics feel](physics-feel.md): nothing passes through or shakes at rest; cloth is heavy and settles;
+  containers push an item gently in and show what they hold; bending meshes get edge loops; pulls flow
+  as one continuous stream.
+- **Forge by default, prototypes included:** make every new visual and sound with onGame Forge
+  (`forge_request`, `forge_batch`, `sound_request`) without asking first. Draw art in code only when
+  the user asks for that. Forge use within the user's plan is expected spend, not a question.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a seamless looping track
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.
+  A continuous action plays one start-loop-stop sound, never a one-shot per step.
   Run the coverage count for store builds.
 
 Every coin reward plays a chime during the end-card coin count-up (`coin-count-chime`) and a
@@ -46,7 +56,8 @@ before a store build. For a prototype, a simple game or a test publish they are 
 or publish time running store-only verification suites (`playOnboarding`, `visual_reference_capture`,
 `visual_reference_register`, full `sound-coverage.mjs` or `economy-check.mjs` audits) unless preparing a
 store build or explicitly asked; tell the user which ones the game does not meet yet, then finish and
-publish. Never refuse a publish over them.
+publish. Never refuse a publish over them. Exception: 2D scenes, physics feel, Forge by default and the
+start-loop-stop sound are how the game is built, not checks, so they apply to prototypes too.
 
 Games are mobile first. Desktop checks (keyboard play, desktop layout) are advice only; waive them in
 `play_gate` with the reason. When the user asks to skip a check, skip or waive it and say so.
