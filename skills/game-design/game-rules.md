@@ -20,8 +20,24 @@ single assets, effects and additions to an already finished game.
   primitive/assetless shapes; skin every element with the game's own forged assets, custom NB3 font,
   ribbon/card frame, stars, coins, CTA button, palette, and theme-matched FX; include non-overlapping
   logo kerning, juicy slap-impact splash + spreading particles, staggered letter pop-in, deliberate
-  exit burst, and multi-bounce dropping/stacking end-card coins); run `apply.mjs` then `check.mjs`
-  unless a custom end-card design was explicitly requested (`// ongame:custom-end-card`).
+  exit burst, and balanced 6-coin multi-bounce dropping/stacking end-card coins); run `apply.mjs` then
+  `check.mjs` unless a custom end-card design was explicitly requested (`// ongame:custom-end-card`).
+- **Standard non-gameplay UX and end-card defaults across every game:** each game owns its own art
+  style, but outside gameplay every game follows the same proven UX defaults:
+  - **Lobby, HUD, panels and navigation:** direct tutorial launch; top-left HUD with a circular
+    front-facing coin icon (never a stretched ellipse) and crisp high-res heart icon with centered
+    lives count and unstretched timer; top-right Settings without a Credits button and with action
+    buttons cleanly inset inside the Settings panel; gold/bundle-only Shop; widened bottom tabs with
+    smooth transitions and per-tab icon micro-animations; a studio Dev tab for dev/preview testing
+    (stripped from store builds); and a broken-heart Fail/Lose screen.
+  - **Win celebration and post-level flow:** play the `"Amazing!"` celebration as its own animated
+    interstitial screen BEFORE the end card (never crammed into the end-card header); always award
+    3 bright stars on win with crisp, cleanly cut high-res star assets (never 1 or 2 dimmed stars);
+    show a balanced coin pile with real animated sparkles (never static painted sparkles); fly coins
+    to the top-left HUD coin pill with trailing sparkles, rapid collect SFX (`coin-hit-hud`), light
+    haptics, and punchy scale + radial glow impact on the pill on each hit; advance early onboarding
+    levels (1–3) directly to the next level (`Continue`), then switch to `Claim` (collect coins and
+    return to Home) from level 4 onward.
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.

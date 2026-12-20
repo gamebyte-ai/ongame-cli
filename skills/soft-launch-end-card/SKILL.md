@@ -21,13 +21,18 @@ requested a custom end-card design. Do not invent a one-off victory layout or di
 Juicy Sort celebration animations):**
 - Dark scrim fade over paused gameplay, pooled **Juicy Sort fireworks** (`CelebratoryFireworks`: curved climbing
   rockets, 24-star 8-tone multi-color bursts and 20-star golden willow bursts, 8-segment tapered trails, single-shape
-  radial `FillGradient` flashes, 4-point glints), arched glossy **"Amazing!" celebration shout**
+  radial `FillGradient` flashes, 4-point glints), standalone **Phase 1 `"Amazing!"` celebration interstitial**
   (`CelebrationShoutBanner`: staggered letter jump-in, squash-stretch settle, idle float/sway, breathing halo, shine
-  sweep; `SOFT_LAUNCH_PRAISE_WORDS` / `pickSoftLaunchPraise(level)` / `celebrationShout` option), **multi-bounce
-  dropping/stacking coins** with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction, bounce
-  sparkle glints, and live coin counter tally, concurrent two-line non-overlapping letter-by-letter
-  `"Level N / Completed"` title, milestone icon + right-to-left progress bar reveal + increment, and glossy 3D
-  `"Continue"` CTA pop-in.
+  sweep; plays BEFORE the end card and exits cleanly — never crammed into the end-card header; `SOFT_LAUNCH_PRAISE_WORDS`
+  / `pickSoftLaunchPraise(level)` / `celebrationShout` option), **always 3 bright stars on win** (never 1 or 2 dimmed
+  partial stars; pass `stars: 0` only to hide stars, with crisp cleanly cut high-res star assets), **balanced 6-coin
+  multi-bounce dropping/stacking pile** with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction,
+  randomized animated bounce/idle sparkle glints (never static painted sparkles), circular front-facing coin fallback,
+  live coin counter tally, **pooled coin-to-HUD-pill flight** (`hudCoinTarget` / `flyCoinsToHud` with trailing glints,
+  rapid pitir-pitir collect SFX hooks, and punchy scale + radial glow impact on the top-left HUD coin pill), concurrent
+  two-line non-overlapping letter-by-letter `"Level N / Completed"` title, milestone icon + right-to-left progress bar
+  reveal + increment, and **early direct-next (`Continue`, levels 1–3) → `Claim`-to-Home (level 4+)** primary CTA flow
+  (`resolveSoftLaunchWinFlow` / `defaultSoftLaunchCtaLabel`).
 
 **Mandatory quality standards (every soft-launch game):**
 1. **Non-overlapping logo kerning & line spacing:** stroke-aware glyph advance (`computeLetterLineLayout`) and
@@ -65,20 +70,21 @@ kerning math, coin bounce physics, and normalized layout ratios below.
 | Dark scrim (`#060912`) | `0 ms` | `233 ms` | alpha `0 -> 0.86`, swallows taps on gameplay behind |
 | Theme slap-impact splash FX | `0 ms` | `150–420 ms` | crest slap squash-stretch + micro-shake, radial flash, shockwave ring, spreading splash blotches + 20 pooled theme particles |
 | Logo line 1 letter-by-letter | `140 ms` | `140 ms`/char | `36 ms` stagger ("pıtır pıtır"), stroke-aware non-overlapping kerning, overshoot `2.35` |
+| Standalone `"Amazing!"` interstitial | `140 ms` | exits `1667–1833 ms` | Juicy Sort arched glossy praise interstitial **before** the end card (`32 ms` stagger, squash-stretch settle, idle float/sway, breathing halo, shine sweep; hidden once `cardLayer` opens; pass `celebrationShout: false` to disable) |
 | Background fireworks (Juicy Sort) | `167 ms` | loop (`460 ms`) | climbing rockets with curved tapered trails, 24-star 8-tone multi-color bursts & 20-star golden willow bursts, radial `FillGradient` flashes & 4-point glints |
 | Pre-end-card mechanic VFX pass 2 | `333 ms` | `100 ms` | second theme sweep across logo |
 | Logo line 2 letter-by-letter | `433 ms` | `140 ms`/char | `36 ms` stagger, guaranteed vertical clearance under line 1, overshoot `2.4` |
 | Framing swoosh ring + glint | `567 ms` | `200 ms` | ring scales `0.82 -> 1.00`; specular glint sweeps `733–866 ms` |
-| Deliberate logo exit + burst | `1667 ms` | `166 ms` | anticipation swell + counter-tilt (`66 ms`), whip-spin upward collapse + exit shockwave & particle burst (`100 ms`) |
-| Multi-bounce coin stack (`10` coins) | `1833 ms` | `726 ms` | staggered drop from above with gravity, 3-bounce restitution, squash-stretch, pile-clink reaction, bounce sparkle glints (`y = 0.509`) |
-| Arched `"Amazing!"` celebration shout | `1833 ms` | `280 ms`/char | Juicy Sort arched glossy praise banner (`32 ms` stagger, squash-stretch settle, idle float/sway, breathing halo, shine sweep; pass `celebrationShout: false` to hide) |
+| Deliberate logo & shout exit + burst | `1667 ms` | `166 ms` | anticipation swell + counter-tilt (`66 ms`), whip-spin upward collapse + exit shockwave & particle burst (`100 ms`) |
+| Always-3-stars row & balanced coin pile (`6` coins) | `1833 ms` | `726 ms` | always 3 bright earned stars (crisp high-res star art, pass `stars: 0` to hide) + 6 staggered dropping coins with gravity, 3-bounce restitution, squash-stretch, pile-clink reaction, randomized animated sparkle glints (`y = 0.509`) |
 | `"Level N"` / `"Completed"` title | `2200 ms` | `120 ms`/char | **both lines pop left-to-right concurrently**, `40 ms` stagger, non-overlapping kerning (`y = 0.172 / 0.258`) |
-| Live coin tally + reward count pop | `1833–2367 ms` | pop `67 ms` | live tally climbs as coins land/bounce; bold count pops at `2300 ms` (`y = 0.552`) + twinkling golden sparkles |
+| Live coin tally + reward count pop | `1833–2367 ms` | pop `67 ms` | live tally climbs as coins land/bounce; bold count pops at `2300 ms` (`y = 0.552`) + randomized twinkling golden glints |
 | Milestone icon / crate pop | `2500 ms` | `167 ms` | right-hand forged reward crate pops (`x = 0.795`, `y = 0.692`) |
 | Milestone progress bar reveal | `2700 ms` | `133 ms` | pill track expands right-to-left (`scaleX 0 -> 1`) out from crate |
-| Primary `"Continue"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`), interactive after pop |
+| Primary `"Continue"` / `"Claim"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`): `Continue` (levels 1–3 direct-next) -> `Claim` (level 4+ collects coins to top-left HUD pill and returns to Home) |
 | Optional `"Watch ad: 2x"` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always labelled `"Watch ad: ..."` |
 | Milestone fill increment | `3333 ms` | `134 ms` | bar slides `from -> to` (e.g. `8/10 -> 9/10`) with crate glow pulse |
+| Pooled coin-to-HUD-pill flight (`flyCoinsToHud`) | on Claim | `~750 ms` | coins arc from the pile to top-left `hudCoinTarget` with trailing glints, pitir-pitir SFX hooks (`onCoinFlySfx` / `onHudCoinImpact`), and single-shape radial glow + pill punch on each hit |
 
 ## 3. Game-specific pre-end-card logo transition & forged-asset skinning
 

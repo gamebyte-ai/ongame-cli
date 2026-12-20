@@ -11,7 +11,7 @@
  *  Both honour setReducedMotion(true) and perform zero per-frame allocations inside update(dt).
  */
 import * as PIXI from 'pixi.js';
-import { easeOutQuad, resolveStudioTheme, type StudioThemeId } from './studioKitTheme.js';
+import { easeOutQuad, resolveStudioTheme, studioCoinNode, type StudioThemeId } from './studioKitTheme.js';
 
 /** Eight vivid firework burst colours measured from Juicy Sort (src/view/party.ts). */
 export const STUDIO_FIREWORK_TONES: readonly number[] = Object.freeze([
@@ -770,6 +770,221 @@ export class StudioCelebrationShout extends PIXI.Container {
     this.faceFill?.destroy();
     this.shineFill?.destroy();
     this.haloFill = this.faceFill = this.shineFill = null;
+    super.destroy(options ?? { children: true });
+  }
+}
+
+export type StudioCoinFlySfxCue = 'coin-count-chime' | 'coin-hit-hud';
+
+export interface StudioCoinFlyOptions {
+  /** Balanced number of flying coins (default 6, clamped 3..8 so the flight stays crisp and readable). */
+  count?: number;
+  /** Optional forged circular front-facing coin texture; defaults to drawStudioCoinIcon. */
+  coinTexture?: PIXI.Texture;
+  /** Display diameter in px (default 30). */
+  coinSize?: number;
+  /** Delay between staggered launches in seconds (default 0.055 for rapid pitir-pitir cadence). */
+  stagger?: number;
+  /** Flight duration per coin in seconds (default 0.52). */
+  duration?: number;
+  /** Theme id used by the circular fallback coin. */
+  theme?: StudioThemeId;
+}
+
+export interface StudioCoinFlyLaunchParams {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  count?: number;
+  onPlaySfx?: (cue: StudioCoinFlySfxCue, index: number, total: number) => void;
+  onArrive?: (index: number, total: number) => void;
+  onComplete?: () => void;
+}
+
+interface FlyingCoin {
+  node: PIXI.Container;
+  glint: PIXI.Graphics;
+  active: boolean;
+  launched: boolean;
+  delay: number;
+  t: number;
+  dur: number;
+  x0: number;
+  y0: number;
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  baseScale: number;
+}
+
+const MAX_FLY_COINS = 8;
+
+function quadBezier(p0: number, pc: number, p1: number, t: number): number {
+  const inv = 1 - t;
+  return inv * inv * p0 + 2 * inv * t * pc + t * t * p1;
+}
+
+/** Balanced end-card coin flight to the HUD coin pill with trailing 4-point sparkle glints and pitir-pitir SFX hooks.
+ *  Zero per-frame allocations inside update(dt). Honours setReducedMotion(true). */
+export class StudioCoinFly extends PIXI.Container {
+  private readonly coins: FlyingCoin[] = [];
+  private readonly defaultCount: number;
+  private readonly stagger: number;
+  private readonly duration: number;
+  private reduced = false;
+  private running = false;
+  private total = 0;
+  private remaining = 0;
+  private onPlaySfx?: (cue: StudioCoinFlySfxCue, index: number, total: number) => void;
+  private onArrive?: (index: number, total: number) => void;
+  private onComplete?: () => void;
+
+  public constructor(opts: StudioCoinFlyOptions = {}) {
+    super();
+    this.label = 'studio-coin-fly';
+    this.eventMode = 'none';
+    this.defaultCount = Math.max(3, Math.min(MAX_FLY_COINS, Math.round(opts.count ?? 6)));
+    this.stagger = Math.max(0.025, opts.stagger ?? 0.055);
+    this.duration = Math.max(0.22, opts.duration ?? 0.52);
+    const coinSize = Math.max(18, opts.coinSize ?? 30);
+
+    for (let i = 0; i < MAX_FLY_COINS; i++) {
+      const glint = new PIXI.Graphics().star(0, 0, 4, 1, 0.25).fill(0xfffbe6);
+      glint.visible = false;
+      this.addChild(glint);
+
+      const node = studioCoinNode(coinSize, opts.coinTexture, opts.theme);
+      node.visible = false;
+      this.addChild(node);
+
+      this.coins.push({
+        node, glint, active: false, launched: false, delay: 0, t: 0, dur: this.duration,
+        x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0, baseScale: node.scale.x,
+      });
+    }
+  }
+
+  public get isFlying(): boolean {
+    return this.running;
+  }
+
+  public setReducedMotion(reduced: boolean): void {
+    this.reduced = reduced;
+  }
+
+  private finishLaunch(): void {
+    const done = this.onComplete;
+    this.onPlaySfx = undefined;
+    this.onArrive = undefined;
+    this.onComplete = undefined;
+    done?.();
+  }
+
+  /** Launches a staggered arc of sparkling coins from (fromX, fromY) to the HUD pill (toX, toY). */
+  public launch(params: StudioCoinFlyLaunchParams): void {
+    const total = Math.max(3, Math.min(MAX_FLY_COINS, Math.round(params.count ?? this.defaultCount)));
+    this.total = total;
+    this.onPlaySfx = params.onPlaySfx;
+    this.onArrive = params.onArrive;
+    this.onComplete = params.onComplete;
+
+    if (this.reduced) {
+      this.running = false;
+      this.remaining = 0;
+      for (const c of this.coins) {
+        c.active = false;
+        c.node.visible = false;
+        c.glint.visible = false;
+      }
+      this.onPlaySfx?.('coin-hit-hud', total - 1, total);
+      this.onArrive?.(total - 1, total);
+      this.finishLaunch();
+      return;
+    }
+
+    this.running = true;
+    this.remaining = total;
+    for (let i = 0; i < MAX_FLY_COINS; i++) {
+      const c = this.coins[i];
+      if (i >= total) {
+        c.active = false;
+        c.node.visible = false;
+        c.glint.visible = false;
+        continue;
+      }
+      const spread = (i - (total - 1) * 0.5) * 14;
+      const arcSide = (i % 2 === 0 ? -1 : 1) * (36 + (i % 3) * 18);
+      c.active = true;
+      c.launched = false;
+      c.delay = i * this.stagger;
+      c.t = 0;
+      c.dur = this.duration + (i % 2) * 0.04;
+      c.x0 = params.fromX + spread;
+      c.y0 = params.fromY + ((i % 3) - 1) * 8;
+      c.x1 = params.toX;
+      c.y1 = params.toY;
+      c.cx = (c.x0 + c.x1) * 0.5 + arcSide;
+      c.cy = Math.min(c.y0, c.y1) - 56 - (i % 3) * 18;
+      c.node.visible = false;
+      c.glint.visible = false;
+    }
+  }
+
+  public update(dt: number): void {
+    if (!this.running) return;
+    const step = Math.max(0, Math.min(0.05, dt));
+    for (let i = 0; i < this.total; i++) {
+      const c = this.coins[i];
+      if (!c.active) continue;
+      if (c.delay > 0) {
+        c.delay -= step;
+        if (c.delay > 0) continue;
+      }
+      if (!c.launched) {
+        c.launched = true;
+        c.node.visible = true;
+        c.glint.visible = true;
+        this.onPlaySfx?.('coin-count-chime', i, this.total);
+      }
+      c.t += step;
+      const raw = Math.min(1, c.t / c.dur);
+      const u = easeOutQuad(raw);
+      const pop = 1 + Math.sin(raw * Math.PI) * 0.22;
+      c.node.position.set(quadBezier(c.x0, c.cx, c.x1, u), quadBezier(c.y0, c.cy, c.y1, u));
+      c.node.scale.set(c.baseScale * pop);
+      c.node.rotation = raw * 0.65 * (i % 2 === 0 ? 1 : -1);
+
+      // Trailing sparkle glint slightly behind the flying coin
+      const uTrail = Math.max(0, u - 0.1);
+      c.glint.position.set(quadBezier(c.x0, c.cx, c.x1, uTrail), quadBezier(c.y0, c.cy, c.y1, uTrail));
+      const twinkle = Math.sin(raw * Math.PI * 3) * 0.5 + 0.5;
+      c.glint.scale.set(4 + twinkle * 7);
+      c.glint.rotation = raw * 5 + i;
+      c.glint.alpha = (1 - raw * 0.45) * (0.45 + twinkle * 0.55);
+
+      if (raw >= 1) {
+        c.active = false;
+        c.node.visible = false;
+        c.glint.visible = false;
+        this.remaining--;
+        this.onPlaySfx?.('coin-hit-hud', i, this.total);
+        this.onArrive?.(i, this.total);
+      }
+    }
+
+    if (this.remaining <= 0) {
+      this.running = false;
+      this.finishLaunch();
+    }
+  }
+
+  public override destroy(options?: PIXI.DestroyOptions): void {
+    this.running = false;
+    this.onPlaySfx = undefined;
+    this.onArrive = undefined;
+    this.onComplete = undefined;
     super.destroy(options ?? { children: true });
   }
 }
