@@ -41,21 +41,25 @@ single assets, effects and additions to an already finished game.
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.
-- [2D scenes with placed objects](scene-composition.md): generate every object at the scene's camera
-  angle and never skew a flat sprite; ground each object on a real surface with a contact shadow;
-  covered objects cannot be tapped (`scene-stack.ts`); every level is a new place; never crop the background.
-- [Physics feel](physics-feel.md): nothing passes through or shakes at rest; cloth is heavy and settles;
-  containers push an item gently in and show what they hold; bending meshes get edge loops; pulls flow
-  as one continuous stream.
+- [2D scenes with placed objects](scene-composition.md): **game-specific** — apply only where the
+  game uses perspective 2D scenes with placed objects (matched angle, grounded surfaces, covered-tap
+  blocking via `scene-stack.ts`, new places per level, uncropped frames); see each section's
+  `Applies when` and `Why (game goal)` before adopting or skipping.
+- [Physics feel](physics-feel.md): **game-specific** — apply only where physical contact, heavy
+  cloth, packing containers, deformable meshes or continuous pulls fit the game's feel; see each
+  section's `Applies when` and `Why (game goal)` before adopting or adapting.
 - **Forge by default, prototypes included:** make every new visual and sound with onGame Forge
-  (`forge_request`, `forge_batch`, `sound_request`) without asking first. Draw art in code only when
-  the user asks for that, or a simple template build reuses the template's own assets. Forge use within
-  the user's plan is expected spend, not a question.
+  (`forge_request`, `forge_batch`, `sound_request`) without asking first. **Applies when:** the game
+  needs new visual or audio assets (prototypes included); skip when the user asks for code-drawn
+  art, a simple template build reuses its template's own assets, or an abstract/geometric/procedural
+  visual style is itself the game's design goal. **Why (game goal):** real forged visuals and audio
+  let the player judge the game's actual feel from the first build instead of grey placeholders, and
+  Forge use within the user's plan is expected spend.
 - [Sound coverage and music](sound.md): every interactive object has at least 2 sounds, walking,
   movement and level transitions have sounds, and menu and play each have a seamless looping track
   with smooth transitions, uninterrupted End-Card/claim audio, and independent Music/SFX toggles.
-  A continuous action plays one start-loop-stop sound, never a one-shot per step.
-  Run the coverage count for store builds.
+  For sustained continuous actions (not discrete tap/step beats), play one start-loop-stop sound
+  instead of repeating a one-shot per step. Run the coverage count for store builds.
 
 Every coin reward plays a chime during the end-card coin count-up (`coin-count-chime`) and a
 coin-hit sound plus light haptic pulse whenever a coin lands on the HUD coin counter
@@ -74,7 +78,8 @@ or publish time running store-only verification suites (`playOnboarding`, `visua
 `visual_reference_register`, full `sound-coverage.mjs` or `economy-check.mjs` audits) unless preparing a
 store build or explicitly asked; tell the user which ones the game does not meet yet, then finish and
 publish. Never refuse a publish over them. Exception: 2D scenes, physics feel, Forge by default and the
-start-loop-stop sound are how the game is built, not checks, so they apply to prototypes too.
+start-loop-stop sound are how the game is built, not checks, so they apply to prototypes too whenever
+they match the game's genre and design goal.
 
 Games are mobile first. Desktop checks (keyboard play, desktop layout) are advice only; waive them in
 `play_gate` with the reason. When the user asks to skip a check, skip or waive it and say so.

@@ -13,8 +13,8 @@
       "lines": 29
     },
     "asset-anchor": {
-      "sha256": "bf370ec52282ae7a738a3710dc766758ad197630a60e6d64c67139c3191d5d5b",
-      "bytes": 4431,
+      "sha256": "4fdbb382feef0f0fa6fab2fc2bc52d66057abf794dbffdfcf836eae806e54cb6",
+      "bytes": 4480,
       "lines": 63
     },
     "character-cloth": {
@@ -53,8 +53,8 @@
       "lines": 101
     },
     "game-concept": {
-      "sha256": "f30fdae0aac04b21679fc5ef988581a2752c6249e34486811f9fc76f32714f7b",
-      "bytes": 4066,
+      "sha256": "55497887f5831083b47cccb71e8f5e31c88cf1a0b6ed5dd4a00c0650eb849c9a",
+      "bytes": 4097,
       "lines": 52
     },
     "game-design": {
@@ -78,9 +78,9 @@
       "lines": 74
     },
     "intake": {
-      "sha256": "8fa763c587dadf9eb6de6bb55de6b4c8ddf393ccf2ace04eacb478dbbb791864",
-      "bytes": 18561,
-      "lines": 230
+      "sha256": "d071bb94f4e8c4bfe7442d5afb6fcc3ddfcc42cbcacd8e625042b63e512d3910",
+      "bytes": 18649,
+      "lines": 231
     },
     "juice": {
       "sha256": "52b3109d59a89d9cf485404ed8e1ee6583e37f3caf72eba46a2e5924c0456b7d",
