@@ -495,7 +495,7 @@ class GlossyPillButton extends PIXI.Container {
     this.visible = s > 0.01;
   }
 
-  public layout(w: number, h: number): void {
+  public layoutButton(w: number, h: number): void {
     this.buttonWidth = w;
     const lip = Math.round(h * 0.12);
     if (this.faceSprite) {
@@ -2420,9 +2420,9 @@ export class SoftLaunchEndCard extends PIXI.Container {
     }
 
     this.continueButton.position.set(L.cx, L.ctaY);
-    this.continueButton.layout(L.ctaWidth, L.ctaHeight);
+    this.continueButton.layoutButton(L.ctaWidth, L.ctaHeight);
     this.watchAdButton.position.set(L.cx, L.secondaryCtaY);
-    this.watchAdButton.layout(L.secondaryCtaWidth, L.secondaryCtaHeight);
+    this.watchAdButton.layoutButton(L.secondaryCtaWidth, L.secondaryCtaHeight);
     if (this.currentOptions) this.configureCelebrationShout(this.currentOptions);
     this.lastFillDrawn = -1;
   }
