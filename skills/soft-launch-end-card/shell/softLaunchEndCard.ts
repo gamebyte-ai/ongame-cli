@@ -34,7 +34,9 @@ import {
   evaluateLetterPop,
   evaluateLogoIntro,
   evaluateRewardTally,
+  resolveSoftLaunchWinFlow,
   segmentProgress,
+  softLaunchCtaLabelForFlow,
   type CoinDropState,
   type EndCardEvalOptions,
   type EndCardInsets,
@@ -42,6 +44,7 @@ import {
   type EndCardState,
   type LetterPopState,
   type LogoIntroState,
+  type SoftLaunchWinFlowMode,
 } from './endCardChoreography.js';
 
 export const SOFT_LAUNCH_FONT = '"onGame Curve", "Lilita One", "Fredoka", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
@@ -197,6 +200,15 @@ export interface SoftLaunchEndCardSlots {
   preEndCard?: PreEndCardTransition;
 }
 
+export interface SoftLaunchHudCoinTarget {
+  /** Target X in end-card coordinates (top-left HUD coin pill center). */
+  x: number;
+  /** Target Y in end-card coordinates (top-left HUD coin pill center). */
+  y: number;
+  /** Optional HUD coin pill container to scale-punch on every coin arrival. */
+  chip?: PIXI.Container;
+}
+
 export interface SoftLaunchEndCardOptions {
   level: number;
   rewardCoins: number;
@@ -204,9 +216,13 @@ export interface SoftLaunchEndCardOptions {
   titleLine1?: string;
   /** Override bottom title line (default: "Completed"). */
   titleLine2?: string;
-  /** Override CTA text (default: "Continue"). */
+  /** Override CTA text (default: "Continue" for early levels 1..3, "Claim" from level 4+ per Cube Land flow). */
   continueLabel?: string;
-  /** Optional 3-star rating for games that score stars. */
+  /** Post-win flow override ('next-level' for early onboarding levels, 'claim-home' thereafter). */
+  flowMode?: SoftLaunchWinFlowMode;
+  /** Override the early direct-next threshold (default: SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL = 3). */
+  directNextUntilLevel?: number;
+  /** Star display on win: defaults to 3 bright earned stars (never partial 1-2 stars on win). Pass 0 to hide stars. */
   stars?: 0 | 1 | 2 | 3;
   /** Optional milestone progress bar (e.g. `{ from: 8, to: 9, total: 10 }`). */
   milestone?: MilestoneProgress;
@@ -214,8 +230,14 @@ export interface SoftLaunchEndCardOptions {
   watchAdOffer?: WatchAdOffer;
   /** Optional logo configuration when using the built-in DimensionalLogoIntro. */
   logo?: DimensionalLogoOptions;
-  /** Arched Juicy Sort celebration shout above the title (default: "Amazing!"; pass false to hide). */
+  /** Separate Phase 1 pre-end-card animated celebration interstitial (default: "Amazing!"; pass false to hide). */
   celebrationShout?: string | false;
+  /** Optional top-left HUD coin pill target: flies pooled coins with sparkles, pitir-pitir SFX, and HUD punch on CTA tap. */
+  hudCoinTarget?: SoftLaunchHudCoinTarget;
+  /** Rapid pitir-pitir collect SFX callback fired on each flying coin launch and HUD pill impact. */
+  onCoinFlySfx?: (cue: 'coin-count-chime' | 'coin-hit-hud', index: number, total: number) => void;
+  /** Called on each coin arrival at the HUD coin pill (e.g. to tick the displayed coin balance). */
+  onHudCoinImpact?: (index: number, total: number) => void;
   /** Start in reduced-motion mode. */
   reducedMotion?: boolean;
 }
@@ -1039,9 +1061,18 @@ export class CelebrationShoutBanner extends PIXI.Container {
     this.halo.scale.set(Math.max(0.75, (this.wordSpan + 70) / 256), Math.max(0.7, fontSize / 40));
   }
 
-  public update(elapsedMs: number, startMs: number, active: boolean, reducedMotion: boolean): void {
+  public update(
+    elapsedMs: number,
+    startMs: number,
+    active: boolean,
+    reducedMotion: boolean,
+    exitStartMs?: number,
+    exitEndMs?: number,
+  ): void {
     if (!active || this.activeLen === 0) {
       this.visible = false;
+      this.alpha = 1;
+      this.scale.set(1);
       this.lettersSettled = false;
       return;
     }
@@ -1051,6 +1082,18 @@ export class CelebrationShoutBanner extends PIXI.Container {
       this.lettersSettled = false;
       return;
     }
+    const hasExit = !reducedMotion && exitStartMs !== undefined && exitEndMs !== undefined && exitEndMs > exitStartMs;
+    if (hasExit && elapsedMs >= exitEndMs) {
+      this.visible = false;
+      this.alpha = 1;
+      this.scale.set(1);
+      return;
+    }
+    const ep = hasExit && elapsedMs > exitStartMs
+      ? segmentProgress(elapsedMs, exitStartMs, exitEndMs - exitStartMs)
+      : 0;
+    this.alpha = 1 - ep;
+    this.scale.set(1 + 0.14 * ep);
     if (reducedMotion !== this.lastReduced) {
       this.lastReduced = reducedMotion;
       this.lettersSettled = false;
@@ -1654,6 +1697,40 @@ export class DimensionalLogoIntro implements PreEndCardTransition {
   }
 }
 
+interface CoinGlintSlot {
+  node: PIXI.Graphics;
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+  maxScale: number;
+  rot: number;
+  spin: number;
+}
+
+function quadBezier(p0: number, pc: number, p1: number, t: number): number {
+  const inv = 1 - t;
+  return inv * inv * p0 + 2 * inv * t * pc + t * t * p1;
+}
+
+interface FlyCoinSlot {
+  node: PIXI.Container;
+  glint: PIXI.Graphics;
+  baseScale: number;
+  active: boolean;
+  launched: boolean;
+  delay: number;
+  age: number;
+  dur: number;
+  x0: number;
+  y0: number;
+  cx: number;
+  cy: number;
+  x1: number;
+  y1: number;
+  spin: number;
+}
+
 /** Reusable soft-launch standard end card matching com.pg.slice (v_332x520b & v_wro3lhza). */
 export class SoftLaunchEndCard extends PIXI.Container {
   public onContinue: () => void = () => {};
@@ -1663,6 +1740,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly preEndCardHost = new PIXI.Container();
   private readonly cardLayer = new PIXI.Container();
   private readonly celebrationShout: CelebrationShoutBanner;
+  private readonly coinFlyLayer = new PIXI.Container();
   private readonly cardFrameHost: PIXI.Container | null;
   private readonly titleLine1 = new LetterPopLine();
   private readonly titleLine2 = new LetterPopLine();
@@ -1673,7 +1751,9 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly coinNodes: PIXI.Container[] = [];
   private readonly coinBaseScales: number[] = [];
   private readonly coinBounceGlints: PIXI.Graphics[] = [];
-  private readonly sparkleNodes: PIXI.Graphics[] = [];
+  private readonly sparkleSlots: CoinGlintSlot[] = [];
+  private readonly flyCoins: FlyCoinSlot[] = [];
+  private readonly hudImpactGlow = new PIXI.Graphics();
   private readonly rewardText: PIXI.Text;
   private readonly milestoneLayer = new PIXI.Container();
   private readonly milestoneTrack = new PIXI.Graphics();
@@ -1688,9 +1768,11 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private readonly fontFamily: string;
   private readonly palette: ResolvedSoftLaunchPalette;
   private readonly titleGrad: PIXI.FillGradient;
+  private readonly coinFaceGrad: PIXI.FillGradient | null;
   private readonly barFillGrad: PIXI.FillGradient;
   private readonly crateGrad: PIXI.FillGradient | null;
   private readonly milestoneGlowGrad: PIXI.FillGradient;
+  private readonly hudImpactGlowGrad: PIXI.FillGradient;
 
   private readonly evalOptsScratch: EndCardEvalOptions = {};
   private readonly coinScratch: CoinDropState = {
@@ -1727,6 +1809,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private lastLogoOptions: DimensionalLogoOptions | undefined;
   private readonly slots: SoftLaunchEndCardSlots;
   private currentOptions: SoftLaunchEndCardOptions | null = null;
+  private resolvedFlowMode: SoftLaunchWinFlowMode = 'direct-next';
   private layoutData: EndCardLayout = computeEndCardLayout(390, 844);
   private layoutDirty = true;
   private elapsedMs = 0;
@@ -1741,11 +1824,19 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private lastMilestoneLabel = '';
   private lastRewardShown = -1;
   private titleBuiltFontSize = 0;
+  private coinFlyActive = false;
+  private coinFlyTarget: SoftLaunchHudCoinTarget | null = null;
+  private coinFlyTargetBaseScaleX = 1;
+  private coinFlyTargetBaseScaleY = 1;
+  private coinFlyArrivedCount = 0;
+  private coinFlyOnComplete: (() => void) | null = null;
+  private hudPunchT = 0;
+  private hudGlowT = 0;
+  private sparkleSeedCounter = 1;
 
   private static readonly BOUNCE_GLINT_COUNT = 6;
-  private static readonly SPARKLE_OFFSETS: readonly (readonly [number, number])[] = [
-    [-62, -16], [58, -20], [-20, -40], [26, -38], [-52, 26], [54, 24],
-  ];
+  private static readonly SPARKLE_POOL_COUNT = 6;
+  private static readonly FLY_COIN_COUNT = 6;
 
   public constructor(slots: SoftLaunchEndCardSlots = {}) {
     super();
@@ -1756,10 +1847,12 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.visible = false;
 
     this.titleGrad = makeVerticalGradient(this.palette.goldTop, this.palette.goldMid);
+    this.coinFaceGrad = slots.coinTexture ? null : makeVerticalGradient(this.palette.goldTop, this.palette.goldDeep);
     this.barFillGrad = makeVerticalGradient(this.palette.greenTop, this.palette.greenDeep);
     this.crateGrad = slots.milestoneIcon ? null : makeVerticalGradient(this.palette.crateTop, this.palette.crateDeep);
     this.defaultMilestoneIcon = slots.milestoneIcon ? null : new PIXI.Graphics();
     this.milestoneGlowGrad = makeRadialGlow('130, 220, 255', 0.85);
+    this.hudImpactGlowGrad = makeRadialGlow('255, 224, 102', 0.85);
 
     this.scrim.eventMode = 'static'; // swallows taps on gameplay behind the end card
     this.rewardText = new PIXI.Text({
@@ -1794,7 +1887,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
       lipColor: this.palette.greenLip,
       textColor: this.palette.white,
     });
-    this.continueButton.onPress = () => this.onContinue();
+    this.continueButton.onPress = () => this.handleContinuePress();
     this.watchAdButton = new GlossyPillButton('Watch ad: 2x', 'blue', {
       texture: slots.watchAdButtonTexture,
       fontFamily: this.fontFamily,
@@ -1808,6 +1901,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
 
     this.buildPooledStars();
     this.buildPooledCoins();
+    this.buildPooledFlyCoins();
     this.buildMilestoneParts();
 
     this.cardLayer.sortableChildren = Boolean(slots.cardFrame);
@@ -1830,7 +1924,28 @@ export class SoftLaunchEndCard extends PIXI.Container {
       this.cardFrameHost = null;
     }
     this.celebrationShout = new CelebrationShoutBanner(this.fontFamily);
-    this.addChild(this.scrim, this.fireworks, this.preEndCardHost, this.cardLayer, this.celebrationShout);
+    this.coinFlyLayer.label = 'soft-launch-coin-fly';
+    this.addChild(this.scrim, this.fireworks, this.preEndCardHost, this.cardLayer, this.celebrationShout, this.coinFlyLayer);
+  }
+
+  private drawCircularCoinFallback(radius = 18): PIXI.Graphics {
+    // Strictly front-facing circular gold coin (never a stretched ellipse).
+    return new PIXI.Graphics()
+      .circle(0, 0, radius)
+      .fill(this.coinFaceGrad ?? this.palette.goldTop)
+      .stroke({ width: 2.5, color: this.palette.goldDeep })
+      .circle(0, 0, radius * 0.76)
+      .stroke({ width: 1.5, color: this.palette.goldTop, alpha: 0.72 })
+      .star(0, 0, 4, radius * 0.44, radius * 0.18)
+      .fill({ color: 0xffffff, alpha: 0.55 });
+  }
+
+  private createCoinNode(diameter: number, fallbackRadius: number): { node: PIXI.Container; baseScale: number } {
+    if (this.slots.coinTexture) {
+      const fitted = createFittedSprite(this.slots.coinTexture, diameter, diameter);
+      return { node: fitted.sprite, baseScale: fitted.baseScale };
+    }
+    return { node: this.drawCircularCoinFallback(fallbackRadius), baseScale: 1 };
   }
 
   private buildPooledStars(): void {
@@ -1855,24 +1970,26 @@ export class SoftLaunchEndCard extends PIXI.Container {
     }
   }
 
+  private resetSparkleSlot(slot: CoinGlintSlot, initial: boolean): void {
+    const s = this.sparkleSeedCounter++;
+    const r1 = fwRand(s * 2.3 + 0.7);
+    const r2 = fwRand(s * 4.1 + 1.9);
+    const r3 = fwRand(s * 6.7 + 3.1);
+    const r4 = fwRand(s * 8.9 + 5.3);
+    const delay = initial ? r4 * 0.55 : 0.14 + r4 * 0.58;
+    slot.x = (r1 - 0.5) * 108;
+    slot.y = -32 + r2 * 62;
+    slot.life = 0.42 + r3 * 0.34;
+    slot.age = -delay;
+    slot.maxScale = 0.55 + r1 * 0.65;
+    slot.rot = r2 * Math.PI;
+    slot.spin = (r3 > 0.5 ? 1 : -1) * (1.2 + r4 * 1.4);
+    slot.node.visible = false;
+  }
+
   private buildPooledCoins(): void {
     for (let i = 0; i < COIN_STACK_LAYOUT.length; i++) {
-      let node: PIXI.Container;
-      let baseScale = 1;
-      if (this.slots.coinTexture) {
-        const fitted = createFittedSprite(this.slots.coinTexture, 38, 38);
-        node = fitted.sprite;
-        baseScale = fitted.baseScale;
-      } else {
-        node = new PIXI.Graphics()
-          .ellipse(0, 4, 22, 11)
-          .fill(SOFT_LAUNCH_PALETTE.goldDeep)
-          .ellipse(0, 0, 22, 11)
-          .fill(SOFT_LAUNCH_PALETTE.goldTop)
-          .stroke({ width: 2, color: SOFT_LAUNCH_PALETTE.goldDeep })
-          .ellipse(-3, -2, 12, 5)
-          .fill({ color: 0xffffff, alpha: 0.35 });
-      }
+      const { node, baseScale } = this.createCoinNode(38, 18);
       node.visible = false;
       this.coinNodes.push(node);
       this.coinBaseScales.push(baseScale);
@@ -1884,11 +2001,33 @@ export class SoftLaunchEndCard extends PIXI.Container {
       this.coinBounceGlints.push(glint);
       this.coinsLayer.addChild(glint);
     }
-    for (let i = 0; i < SoftLaunchEndCard.SPARKLE_OFFSETS.length; i++) {
-      const sp = new PIXI.Graphics().star(0, 0, 4, 8, 2.5).fill(SOFT_LAUNCH_PALETTE.goldTop);
+    for (let i = 0; i < SoftLaunchEndCard.SPARKLE_POOL_COUNT; i++) {
+      const sp = new PIXI.Graphics().star(0, 0, 4, 9, 2.8).fill(i % 2 === 0 ? SOFT_LAUNCH_PALETTE.white : SOFT_LAUNCH_PALETTE.goldTop);
       sp.visible = false;
-      this.sparkleNodes.push(sp);
+      const slot: CoinGlintSlot = {
+        node: sp, x: 0, y: 0, age: 0, life: 0.5, maxScale: 1, rot: 0, spin: 1.4,
+      };
+      this.resetSparkleSlot(slot, true);
+      this.sparkleSlots.push(slot);
       this.coinsLayer.addChild(sp);
+    }
+  }
+
+  private buildPooledFlyCoins(): void {
+    this.hudImpactGlow.circle(0, 0, 40).fill(this.hudImpactGlowGrad);
+    this.hudImpactGlow.visible = false;
+    this.coinFlyLayer.addChild(this.hudImpactGlow);
+    for (let i = 0; i < SoftLaunchEndCard.FLY_COIN_COUNT; i++) {
+      const { node, baseScale } = this.createCoinNode(30, 15);
+      node.visible = false;
+      const glint = new PIXI.Graphics().star(0, 0, 4, 8, 2.4).fill(SOFT_LAUNCH_PALETTE.white);
+      glint.visible = false;
+      this.coinFlyLayer.addChild(glint, node);
+      this.flyCoins.push({
+        node, glint, baseScale, active: false, launched: false,
+        delay: 0, age: 0, dur: 0.44,
+        x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0, spin: 0,
+      });
     }
   }
 
@@ -1904,6 +2043,18 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.milestoneLayer.addChild(this.milestoneTrack, this.milestoneFill, this.milestoneText, this.milestoneIconHost);
   }
 
+  private usesStandaloneAmazingInterstitial(options: SoftLaunchEndCardOptions): boolean {
+    return !this.slots.preEndCard && !options.logo && options.celebrationShout !== false;
+  }
+
+  private clearOwnedPreEndCard(): void {
+    if (this.preEndCard) {
+      this.preEndCard.destroy?.();
+      this.preEndCard = null;
+    }
+    this.preEndCardHost.removeChildren();
+  }
+
   private ensurePreEndCard(options: SoftLaunchEndCardOptions): void {
     if (this.slots.preEndCard) {
       if (this.preEndCard !== this.slots.preEndCard) {
@@ -1913,14 +2064,15 @@ export class SoftLaunchEndCard extends PIXI.Container {
       }
       return;
     }
+    if (this.usesStandaloneAmazingInterstitial(options)) {
+      this.clearOwnedPreEndCard();
+      this.lastLogoOptions = undefined;
+      return;
+    }
     if (this.preEndCard && this.lastLogoOptions === options.logo) {
       return;
     }
-    if (this.preEndCard && this.preEndCard !== this.slots.preEndCard) {
-      this.preEndCard.destroy?.();
-      this.preEndCard = null;
-    }
-    this.preEndCardHost.removeChildren();
+    this.clearOwnedPreEndCard();
     this.lastLogoOptions = options.logo;
     const logoOpts = options.logo
       ? { fontFamily: this.fontFamily, ...options.logo }
@@ -1937,6 +2089,166 @@ export class SoftLaunchEndCard extends PIXI.Container {
     return this.running;
   }
 
+  /** Resolved post-win flow: 'direct-next' for early onboarding levels (1..3), 'claim-to-home' from level 4+. */
+  public get flowMode(): SoftLaunchWinFlowMode {
+    return this.resolvedFlowMode;
+  }
+
+  private handleContinuePress(): void {
+    if (this.coinFlyActive) return;
+    const opts = this.currentOptions;
+    if (opts?.hudCoinTarget && opts.rewardCoins > 0) {
+      this.continueButton.setInteractive(false);
+      this.watchAdButton.setInteractive(false);
+      this.flyCoinsToHud(opts.hudCoinTarget, () => this.onContinue());
+      return;
+    }
+    this.onContinue();
+  }
+
+  /** Flies pooled gold coins from the end-card pile to the top-left HUD coin pill with sparkles,
+   *  rapid pitir-pitir collect SFX, and punchy scale/glow HUD pill feedback on each arrival. */
+  public flyCoinsToHud(target: SoftLaunchHudCoinTarget, onComplete?: () => void): void {
+    const opts = this.currentOptions;
+    const count = this.flyCoins.length;
+    this.coinFlyTarget = target;
+    this.coinFlyTargetBaseScaleX = target.chip ? target.chip.scale.x : 1;
+    this.coinFlyTargetBaseScaleY = target.chip ? target.chip.scale.y : 1;
+    this.coinFlyOnComplete = onComplete ?? null;
+    this.coinFlyArrivedCount = 0;
+
+    if (this.reducedMotion) {
+      this.coinFlyActive = false;
+      for (let i = 0; i < count; i++) {
+        opts?.onCoinFlySfx?.('coin-count-chime', i, count);
+        opts?.onCoinFlySfx?.('coin-hit-hud', i, count);
+        opts?.onHudCoinImpact?.(i, count);
+      }
+      const done = this.coinFlyOnComplete;
+      this.coinFlyOnComplete = null;
+      done?.();
+      return;
+    }
+
+    const L = this.layoutData;
+    const originX = L.cx;
+    const originY = L.coinsY;
+    this.coinFlyActive = true;
+    for (let i = 0; i < count; i++) {
+      const slot = this.flyCoins[i];
+      const layoutSlot = COIN_STACK_LAYOUT[i % COIN_STACK_LAYOUT.length];
+      const sx = originX + layoutSlot.x * L.scale;
+      const sy = originY + layoutSlot.y * L.scale;
+      const spread = (i - (count - 1) * 0.5) * 28 * L.scale;
+      slot.active = true;
+      slot.launched = false;
+      slot.delay = i * 0.055;
+      slot.age = 0;
+      slot.dur = 0.42 + (i % 3) * 0.03;
+      slot.x0 = sx;
+      slot.y0 = sy;
+      slot.x1 = target.x;
+      slot.y1 = target.y;
+      slot.cx = (sx + target.x) * 0.5 + spread;
+      slot.cy = Math.min(sy, target.y) - 70 * L.scale;
+      slot.spin = (i % 2 === 0 ? 1 : -1) * 7.5;
+      slot.node.visible = false;
+      slot.glint.visible = false;
+    }
+  }
+
+  private resetCoinFly(): void {
+    if (this.coinFlyTarget?.chip && this.hudPunchT > 0) {
+      this.coinFlyTarget.chip.scale.set(this.coinFlyTargetBaseScaleX, this.coinFlyTargetBaseScaleY);
+    }
+    this.coinFlyActive = false;
+    this.coinFlyArrivedCount = 0;
+    this.coinFlyTarget = null;
+    this.coinFlyOnComplete = null;
+    this.hudPunchT = 0;
+    this.hudGlowT = 0;
+    this.hudImpactGlow.visible = false;
+    for (const slot of this.flyCoins) {
+      slot.active = false;
+      slot.launched = false;
+      slot.node.visible = false;
+      slot.glint.visible = false;
+    }
+  }
+
+  private updateCoinFly(dtSec: number): void {
+    if (this.hudPunchT > 0) {
+      this.hudPunchT = Math.max(0, this.hudPunchT - dtSec / 0.18);
+      if (this.coinFlyTarget?.chip) {
+        const boost = 1 + 0.18 * Math.sin(this.hudPunchT * Math.PI);
+        this.coinFlyTarget.chip.scale.set(this.coinFlyTargetBaseScaleX * boost, this.coinFlyTargetBaseScaleY * boost);
+      }
+    }
+    if (this.hudGlowT > 0) {
+      this.hudGlowT = Math.max(0, this.hudGlowT - dtSec / 0.24);
+      const p = 1 - this.hudGlowT;
+      this.hudImpactGlow.visible = this.hudGlowT > 0;
+      this.hudImpactGlow.scale.set(0.65 + 0.75 * easeOutCubic(p));
+      this.hudImpactGlow.alpha = Math.sin(this.hudGlowT * Math.PI) * 0.92;
+    }
+    if (!this.coinFlyActive) return;
+
+    const opts = this.currentOptions;
+    const total = this.flyCoins.length;
+    for (let i = 0; i < total; i++) {
+      const slot = this.flyCoins[i];
+      if (!slot.active) continue;
+      if (slot.delay > 0) {
+        slot.delay -= dtSec;
+        if (slot.delay > 0) continue;
+      }
+      if (!slot.launched) {
+        slot.launched = true;
+        slot.node.visible = true;
+        slot.glint.visible = true;
+        opts?.onCoinFlySfx?.('coin-count-chime', i, total);
+      }
+      slot.age += dtSec;
+      const p = clamp01(slot.age / slot.dur);
+      const coinS = slot.baseScale * (0.9 + 0.22 * Math.sin(p * Math.PI));
+      slot.node.position.set(quadBezier(slot.x0, slot.cx, slot.x1, p), quadBezier(slot.y0, slot.cy, slot.y1, p));
+      slot.node.scale.set(coinS);
+      slot.node.rotation = slot.spin * p;
+      slot.node.alpha = p < 0.85 ? 1 : (1 - p) / 0.15;
+
+      const tp = Math.max(0, p - 0.08);
+      slot.glint.position.set(quadBezier(slot.x0, slot.cx, slot.x1, tp), quadBezier(slot.y0, slot.cy, slot.y1, tp));
+      slot.glint.scale.set(0.45 + 0.65 * Math.sin(p * Math.PI));
+      slot.glint.rotation = p * 4.5;
+      slot.glint.alpha = Math.sin(p * Math.PI) * 0.9;
+
+      if (p >= 1) {
+        slot.active = false;
+        slot.node.visible = false;
+        slot.glint.visible = false;
+        const idx = this.coinFlyArrivedCount++;
+        this.hudPunchT = 1;
+        this.hudGlowT = 1;
+        if (this.coinFlyTarget) {
+          this.hudImpactGlow.position.set(this.coinFlyTarget.x, this.coinFlyTarget.y);
+          this.hudImpactGlow.visible = true;
+        }
+        opts?.onCoinFlySfx?.('coin-hit-hud', idx, total);
+        opts?.onHudCoinImpact?.(idx, total);
+      }
+    }
+
+    if (this.coinFlyArrivedCount >= total) {
+      this.coinFlyActive = false;
+      if (this.coinFlyTarget?.chip) {
+        this.coinFlyTarget.chip.scale.set(this.coinFlyTargetBaseScaleX, this.coinFlyTargetBaseScaleY);
+      }
+      const done = this.coinFlyOnComplete;
+      this.coinFlyOnComplete = null;
+      done?.();
+    }
+  }
+
   public setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
     this.settled = false;
@@ -1947,8 +2259,10 @@ export class SoftLaunchEndCard extends PIXI.Container {
   }
 
   public show(options: SoftLaunchEndCardOptions): void {
+    this.resetCoinFly();
     this.currentOptions = options;
     this.reducedMotion = options.reducedMotion ?? this.reducedMotion;
+    this.resolvedFlowMode = options.flowMode ?? resolveSoftLaunchWinFlow(options.level, options.directNextUntilLevel);
     this.elapsedMs = 0;
     this.running = true;
     this.settled = false;
@@ -1975,7 +2289,8 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.configureCelebrationShout(options);
 
     this.rewardText.text = this.reducedMotion ? `${options.rewardCoins}` : '0';
-    this.continueButton.setLabel(options.continueLabel ?? 'Continue');
+    const defaultCta = softLaunchCtaLabelForFlow(this.resolvedFlowMode);
+    this.continueButton.setLabel(options.continueLabel ?? defaultCta);
     this.continueButton.setInteractive(false);
 
     if (options.watchAdOffer) {
@@ -1987,21 +2302,18 @@ export class SoftLaunchEndCard extends PIXI.Container {
       this.watchAdButton.setInteractive(false);
     }
 
-    this.starsLayer.visible = options.stars !== undefined;
-    if (options.stars !== undefined) {
+    // Studio default: players always earn 3 bright stars on a win (never 1 or 2 partial stars). Pass stars: 0 to hide.
+    const showStars = options.stars !== 0;
+    this.starsLayer.visible = showStars;
+    if (showStars) {
       for (let i = 0; i < this.starNodes.length; i++) {
         const star = this.starNodes[i];
-        const earned = i < options.stars;
-        if (this.slots.starTexture && this.slots.emptyStarTexture && star instanceof PIXI.Sprite) {
-          star.texture = earned ? this.slots.starTexture : this.slots.emptyStarTexture;
-          fitToBox(star, 56, 56);
-          this.starBaseScales[i] = star.scale.x;
-        }
-        star.alpha = earned || Boolean(this.slots.emptyStarTexture) ? 1 : 0.28;
+        star.alpha = 1;
         star.visible = false;
       }
     }
     for (const g of this.coinBounceGlints) g.visible = false;
+    for (const sp of this.sparkleSlots) this.resetSparkleSlot(sp, true);
     this.milestoneLayer.visible = Boolean(options.milestone);
     if (this.layoutDirty) this.applyLayout();
     this.applyFrame(0);
@@ -2020,12 +2332,17 @@ export class SoftLaunchEndCard extends PIXI.Container {
   private configureCelebrationShout(options: SoftLaunchEndCardOptions): void {
     const L = this.layoutData;
     const shoutText = options.celebrationShout === undefined ? 'Amazing!' : options.celebrationShout;
-    const fontSize = Math.round(Math.max(24, Math.min(40, L.titleFontSize * 0.78)));
-    this.celebrationShout.configure(shoutText, fontSize, L.width * 0.76);
-    this.celebrationShout.position.set(L.cx, Math.max(28, L.titleLine1Y - Math.round(L.titleFontSize * 1.12)));
+    const standalone = this.usesStandaloneAmazingInterstitial(options);
+    const fontSize = standalone
+      ? Math.round(Math.max(36, Math.min(54, L.titleFontSize * 1.12)))
+      : Math.round(Math.max(26, Math.min(40, L.titleFontSize * 0.82)));
+    this.celebrationShout.configure(shoutText, fontSize, L.width * 0.84);
+    const y = standalone ? L.logoCy : Math.max(44, L.logoCy - Math.round(L.titleFontSize * 2.2));
+    this.celebrationShout.position.set(L.cx, y);
   }
 
   public hide(): void {
+    this.resetCoinFly();
     this.running = false;
     this.settled = false;
     this.visible = false;
@@ -2117,20 +2434,30 @@ export class SoftLaunchEndCard extends PIXI.Container {
     this.applyFrame(clampedDt);
   }
 
-  private updateSparkles(coinScale: number): void {
+  private updateSparkles(dtSec: number, coinScale: number): void {
     const showSparkles = !this.reducedMotion && this.elapsedMs >= SOFT_LAUNCH_TIMING.rewardCountPopStartMs;
-    for (let i = 0; i < this.sparkleNodes.length; i++) {
-      const sp = this.sparkleNodes[i];
+    for (let i = 0; i < this.sparkleSlots.length; i++) {
+      const slot = this.sparkleSlots[i];
       if (!showSparkles) {
-        sp.visible = false;
+        slot.node.visible = false;
         continue;
       }
-      const [sx, sy] = SoftLaunchEndCard.SPARKLE_OFFSETS[i];
-      const wave = 0.5 + 0.5 * Math.sin(this.elapsedMs * 0.006 + i * 1.4);
-      sp.visible = true;
-      sp.position.set(sx * coinScale, sy * coinScale);
-      sp.scale.set((0.45 + wave * 0.75) * coinScale);
-      sp.alpha = 0.35 + wave * 0.65;
+      slot.age += dtSec;
+      if (slot.age < 0) {
+        slot.node.visible = false;
+        continue;
+      }
+      if (slot.age >= slot.life) {
+        this.resetSparkleSlot(slot, false);
+        continue;
+      }
+      const p = slot.age / slot.life;
+      const wave = Math.sin(p * Math.PI);
+      slot.node.visible = true;
+      slot.node.position.set(slot.x * coinScale, slot.y * coinScale);
+      slot.node.scale.set((0.35 + wave * slot.maxScale) * coinScale);
+      slot.node.rotation = slot.rot + slot.spin * p;
+      slot.node.alpha = wave * 0.95;
     }
   }
 
@@ -2141,10 +2468,11 @@ export class SoftLaunchEndCard extends PIXI.Container {
     const T = SOFT_LAUNCH_TIMING;
     const L = this.layoutData;
 
+    this.updateCoinFly(dtSec);
+
     if (this.settled) {
       this.fireworks.update(this.elapsedMs, dtSec, !this.reducedMotion, !this.reducedMotion);
-      this.celebrationShout.update(this.elapsedMs, T.coinsStartMs, true, this.reducedMotion);
-      this.updateSparkles(L.scale);
+      this.updateSparkles(dtSec, L.scale);
       return;
     }
 
@@ -2164,13 +2492,22 @@ export class SoftLaunchEndCard extends PIXI.Container {
     }
 
     this.cardLayer.visible = st.active;
-    this.celebrationShout.update(this.elapsedMs, T.coinsStartMs, st.active, this.reducedMotion);
+    // "Amazing!" plays strictly as its own Phase 1 pre-end-card interstitial when no custom preEndCard/logo is supplied.
+    const shoutActive = !st.active && this.usesStandaloneAmazingInterstitial(opts);
+    this.celebrationShout.update(
+      this.elapsedMs,
+      T.amazingStartMs,
+      shoutActive,
+      this.reducedMotion,
+      T.amazingExitStartMs,
+      T.amazingEndMs,
+    );
     if (!st.active) return;
 
     this.titleLine1.applyTiming(this.elapsedMs, T.titleStartMs, T.titleLetterStaggerMs, T.titleLetterPopMs, 2.0, this.reducedMotion);
     this.titleLine2.applyTiming(this.elapsedMs, T.titleStartMs, T.titleLetterStaggerMs, T.titleLetterPopMs, 2.0, this.reducedMotion);
 
-    if (opts.stars !== undefined && !this.starsSettled) {
+    if (opts.stars !== 0 && !this.starsSettled) {
       const starsEndMs = T.starsStartMs + (this.starNodes.length - 1) * T.starStaggerMs + T.starPopMs;
       for (let i = 0; i < this.starNodes.length; i++) {
         const star = this.starNodes[i];
@@ -2219,7 +2556,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
       if (this.reducedMotion || this.elapsedMs >= coinsEndMs) this.coinsSettled = true;
     }
 
-    this.updateSparkles(coinScale);
+    this.updateSparkles(dtSec, coinScale);
 
     // Live coin counter tally while coins land & bounce, followed by a smooth celebratory pop at 2300 ms (no scale dip).
     const tally = evaluateRewardTally(this.elapsedMs, opts.rewardCoins, this.reducedMotion);
@@ -2280,23 +2617,26 @@ export class SoftLaunchEndCard extends PIXI.Container {
     }
 
     this.continueButton.setAnimatedScale(st.ctaScale);
-    this.continueButton.setInteractive(st.ctaInteractive);
+    this.continueButton.setInteractive(st.ctaInteractive && !this.coinFlyActive);
 
     if (opts.watchAdOffer) {
       this.watchAdButton.setAnimatedScale(st.secondaryCtaScale);
-      this.watchAdButton.setInteractive(st.secondaryCtaInteractive);
+      this.watchAdButton.setInteractive(st.secondaryCtaInteractive && !this.coinFlyActive);
     }
 
     if (this.elapsedMs >= T.settledMs) this.settled = true;
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {
+    this.resetCoinFly();
     this.onContinue = () => {};
     if (this.preEndCard && this.preEndCard !== this.slots.preEndCard) this.preEndCard.destroy?.();
     this.titleGrad.destroy();
+    this.coinFaceGrad?.destroy();
     this.barFillGrad.destroy();
     this.crateGrad?.destroy();
     this.milestoneGlowGrad.destroy();
+    this.hudImpactGlowGrad.destroy();
     this.removeAllListeners();
     super.destroy(options ?? { children: true });
   }

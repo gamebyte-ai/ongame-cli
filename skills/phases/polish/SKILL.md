@@ -134,6 +134,12 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
   re-deriving the timing. Call `knowledge_get({ key: "pattern:shell-contract" })` for why the splash is built that way. If it returns empty, continue with your own judgment.
 
 ## Sub-phase 2 — Main menu (play / settings)
+- **Non-gameplay UX parity (Bead Bay / Cube Land baseline):** every game keeps its own art direction, but
+  matches the studio UX outside gameplay: direct tutorial launch on first play, top-left HUD with circular
+  front-facing coin icon (never a stretched ellipse) and crisp high-res heart icon with centered lives count
+  and unstretched timer, top-right Settings without Credits, gold/bundle-only Shop, widened bottom tabs with
+  smooth bulge transitions and per-tab icon micro-animations, and an optional studio Dev tab in dev/preview
+  builds (`MODE !== 'store'`).
 - Add the ready-made `MainScreenBinding` with `addModule(new MainScreenBinding())` → the built-in
   `MainScreenView` (background + play/settings button column) comes in. Subscribe to `MainScreenEvents`:
   `onPlayClick(() => UIEvents.createScreen(GameScreen, transition))`,
@@ -154,8 +160,9 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
     `AudioService`) via `createSettingsModule(...)`.
   - Both ship the exact Cube Land layout: oversized `96 × 48 px` `ON`/`OFF` pill toggles (`112 × 56 px`
     hit area), full-row `70 px` tap targets, curved `"Settings"` header, overhanging raspberry close button,
-    lobby vs in-game (`Continue` + `Quit`) modes, and safe localStorage persistence. Never merge Music and
-    SFX into one mute switch (see `skills/game-design/sound.md`).
+    no Credits button, action buttons cleanly inset inside the Settings panel (never overflowing during
+    breathing or on narrow phones), lobby vs in-game (`Continue` + `Quit`) modes, and safe localStorage
+    persistence. Never merge Music and SFX into one mute switch (see `skills/game-design/sound.md`).
 - Call `knowledge_get({ key: "pattern:gamelabs-settings" })` and `knowledge_get({ key: "pattern:shell-contract" })`
   for the audio-boot and single-writer rules. If empty, continue with your own judgment.
 - If a game also binds `SettingsBinding({ audioFields: true })` + `SettingsPopupView`, keep Music (`music`)
@@ -246,12 +253,19 @@ improvise a half-version), and continue.
   - **Motion baseline only — NEVER primitive/assetless visuals:** skin every visual element with the game's own forged
     assets (`logoArt`/`backplateTexture`, `splashTexture`/`particleTexture`, `cardFrame`, `coinTexture`, `starTexture`,
     `milestoneIcon`, `continueButtonTexture`/`watchAdButtonTexture`), custom NB3 font (`fontFamily`), and color palette.
-  - **Pre-end-card logo transition:** non-overlapping letter kerning & two-line clearance across mobile/desktop,
-    juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter
-    pop-in after impact, and a crisp deliberate exit burst (never vanishing abruptly).
-  - **Post-splash end-card coins:** coins drop from above with gravity, multi-bounce restitution, stacking/clinking
-    bounces, bounce sparkle glints, and live coin counter tally.
-- **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. If it returns empty, continue with your own judgment.
+  - **Pre-end-card logo transition + standalone `"Amazing!"` interstitial:** non-overlapping letter kerning & two-line
+    clearance across mobile/desktop, juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` /
+    `mechanicVfx`), staggered letter pop-in after impact, standalone animated `"Amazing!"` celebration interstitial
+    playing BEFORE the end card (never crammed into the end-card header), and a crisp deliberate exit burst (never
+    vanishing abruptly).
+  - **Always 3 stars, balanced coin pile, coin-to-HUD-pill flight & Claim-to-Home flow:** always award 3 bright stars
+    on win (never 1 or 2 dimmed stars) with crisp cleanly cut high-res star assets; drop a balanced 6-coin pile from
+    above with gravity, multi-bounce restitution, stacking/clinking bounces, randomized animated sparkle glints (never
+    static painted sparkles), and live coin counter tally; fly coins to the top-left HUD coin pill with trailing
+    sparkles, rapid pitir-pitir `coin-hit-hud` SFX, light haptics, and punchy scale + radial glow impact on the pill
+    on each hit; advance early onboarding levels (1–3) directly to the next level (`Continue`), then switch to
+    `Claim` (collect coins and return to Home) from level 4 onward.
+- **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. Lose/Fail screens use a crisp broken-heart visual (Mosaic Pop style) instead of celebratory art. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
   high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.
 - **The win screen always has a full layered celebration** (Sub-phase 5), the tilted praise banner, and rewards in

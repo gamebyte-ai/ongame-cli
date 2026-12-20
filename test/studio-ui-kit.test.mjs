@@ -95,8 +95,10 @@ test('kit carries the measured Cube Land behaviour', () => {
   assert.match(theme, /popup: \{ color: 0x112648, alpha: 0\.98 \}/);
   assert.match(screens, /GLOW_ALPHA = \[\[0, 0\], \[0\.067, 1\], \[0\.217, 0\.4\], \[1, 0\]\]/);
   assert.match(screens, /LETTER_GAP = 0\.03, LETTER_SECONDS = 0\.3, CONFETTI_AT = 1, CONFETTI_PER_SIDE = 100/);
-  assert.match(screens, /const stars = this\.options\.stars \?\? 0;/);
+  assert.match(screens, /const showStars = this\.options\.stars !== 0;/);
   assert.match(popups, /\['music', 'sound', 'vibration'\]/);
+  assert.match(popups, /const innerW = Math\.max\(120, cw - 16\);/, 'Settings buttons stay cleanly inset inside panel');
+  assert.doesNotMatch(popups, /Credits/, 'Settings omits Credits button');
 });
 
 test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets, lobby/ingame modes, and plug-in wiring', () => {
@@ -194,10 +196,13 @@ export class FillGradient {
 export class Graphics extends Container {}
 chain(Graphics, [
   'clear', 'rect', 'roundRect', 'circle', 'ellipse', 'poly', 'arc', 'star',
-  'moveTo', 'lineTo', 'quadraticCurveTo', 'closePath', 'fill', 'stroke',
+  'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'closePath', 'fill', 'stroke',
 ]);
 export class Rectangle {
   constructor(x = 0, y = 0, width = 0, height = 0) { this.x = x; this.y = y; this.width = width; this.height = height; }
+}
+export class Circle {
+  constructor(x = 0, y = 0, radius = 0) { this.x = x; this.y = y; this.radius = radius; }
 }
 export class Text extends Container {
   constructor({ text = '', style = {} } = {}) {
@@ -313,6 +318,74 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
   plainWin.destroy();
 
   theme.setStudioTheme('royal-blue-gold');
+});
+
+test('studio-ui-kit defaults: separate Amazing interstitial, always 3 stars, StudioCoinFly, Claim-to-Home, broken-heart fail, and Dev tab', async () => {
+  const { theme, celeb, navSkin, screens } = await loadKitRuntime('kit-ux-defaults');
+
+  // Early direct-next (levels 1..3) -> Claim-to-Home (level 4+)
+  assert.equal(screens.STUDIO_DIRECT_NEXT_UNTIL_LEVEL, 3);
+  assert.equal(screens.resolveStudioWinFlow(1), 'direct-next');
+  assert.equal(screens.resolveStudioWinFlow(3), 'direct-next');
+  assert.equal(screens.resolveStudioWinFlow(4), 'claim-to-home');
+  assert.equal(screens.studioWinCtaLabel('direct-next'), theme.STUDIO_COPY.continue);
+  assert.equal(screens.studioWinCtaLabel('claim-to-home'), theme.STUDIO_COPY.claim);
+
+  // Separate Amazing! interstitial plays before end-card layer opens
+  const win = new screens.StudioResultCard('win', {}, { level: 4, reward: 60, stars: 1 });
+  win.resize(390, 844);
+  const shout = win.children.find((c) => c.label === 'studio-celebration-shout');
+  const cardLayer = win.children.find((c) => c.label === 'studio-result-card-layer');
+  assert.ok(shout, 'Amazing! interstitial mounts on win card');
+  assert.ok(cardLayer, 'card layer mounts separately from interstitial');
+  win.update(0.2);
+  assert.equal(shout.visible, true, 'Amazing! interstitial is visible first');
+  assert.equal(cardLayer.visible, false, 'end card waits until Amazing! interstitial finishes');
+  for (let i = 0; i < 100; i += 1) win.update(1 / 60);
+  assert.equal(shout.visible, false, 'Amazing! interstitial exits before end card opens');
+  assert.equal(cardLayer.visible, true, 'end card opens after interstitial');
+  // Always 3 bright stars on win even when stars: 1 was passed, plus balanced 6-coin pile
+  const body = cardLayer.children[4];
+  const stars = body.children.filter((c) => c.label.startsWith('star-'));
+  const pile = body.children.find((c) => c.label === 'coin-pile');
+  assert.equal(stars.length, 3, 'win card always builds 3 bright stars');
+  assert.ok(pile && pile.children.length === 6, 'win card builds balanced 6-coin pile');
+  win.destroy();
+
+  // StudioCoinFly launches curved coins to HUD pill with pitir-pitir SFX hooks
+  const cues = [];
+  let hits = 0;
+  let completed = false;
+  const fly = new celeb.StudioCoinFly();
+  fly.launch({
+    fromX: 195,
+    fromY: 420,
+    toX: 90,
+    toY: 44,
+    count: 6,
+    onPlaySfx: (cue) => cues.push(cue),
+    onArrive: () => { hits += 1; },
+    onComplete: () => { completed = true; },
+  });
+  for (let i = 0; i < 120; i += 1) fly.update(1 / 60);
+  assert.equal(hits, 6, 'all 6 coins hit the HUD pill');
+  assert.equal(completed, true, 'StudioCoinFly invokes onComplete');
+  assert.ok(cues.includes('coin-hit-hud'), 'StudioCoinFly emits coin-hit-hud SFX cue');
+  fly.destroy();
+
+  // Broken-heart default on Fail card when no custom loss slot is supplied
+  const fail = new screens.StudioResultCard('fail', {}, { lives: true });
+  fail.resize(390, 844);
+  const failBody = fail.children.find((c) => c.label === 'studio-result-card-layer').children[4];
+  assert.ok(failBody.children.length >= 1, 'Fail card renders default broken heart in body');
+  fail.destroy();
+
+  // Studio bottom tabs expose optional Dev tab for non-store builds
+  const baseTabs = [{ id: 'shop' }, { id: 'home' }, { id: 'settings' }];
+  const storeTabs = navSkin.studioBottomTabs(baseTabs, { id: navSkin.STUDIO_DEV_TAB.id }, false);
+  const devTabs = navSkin.studioBottomTabs(baseTabs, { id: navSkin.STUDIO_DEV_TAB.id }, true);
+  assert.deepEqual(storeTabs.map((t) => t.id), ['shop', 'home', 'settings']);
+  assert.deepEqual(devTabs.map((t) => t.id), ['shop', 'home', 'settings', 'dev']);
 });
 
 test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels', () => {

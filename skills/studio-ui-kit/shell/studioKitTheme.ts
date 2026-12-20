@@ -46,7 +46,7 @@ export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 180
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
   loading: 'Loading...', play: 'PLAY', level: 'LEVEL', win: 'Perfect!', fail: 'Out of Moves',
-  continue: 'Continue', quit: 'Quit', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
+  continue: 'Continue', claim: 'Claim', quit: 'Quit', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
   settings: 'Settings', music: 'Music', sound: 'Sound', vibration: 'Vibration', on: 'ON', off: 'OFF', livesFull: 'Full',
   support: 'Support', privacy: 'Privacy',
 });
@@ -655,6 +655,82 @@ export function studioCloseButton(r: number, onPress: () => void, theme?: Studio
   g.hitArea = new PIXI.Circle(0, 0, Math.max(22, r + 4));
   g.on('pointertap', onPress);
   return g;
+}
+
+/** Strictly circular front-facing gold coin icon (never a stretched ellipse, never a flat `$` sign).
+ *  Use as a crisp fallback when a game's forged circular coin texture is not provided yet. */
+export function drawStudioCoinIcon(radius = 18, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  const r = Math.max(8, radius);
+  const g = new PIXI.Graphics();
+  g.label = 'studio-coin-icon';
+  g.circle(0, 0, r).fill(gr.gold).stroke({ width: Math.max(2, r * 0.14), color: spec.palette.outline });
+  g.circle(0, 0, r * 0.72).stroke({ width: Math.max(1.5, r * 0.1), color: spec.palette.goldDeep });
+  g.star(0, 0, 4, r * 0.44, r * 0.18).fill(spec.palette.goldShine);
+  return g;
+}
+
+/** Crisp symmetrical heart icon centred on (0, 0) so a lives count text sits dead-centre inside it. */
+export function drawStudioHeartIcon(size = 38, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  const s = size * 0.5;
+  const g = new PIXI.Graphics();
+  g.label = 'studio-heart-icon';
+  g.moveTo(0, s * 0.86)
+    .bezierCurveTo(-s * 1.12, s * 0.2, -s * 1.06, -s * 0.78, -s * 0.44, -s * 0.78)
+    .bezierCurveTo(-s * 0.14, -s * 0.78, 0, -s * 0.5, 0, -s * 0.34)
+    .bezierCurveTo(0, -s * 0.5, s * 0.14, -s * 0.78, s * 0.44, -s * 0.78)
+    .bezierCurveTo(s * 1.06, -s * 0.78, s * 1.12, s * 0.2, 0, s * 0.86)
+    .closePath()
+    .fill(gr.red)
+    .stroke({ width: Math.max(2.5, size * 0.08), color: spec.palette.outline, join: 'round' });
+  return g;
+}
+
+/** Mosaic Pop style broken-heart emblem centred on (0, 0) for Lose and Quit screens. */
+export function drawStudioBrokenHeartIcon(size = 92, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  const s = size * 0.5;
+  const gap = s * 0.09;
+  const strokeW = Math.max(3, size * 0.055);
+  const g = new PIXI.Graphics();
+  g.label = 'broken-heart-icon';
+  // Left cracked half
+  g.moveTo(-gap, s * 0.84)
+    .bezierCurveTo(-s * 1.12, s * 0.18, -s * 1.08, -s * 0.8, -s * 0.46, -s * 0.8)
+    .bezierCurveTo(-s * 0.18, -s * 0.8, -gap, -s * 0.52, -gap, -s * 0.36)
+    .lineTo(-gap - s * 0.14, -s * 0.06)
+    .lineTo(-gap + s * 0.04, s * 0.18)
+    .lineTo(-gap - s * 0.12, s * 0.46)
+    .closePath()
+    .fill(gr.red)
+    .stroke({ width: strokeW, color: spec.palette.outline, join: 'round' });
+  // Right cracked half
+  g.moveTo(gap, s * 0.84)
+    .lineTo(gap - s * 0.02, s * 0.44)
+    .lineTo(gap + s * 0.14, s * 0.16)
+    .lineTo(gap - s * 0.04, -s * 0.08)
+    .lineTo(gap, -s * 0.36)
+    .bezierCurveTo(gap, -s * 0.52, s * 0.18, -s * 0.8, s * 0.46, -s * 0.8)
+    .bezierCurveTo(s * 1.08, -s * 0.8, s * 1.12, s * 0.18, gap, s * 0.84)
+    .closePath()
+    .fill(gr.red)
+    .stroke({ width: strokeW, color: spec.palette.outline, join: 'round' });
+  return g;
+}
+
+/** Creates a centred coin node of `diameter` CSS px: fits `texture` when given, else draws the circular fallback. */
+export function studioCoinNode(diameter: number, texture?: PIXI.Texture, theme?: StudioThemeId): PIXI.Container {
+  if (texture) {
+    const sp = new PIXI.Sprite(texture);
+    sp.anchor.set(0.5);
+    fit(sp, diameter, diameter);
+    return sp;
+  }
+  return drawStudioCoinIcon(diameter * 0.5, theme);
 }
 
 /** Scales `art` to fit a box `w` x `h` around its centre. */

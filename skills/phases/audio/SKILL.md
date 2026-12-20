@@ -74,11 +74,11 @@ Canonical roles — skip if not in the design, add if present (this list is a ba
   `coin-flow-arrive`) SFX, unless the user explicitly asked for custom coin audio.
   - **End-card coin count-up:** play `coin-count-chime` on throttled ticks (~55–75 ms apart, slight rising
     pitch) while the end-card coin reward rolls up.
-  - **Coin hitting the top HUD coin counter:** play `coin-hit-hud` on every coin arrival at the HUD counter
-    (subtle pitch rise across the burst) **and** fire a short haptic pulse on each hit (web:
+  - **Coin hitting the top HUD coin counter:** play rapid pitir-pitir `coin-hit-hud` hits on every coin
+    arrival at the top-left HUD coin pill (subtle rising pitch across the burst, paired with the pill's
+    punchy scale + radial glow impact) **and** fire a short haptic pulse on each hit (web:
     `navigator.vibrate?.(12)` inside `try/catch`, gated by Settings `haptics` / `StudioSettingsHapticsPort`;
-    Unity: `GameEvents.RaiseHaptic(HapticStrength.Light)`, honouring the haptics setting), paired with a brief
-    HUD counter pop.
+    Unity: `GameEvents.RaiseHaptic(HapticStrength.Light)`, honouring the haptics setting).
 - SFX are short. Call `knowledge_get({ key: "pattern:audio-sound-design" })` for the example sound per action,
   tuned durations and the listening check. If it returns empty, continue with your own judgment.
 

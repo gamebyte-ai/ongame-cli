@@ -279,21 +279,29 @@ new game and in a change to a finished one:
   Run `node <pluginRoot>/skills/studio-effects/apply.mjs {gameDir}` during the code or polish phase for every
   gamelabs web game.
 - the studio starter UI kit themes — Royal Blue and Gold (`'royal-blue-gold'`) or Bead Bay Coastal (`'bead-bay'`) —
-  when the art direction picks one — `skills/studio-ui-kit/SKILL.md`: starter palettes, bottom-bar skin (48 px icons,
-  a bulge over the selected tab, label only there), the Splash, Lobby, Win ("Perfect!") and Fail screens,
-  `StudioShopBundleCard` for standardized Shop bundles, and Juicy Sort celebration VFX (`StudioFireworks` + arched
-  `"Amazing!"` `StudioCelebrationShout`). Run `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
+  when the art direction picks one — `skills/studio-ui-kit/SKILL.md`: starter palettes, Bead Bay UX parity outside
+  gameplay (top-left HUD with circular front-facing coin icon and crisp heart with centered lives + unstretched timer,
+  widened bottom tabs with smooth bulge transitions and per-tab icon micro-animations + optional Dev tab in non-store
+  builds, top-right Settings without Credits with action buttons cleanly inside the panel, gold/bundle-only Shop,
+  direct tutorial launch), the Splash, Lobby, Win ("Perfect!" with standalone pre-end-card `"Amazing!"` interstitial,
+  always 3 stars, balanced 6-coin pile + `StudioCoinFly` to top-left HUD pill, and early direct-next `Continue` ->
+  `Claim`-to-Home flow) and broken-heart Fail screens, `StudioShopBundleCard` for standardized Shop bundles, and Juicy
+  Sort celebration VFX (`StudioFireworks` + `StudioCelebrationShout`). Run
+  `node <pluginRoot>/skills/studio-ui-kit/apply.mjs {gameDir}` to install it.
   Await `loadStudioFont()` in async boot before building the studio HUD or screens.
 - the soft-launch standard end card and pre-end-card logo transition — `skills/soft-launch-end-card/SKILL.md`:
   default win end card motion baseline for every soft-launch game unless a custom end-card design was requested.
   The `com.pg.slice` / `slice-end-card-demo` choreography is a **motion baseline only, NEVER a visual target**: real
   games MUST NEVER ship with primitive/assetless shapes or the bare demo look — skin every element with the game's
-  own forged assets, custom NB3 font, ribbon/card frame, stars, coins, CTA button, color palette, and theme-matched
-  particles/FX. The pre-end-card logo transition (`v_wro3lhza`) MUST use non-overlapping kerning & two-line clearance,
-  juicy theme-matched slap-impact splash FX + spreading particles (`vfxTheme` / `mechanicVfx`), staggered letter pop-in,
-  and a crisp deliberate exit burst; the post-splash end card (`v_332x520b`) includes Juicy Sort climbing-rocket/willow
-  fireworks and the arched `"Amazing!"` celebration shout (`celebrationShout`), and MUST drop coins from above with
-  gravity, multi-bounce stacking/clinking, bounce glints, and live coin counter tally.
+  own forged assets, custom NB3 font, ribbon/card frame, crisp cleanly cut high-res stars, circular front-facing coins,
+  CTA button, color palette, and theme-matched particles/FX. The pre-end-card logo transition (`v_wro3lhza`) MUST use
+  non-overlapping kerning & two-line clearance, juicy theme-matched slap-impact splash FX + spreading particles
+  (`vfxTheme` / `mechanicVfx`), staggered letter pop-in, a standalone animated `"Amazing!"` celebration interstitial
+  BEFORE the end card (never crammed into the end-card header), and a crisp deliberate exit burst; the post-splash
+  end card (`v_332x520b`) includes Juicy Sort climbing-rocket/willow fireworks, always 3 bright stars on win (never 1
+  or 2 dimmed stars), a balanced 6-coin multi-bounce pile with randomized animated sparkle glints (never static
+  painted sparkles), live coin counter tally, pooled coin-to-HUD-pill flight with rapid pitir-pitir collect SFX +
+  punchy pill scale/glow impact, and early direct-next (`Continue`, levels 1–3) -> `Claim`-to-Home (level 4+) flow.
   Run `node <pluginRoot>/skills/soft-launch-end-card/apply.mjs {gameDir}` for every soft-launch gamelabs web game.
 - the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
   slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from
@@ -408,16 +416,21 @@ and a high-contrast `>= 44 px` Buy CTA.
 **Wins look rich and rewards look like the game.** Celebrations, explosions, fireworks and confetti use rich,
 realistic particle effects: several layers (glow, burst, confetti, sparkle), depth, light, varied shapes and
 physical motion (gravity, drag, spin, flip, fade). Never flat primitive particles, such as one layer of same-size
-squares or dots. Draw every coin and reward in the game's own style and material, with depth and shine: a
-leaf-stamped gold coin in a forest game, a jelly drop in a paint game. Never a generic flat coin with a `$`. Use
-that same coin art everywhere it appears. Praise words (Great!, Superb!) sit tilted together with the ribbon behind
-them, as one angled banner, never flat text on a flat band. Freeze the win celebration at its peak and look at the
-frame before calling it done. When `knowledge_get` is available, `pattern:celebration-and-reward-art` has the
-layers and checks. Light rays behind the end card fade from bright at the centre to transparent at the edge: fill
-them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code.
-Every earned star and coin on the end card sparkles at random with `StudioRewardSparkle`
-(`skills/studio-effects/SKILL.md`), never a static glint. The win card's "Watch ad: x2" follows the Cube Land ad
-rules in `skills/game-services/SKILL.md`: not before level 11.
+squares or dots. Draw every coin and reward in the game's own style and material, circular and front-facing (never a
+stretched ellipse), with depth and shine: a leaf-stamped gold coin in a forest game, a jelly drop in a paint game.
+Never a generic flat coin with a `$`. Use that same coin art everywhere it appears. Play the `"Amazing!"` praise
+interstitial as its own animated screen BEFORE the end card (never crammed into the end-card header); praise words
+(Great!, Superb!) sit tilted together with the ribbon behind them, as one angled banner, never flat text on a flat
+band. Always award 3 bright stars on win with crisp cleanly cut high-res star assets (never 1 or 2 dimmed stars), show
+a balanced 6-coin pile with real animated sparkles (never static painted sparkles), and fly collected coins to the
+top-left HUD coin pill with sparkles, rapid pitir-pitir `coin-hit-hud` SFX, light haptics, and punchy scale + radial
+glow impact on the pill. Advance early onboarding levels (1–3) directly to the next level (`Continue`), then switch to
+`Claim` (collect coins and return to Home) from level 4 onward. Use a broken-heart visual on Fail/Lose screens. Freeze
+the win celebration at its peak and look at the frame before calling it done. When `knowledge_get` is available,
+`pattern:celebration-and-reward-art` has the layers and checks.
+Light rays behind the end card fade from bright at the centre to transparent at the edge: fill them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code. Every earned star and coin on the end card sparkles at random with
+`StudioRewardSparkle` (`skills/studio-effects/SKILL.md`), never a static glint. The win card's "Watch ad: x2" follows
+the Cube Land ad rules in `skills/game-services/SKILL.md`: not before level 11.
 
 **Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
 use this exception only for the standard `src/`, `index.html` and `dist/index.html` project layout.

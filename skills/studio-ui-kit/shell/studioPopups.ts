@@ -454,7 +454,8 @@ export class StudioSettings extends StudioPopup {
 
     const rowsBottom = this.rows.length * ROW_H;
     const gap = 12;
-    const btnW = Math.max(100, Math.floor((cw - gap) / 2));
+    const innerW = Math.max(120, cw - 16);
+    const btnW = Math.max(76, Math.floor((innerW - gap) / 2));
     this.continueBtn.setWidth(btnW);
     this.quitBtn.setWidth(btnW);
     this.continueBtn.position.set(-(btnW + gap) / 2, 0);
@@ -463,7 +464,7 @@ export class StudioSettings extends StudioPopup {
 
     const lobbyButtons = [this.supportBtn, this.privacyBtn].filter((b): b is StudioButton => Boolean(b));
     if (lobbyButtons.length === 1) {
-      lobbyButtons[0].setWidth(Math.min(200, cw));
+      lobbyButtons[0].setWidth(Math.min(200, innerW));
       lobbyButtons[0].position.set(0, 0);
     } else if (lobbyButtons.length === 2) {
       lobbyButtons[0].setWidth(btnW);

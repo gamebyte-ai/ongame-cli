@@ -465,8 +465,9 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
   skinnedCard.skipToSettled();
   const layer = skinnedCard.children[3];
   const starsLayer = layer.children[2];
-  assert.ok(Math.abs(starsLayer.children[0].scale.x - 56 / 128) < 1e-4, 'earned star fits 56px box');
-  assert.ok(Math.abs(starsLayer.children[2].scale.x - 56 / 512) < 1e-4, 'unearned emptyStarTexture refits to 56px box');
+  assert.equal(starsLayer.children.length, 3, 'win end card always renders 3 bright stars');
+  assert.ok(Math.abs(starsLayer.children[0].scale.x - 56 / 128) < 1e-4, 'first earned star fits 56px box');
+  assert.ok(Math.abs(starsLayer.children[2].scale.x - 56 / 128) < 1e-4, 'third star is also earned (always 3 stars on win)');
   assert.equal(layer.children[8].zIndex, -10, 'forged cardFrame mounts behind cardLayer contents');
   assert.equal(layer.children[4].style.fontFamily, '"CustomNB3Font", sans-serif');
   skinnedCard.destroy();
@@ -490,46 +491,79 @@ test('non-overlapping logo kerning, slap/exit FX, multi-bounce coin physics, and
   assert.match(skillDoc, /3-bounce/);
 });
 
-test('Juicy Sort climbing-rocket fireworks and arched Amazing! celebration shout run on SoftLaunchEndCard', async () => {
+test('Juicy Sort climbing-rocket fireworks, standalone Phase 1 Amazing! interstitial, 6-coin fly-to-HUD, and Claim-to-Home flow', async () => {
+  const choreo = await loadShell('choreo-juicy-celeb', 'endCardChoreography');
   const mod = await loadShell('card-juicy-celeb', 'softLaunchEndCard', 'endCardChoreography');
 
   assert.equal(mod.SOFT_LAUNCH_PALETTE.fireworks.length, 8, '8 vivid Juicy Sort firework tones');
   assert.equal(mod.SOFT_LAUNCH_PRAISE_WORDS[0], 'Amazing!');
   assert.equal(mod.pickSoftLaunchPraise(1), 'Amazing!');
   assert.equal(mod.pickSoftLaunchPraise(2), 'Awesome!');
+  assert.equal(choreo.COIN_STACK_LAYOUT.length, 6, 'balanced 6-coin pile');
+  assert.equal(choreo.resolveSoftLaunchWinFlow(1), 'direct-next');
+  assert.equal(choreo.resolveSoftLaunchWinFlow(3), 'direct-next');
+  assert.equal(choreo.resolveSoftLaunchWinFlow(4), 'claim-to-home');
+  assert.equal(choreo.defaultSoftLaunchCtaLabel(2), 'Continue');
+  assert.equal(choreo.defaultSoftLaunchCtaLabel(4), 'Claim');
 
+  const sfxCues = [];
+  const hudImpacts = [];
+  let flyDone = false;
   const card = new mod.SoftLaunchEndCard();
   card.resize(390, 844);
-  card.show({ level: 1, rewardCoins: 40 });
+  card.show({
+    level: 4,
+    rewardCoins: 40,
+    hudCoinTarget: { x: 96, y: 42 },
+    onCoinFlySfx: (cue) => sfxCues.push(cue),
+    onHudCoinImpact: (idx, total) => hudImpacts.push([idx, total]),
+  });
 
-  // Child indices 0..3 stay intact; celebration shout mounts at index 4
+  // Child indices 0..3 stay intact; standalone celebration shout mounts at index 4
   assert.equal(card.children[1].label, 'soft-launch-fireworks');
+  const cardLayer = card.children[3];
   const shout = card.children[4];
   assert.equal(shout.label, 'soft-launch-celebration-shout');
-  assert.equal(shout.visible, false, 'celebration shout stays hidden during Phase 1 logo intro');
 
-  // Tick into Phase 2 settled (~3.6 s) so rockets climb, detonate, and shout jumps in
-  for (let i = 0; i < 220; i += 1) card.update(1 / 60);
-  assert.equal(shout.visible, true, 'celebration shout becomes visible in Phase 2');
+  // Tick into Phase 1 (~0.5 s): standalone Amazing! interstitial is visible before cardLayer opens
+  for (let i = 0; i < 30; i += 1) card.update(1 / 60);
+  assert.equal(shout.visible, true, 'standalone Amazing! interstitial plays during Phase 1');
+  assert.equal(cardLayer.visible, false, 'end-card layer stays hidden during Phase 1 interstitial');
   const wordLayer = shout.children[1];
   const visibleChars = wordLayer.children.filter((c) => c.visible).map((c) => c.text).join('');
-  assert.equal(visibleChars, 'Amazing!', 'default celebration shout displays Amazing!');
+  assert.equal(visibleChars, 'Amazing!', 'default celebration interstitial displays Amazing!');
 
-  // Custom word and opt-out (false) work cleanly
+  // Tick into Phase 2 settled (~3.6 s): Amazing! interstitial exited, cardLayer visible
+  for (let i = 0; i < 190; i += 1) card.update(1 / 60);
+  assert.equal(shout.visible, false, 'celebration interstitial hides once end-card opens (never crammed into header)');
+  assert.equal(cardLayer.visible, true, 'end-card opens cleanly in Phase 2');
+
+  // Pooled coin-to-HUD-pill flight delivers pitir-pitir SFX + HUD impact feedback and completes
+  card.flyCoinsToHud({ x: 96, y: 42 }, () => { flyDone = true; });
+  for (let i = 0; i < 90; i += 1) card.update(1 / 60);
+  assert.ok(hudImpacts.length >= 6, `coin-to-HUD flight triggers HUD impact feedback (got ${hudImpacts.length})`);
+  assert.ok(sfxCues.includes('coin-hit-hud'), 'coin-to-HUD flight triggers coin-hit-hud SFX cue');
+  assert.equal(flyDone, true, 'coin-to-HUD flight completes cleanly');
+
+  // Custom praise word and opt-out (false) work cleanly
   card.show({ level: 2, rewardCoins: 50, celebrationShout: mod.pickSoftLaunchPraise(2) });
-  card.skipToSettled();
+  for (let i = 0; i < 30; i += 1) card.update(1 / 60);
   const customChars = wordLayer.children.filter((c) => c.visible).map((c) => c.text).join('');
   assert.equal(customChars, 'Awesome!');
 
   card.show({ level: 3, rewardCoins: 50, celebrationShout: false });
-  card.skipToSettled();
-  assert.equal(shout.visible, false, 'celebrationShout: false hides the shout banner');
+  for (let i = 0; i < 30; i += 1) card.update(1 / 60);
+  assert.equal(shout.visible, false, 'celebrationShout: false hides the shout interstitial');
 
-  // Reduced motion freezes fireworks and renders shout cleanly without hiding it
+  // stars: 0 explicitly hides the star row
+  card.show({ level: 3, rewardCoins: 50, stars: 0 });
+  card.skipToSettled();
+  assert.equal(cardLayer.children[2].visible, false, 'stars: 0 hides stars cleanly');
+
+  // Reduced motion freezes fireworks cleanly
   card.show({ level: 4, rewardCoins: 50, reducedMotion: true });
   card.skipToSettled();
   assert.equal(card.children[1].visible, false, 'fireworks hide under reducedMotion');
-  assert.equal(shout.visible, true, 'shout still displays statically under reducedMotion');
 
   card.destroy();
   assert.equal(card.destroyed, true);

@@ -9,14 +9,15 @@
 import * as PIXI from 'pixi.js';
 import { StudioRewardSparkle } from './rewardSparkle.js';
 import {
-  STUDIO_PRAISE_WORDS, StudioCelebrationShout, StudioFireworks,
-  type StudioShoutPalette, type StudioShoutPaletteKey,
+  STUDIO_PRAISE_WORDS, StudioCelebrationShout, StudioCoinFly, StudioFireworks,
+  type StudioCoinFlySfxCue, type StudioShoutPalette, type StudioShoutPaletteKey,
 } from './studioCelebration.js';
 import {
   STUDIO_COPY, STUDIO_KIT, StudioButton,
-  bundleCardMetrics, easeOutCubic, fit, fitText, paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
+  bundleCardMetrics, drawStudioBrokenHeartIcon, easeOutCubic, fit, fitText,
+  paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
   paintStudioPanel, paintStudioRibbon, resolveBundleTheme, resolveStudioTheme, studioBundleGradients,
-  studioCloseButton, studioText,
+  studioCloseButton, studioCoinNode, studioText,
   type StudioBundleTheme, type StudioBundleThemeInput, type StudioButtonKind, type StudioThemeId,
 } from './studioKitTheme.js';
 
@@ -116,6 +117,7 @@ export class StudioLobby extends PIXI.Container {
   private readonly levelText: PIXI.Text;
   private readonly slots: StudioLobbySlots;
   private readonly play: StudioButton;
+  private livesCaptionMaxW = 70;
   public constructor(slots: StudioLobbySlots = {}, level = 1) {
     super();
     this.slots = slots;
@@ -134,8 +136,12 @@ export class StudioLobby extends PIXI.Container {
     this.setLevel(level);
   }
   public setLevel(level: number): void { this.levelText.text = `${STUDIO_COPY.level} ${level}`; }
-  /** Pass `studioLivesCaption(...)` once a second while the lobby shows. */
-  public setLivesCaption(text: string): void { this.livesCaption.text = text; }
+  /** Pass `studioLivesCaption(...)` once a second while the lobby shows; keeps uniform unstretched scale. */
+  public setLivesCaption(text: string): void {
+    if (this.livesCaption.text === text) return;
+    this.livesCaption.text = text;
+    fitText(this.livesCaption, this.livesCaptionMaxW);
+  }
   /** Stops PLAY's idle pulse for a player who asked for reduced motion. */
   public setReducedMotion(reduced: boolean): void { this.play.setBreathe(!reduced); }
   /** `contentBottom` is the bottom bar's `nav.contentBottom` (or the screen bottom when the bar is hidden). */
@@ -153,13 +159,15 @@ export class StudioLobby extends PIXI.Container {
     const chipX = 16 + 2 * r + 14;
     this.chipSlots.lives.set(chipX, top + r);
     this.chipSlots.coins.set(chipX + (width - chipX) / 2, top + r);
-    // The heart (the chip's icon, about 40 px) covers the pill's left end; the caption sits in the rest.
+    // The heart (the chip's icon, about 40 px) covers the pill's left end; the caption sits centred in the rest.
     const pillX = chipX + 16, pillW = Math.max(70, this.chipSlots.coins.x - 10 - pillX), pillH = 34;
     this.livesPill.clear().roundRect(pillX, top + r - pillH / 2, pillW, pillH, pillH / 2).fill(p.navy)
       .stroke({ width: 3, color: spec.ribbonBorder });
     this.livesPill.hitArea = new PIXI.Rectangle(chipX, top + r - 22, pillX + pillW - chipX, 44);
+    this.livesCaptionMaxW = Math.max(44, pillW - 28);
+    this.livesCaption.anchor.set(0.5);
     this.livesCaption.position.set(pillX + 14 + (pillW - 14) / 2, top + r);
-    fitText(this.livesCaption, pillW - 28);
+    fitText(this.livesCaption, this.livesCaptionMaxW);
     const cw = Math.min(330, width - 48), ch = 170, cx = width / 2;
     const playY = contentBottom - 70, cardY = Math.min(playY - 70 - ch, (top + 2 * r + playY) / 2 - ch / 2);
     paintStudioPanel(this.card, cx - cw / 2, cardY, cw, ch, 22, spec.id);
@@ -177,12 +185,18 @@ export class StudioLobby extends PIXI.Container {
   }
 }
 
-/** HUD motion measured from Cube Land: chips slide in over 0.5 s (OutCubic); a chip punches to 1.15 when a
- *  flying coin lands, with a 5-spark star burst for 0.5 s. Add it above the HUD and call update(dt) each frame. */
+const HUD_GLOW_POOL = 4;
+const HUD_SPARK_POOL = 24;
+
+/** HUD motion measured from Cube Land: chips slide in over 0.5 s (OutCubic); a chip punches to 1.18 with a
+ *  single-shape radial glow pulse and a 6-glint star burst when a flying coin lands. Add it above the HUD and
+ *  call update(dt) each frame. */
 export class StudioHudFx extends PIXI.Container {
   private readonly slides: { node: PIXI.Container; y: number; dy: number; t: number }[] = [];
   private readonly punches = new Map<PIXI.Container, { t: number; base: number }>();
-  private readonly sparks: { g: PIXI.Graphics; vx: number; vy: number; t: number }[] = [];
+  private readonly glowPool: { g: PIXI.Graphics; active: boolean; t: number }[] = [];
+  private readonly sparkPool: { g: PIXI.Graphics; active: boolean; vx: number; vy: number; t: number }[] = [];
+  private glowGrad: PIXI.FillGradient | null = null;
   private reduced = false;
   public constructor() {
     super();
@@ -190,6 +204,32 @@ export class StudioHudFx extends PIXI.Container {
     this.eventMode = 'none';
   }
   public setReducedMotion(reduced: boolean): void { this.reduced = reduced; }
+  private ensurePools(): void {
+    if (this.glowGrad) return;
+    this.glowGrad = new PIXI.FillGradient({
+      type: 'radial',
+      center: { x: 0.5, y: 0.5 }, innerRadius: 0,
+      outerCenter: { x: 0.5, y: 0.5 }, outerRadius: 0.5,
+      colorStops: [
+        { offset: 0, color: 'rgba(255, 240, 148, 0.88)' },
+        { offset: 0.55, color: 'rgba(255, 210, 74, 0.36)' },
+        { offset: 1, color: 'rgba(255, 210, 74, 0)' },
+      ],
+    });
+    for (let i = 0; i < HUD_GLOW_POOL; i++) {
+      const g = new PIXI.Graphics().circle(0, 0, 34).fill(this.glowGrad);
+      g.blendMode = 'add';
+      g.visible = false;
+      this.addChild(g);
+      this.glowPool.push({ g, active: false, t: 0 });
+    }
+    for (let i = 0; i < HUD_SPARK_POOL; i++) {
+      const g = new PIXI.Graphics().star(0, 0, 4, 8, 2.8).fill(STUDIO_KIT.goldShine);
+      g.visible = false;
+      this.addChild(g);
+      this.sparkPool.push({ g, active: false, vx: 0, vy: 0, t: 0 });
+    }
+  }
   /** Slides HUD nodes in from `dy` px above their placed position. Call after the layout placed them. */
   public slideIn(nodes: readonly PIXI.Container[], dy = -90): void {
     if (this.reduced) return;
@@ -198,17 +238,40 @@ export class StudioHudFx extends PIXI.Container {
       node.y += dy;
     }
   }
-  /** A coin landed on `chip`: punch it, and burst sparks at (x, y) in this container's space (e.g. `chip.anchor`). */
+  /** A coin landed on `chip`: punch its scale, flash a pooled radial glow pulse, and burst 6 pooled 4-point glints. */
   public arrive(chip: PIXI.Container, x: number, y: number): void {
     if (this.reduced) return;
+    this.ensurePools();
     const cur = this.punches.get(chip);
     this.punches.set(chip, { t: 0, base: cur?.base ?? chip.scale.x });
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i / 5) * Math.PI * 2, v = 70 + 30 * Math.random();
-      const g = new PIXI.Graphics().star(0, 0, 4, 7, 2.6).fill(STUDIO_KIT.goldShine);
-      g.position.set(x, y);
-      this.addChild(g);
-      this.sparks.push({ g, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0 });
+    let glowSlot = this.glowPool[0];
+    for (const slot of this.glowPool) {
+      if (!slot.active) { glowSlot = slot; break; }
+      if (slot.t > glowSlot.t) glowSlot = slot;
+    }
+    glowSlot.active = true;
+    glowSlot.t = 0;
+    glowSlot.g.visible = true;
+    glowSlot.g.alpha = 1;
+    glowSlot.g.position.set(x, y);
+    glowSlot.g.scale.set(0.55);
+
+    let spawned = 0;
+    for (let pass = 0; pass < 2 && spawned < 6; pass++) {
+      for (const s of this.sparkPool) {
+        if (spawned >= 6) break;
+        if (pass === 0 && s.active) continue;
+        const a = -Math.PI / 2 + (spawned / 6) * Math.PI * 2, v = 74 + 34 * Math.random();
+        s.active = true;
+        s.t = 0;
+        s.vx = Math.cos(a) * v;
+        s.vy = Math.sin(a) * v;
+        s.g.visible = true;
+        s.g.alpha = 1;
+        s.g.scale.set(1);
+        s.g.position.set(x, y);
+        spawned++;
+      }
     }
   }
   public update(dt: number): void {
@@ -219,34 +282,85 @@ export class StudioHudFx extends PIXI.Container {
       if (s.t === 1) this.slides.splice(i, 1);
     }
     if (this.punches.size) for (const [chip, p] of this.punches) {
-      p.t = Math.min(1, p.t + dt / 0.25); // the punch length is code-only in Cube Land: 0.25 s is inferred
-      chip.scale.set(p.base * (1 + 0.15 * Math.sin(p.t * Math.PI)));
+      p.t = Math.min(1, p.t + dt / 0.26);
+      chip.scale.set(p.base * (1 + 0.18 * Math.sin(p.t * Math.PI)));
       if (p.t === 1) this.punches.delete(chip);
     }
-    for (let i = this.sparks.length - 1; i >= 0; i--) {
-      const s = this.sparks[i];
+    for (const gl of this.glowPool) {
+      if (!gl.active) continue;
+      gl.t += dt / 0.32;
+      const u = Math.min(1, gl.t);
+      gl.g.scale.set(0.55 + easeOutCubic(u) * 0.95);
+      gl.g.alpha = Math.max(0, 1 - u);
+      if (gl.t >= 1) { gl.active = false; gl.g.visible = false; }
+    }
+    for (const s of this.sparkPool) {
+      if (!s.active) continue;
       s.t += dt / 0.5;
       s.g.position.set(s.g.x + s.vx * dt, s.g.y + s.vy * dt);
       s.g.alpha = Math.max(0, 1 - s.t);
       s.g.scale.set(1 - 0.5 * Math.min(1, s.t));
-      if (s.t >= 1) { s.g.destroy(); this.sparks[i] = this.sparks[this.sparks.length - 1]; this.sparks.pop(); }
+      if (s.t >= 1) { s.active = false; s.g.visible = false; }
     }
   }
+  public override destroy(options?: PIXI.DestroyOptions): void {
+    this.glowGrad?.destroy();
+    this.glowGrad = null;
+    super.destroy(options ?? { children: true });
+  }
+}
+
+/** Cube Land progression rule: early onboarding levels advance straight to the next level;
+ *  after `STUDIO_DIRECT_NEXT_UNTIL_LEVEL`, tapping Claim collects coins and returns to Home. */
+export type StudioWinFlowMode = 'direct-next' | 'claim-to-home';
+export const STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 3;
+
+export function resolveStudioWinFlow(
+  level: number,
+  directNextUntilLevel = STUDIO_DIRECT_NEXT_UNTIL_LEVEL,
+): StudioWinFlowMode {
+  return level <= directNextUntilLevel ? 'direct-next' : 'claim-to-home';
+}
+
+export function studioWinCtaLabel(flow: StudioWinFlowMode): string {
+  return flow === 'claim-to-home' ? STUDIO_COPY.claim : STUDIO_COPY.continue;
 }
 
 export type StudioResultMode = 'win' | 'fail';
 export interface StudioResultSlots {
-  /** Win: the reward's coin icon. Fail: the price's coin icon. About 34 px. */
+  /** Win: the reward's front-facing circular coin icon. Fail: the price's coin icon. About 34 px. */
   coin?: PIXI.Container;
-  /** Fail: the game's broken-heart or lost-item art, about 110 px. */
+  /** Win: forged circular front-facing coin texture for the balanced coin pile and HUD coin flight. */
+  coinTexture?: PIXI.Texture;
+  /** Win: forged crisp cleanly-cut high-res star texture for the 3-star row. */
+  starTexture?: PIXI.Texture;
+  /** Fail: the game's broken-heart or lost-item art, about 110 px. Defaults to Mosaic Pop broken heart. */
   loss?: PIXI.Container;
   /** The video icon on the "Watch ad: x2" button, about 26 px. */
   adIcon?: PIXI.Container;
 }
+export interface StudioResultHudTarget {
+  /** The HUD coin pill container to punch and glow when each coin arrives. */
+  chip?: PIXI.Container;
+  /** Target X in StudioResultCard local coordinates (top-left HUD coin pill centre). */
+  x: number;
+  /** Target Y in StudioResultCard local coordinates (top-left HUD coin pill centre). */
+  y: number;
+  /** Optional StudioHudFx instance to drive pill punch, radial glow, and arrival sparks. */
+  hudFx?: StudioHudFx;
+}
 export interface StudioResultOptions {
-  /** Win: earned stars. Cube Land's win card has none, so the default is 0 (no star row). */
+  /** Win: earned stars. Wins always award 3 stars by default; pass 0 only for a starless mode. */
   stars?: 0 | 1 | 2 | 3;
   reward?: number;
+  /** Win: completed level number; drives early direct-next (1..3) -> Claim-to-Home (4+) CTA & flowMode. */
+  level?: number;
+  /** Win: last level that advances directly to next level before Claim-to-Home begins (default 3). */
+  directNextUntilLevel?: number;
+  /** Win: explicit override for 'direct-next' vs 'claim-to-home' flow. */
+  flowMode?: StudioWinFlowMode;
+  /** Win: balanced coin pile count shown on the win card (default 6, clamped 3..7). */
+  coinPileCount?: number;
   /** Fail: what the extra moves cost, for example { label: '+5 Moves', price: STUDIO_PLAY_ON_PRICES[0] }. */
   continueOffer?: { label: string; price: number };
   /** Fail: false for a game with no lives; hides "You will lose a life". */
@@ -258,11 +372,19 @@ export interface StudioResultOptions {
   theme?: StudioThemeId;
   /** Win: Juicy Sort climbing fireworks & willow bursts behind the card (default true). */
   fireworks?: boolean;
-  /** Win: Juicy Sort glossy arched celebration shout above the card (default true -> "Amazing!").
-   *  Pass a custom word (or STUDIO_PRAISE_WORDS[i]) to customize, or false to hide. */
+  /** Win: Juicy Sort glossy arched celebration shout ("Amazing!") played as a separate pre-end-card interstitial
+   *  before the end card appears (default true -> "Amazing!"). Pass a custom word or false to hide. */
   celebrationShout?: boolean | string;
   /** Optional palette for the celebration shout ('golden-mango' | 'berry-gold' | 'coastal-sky' | 'sunset-coral'). */
   celebrationPalette?: StudioShoutPaletteKey | StudioShoutPalette;
+  /** Win: play celebrationShout as a separate pre-end-card interstitial before revealing the card (default true). */
+  preInterstitial?: boolean;
+  /** Win: duration in seconds for the separate "Amazing!" pre-end-card interstitial (default 1.25). */
+  interstitialSeconds?: number;
+  /** Win: optional HUD coin pill target so tapping Continue/Claim flies sparkling coins to the HUD pill with SFX. */
+  hudCoinTarget?: StudioResultHudTarget;
+  /** Win: SFX hook for rapid pitir-pitir coin collect chimes ('coin-count-chime' | 'coin-hit-hud'). */
+  onPlaySfx?: (cue: StudioCoinFlySfxCue) => void;
 }
 
 /** Cube Land's title glow burst, one play of 1 s: opacity and scale keyframes at (seconds, value). */
@@ -281,23 +403,34 @@ function keyframe(keys: readonly (readonly [number, number])[], t: number): numb
 /** Title type-in: one letter every 0.03 s, each scaling down from 2x over 0.3 s. Confetti starts at 1 s. */
 const LETTER_GAP = 0.03, LETTER_SECONDS = 0.3, CONFETTI_AT = 1, CONFETTI_PER_SIDE = 100;
 const CONFETTI_COLOURS = [STUDIO_KIT.gold, STUDIO_KIT.sky, STUDIO_KIT.red, STUDIO_KIT.green, 0xffffff];
+const DEFAULT_INTERSTITIAL_SECONDS = 1.25;
+const INTERSTITIAL_EXIT_SECONDS = 0.24;
+/** Balanced 6-coin pyramid offsets (x, y) so the win coin pile feels rich without overcrowding. */
+const COIN_PILE_OFFSETS: readonly (readonly [number, number])[] = Object.freeze([
+  [-26, 8], [26, 8], [0, 10], [-14, -6], [14, -6], [0, -16], [0, 0],
+]);
 
 interface Confetto { s: PIXI.Sprite; vx: number; vy: number; spin: number; life: number }
 
-/** The end card over the game: "Perfect!" on a win, "Out of Moves" on a fail. Win buttons sit side by side:
- *  Continue and "Watch ad: x2" (an ad is always labelled as one). Fail buttons: the extra-moves offer and Give Up,
- *  plus ×. On open the title types in over a one-shot glow burst (gold on a win, red on a fail); a win also plays
- *  Juicy Sort fireworks + arched "Amazing!" celebration shout and throws confetti from both sides at 1 s.
- *  Call update(dt) every frame. */
+/** The end card over the game: "Perfect!" on a win, "Out of Moves" on a fail.
+ *  - Win opens with a separate animated "Amazing!" pre-end-card interstitial over Juicy Sort fireworks, then
+ *    transitions cleanly to the win card (never cramming "Amazing!" into the card header).
+ *  - Wins always award 3 bright earned stars (with animated StudioRewardSparkle glints), a balanced coin pile
+ *    with real animated sparkles, and optional coin-to-HUD flight with pitir-pitir SFX + HUD pill punch/glow.
+ *  - Early levels (1..3) use direct-next ("Continue"); later levels switch to Cube Land Claim-to-Home ("Claim").
+ *  - Fail defaults to a Mosaic Pop broken-heart visual with extra-moves offer + Give Up + close button. */
 export class StudioResultCard extends PIXI.Container {
   public onContinue: () => void = () => {};
   public onDouble: () => void = () => {};
   public onBuyMoves: () => void = () => {};
   public onGiveUp: () => void = () => {};
   public onClose: () => void = () => {};
+  public readonly mode: StudioResultMode;
+  public readonly flowMode: StudioWinFlowMode;
   private readonly scrim = new PIXI.Graphics();
   private readonly fireworks?: StudioFireworks;
   private readonly shout?: StudioCelebrationShout;
+  private readonly cardLayer = new PIXI.Container();
   private readonly glow = new PIXI.Graphics();
   private readonly card = new PIXI.Graphics();
   private readonly ribbon = new PIXI.Graphics();
@@ -310,16 +443,20 @@ export class StudioResultCard extends PIXI.Container {
   private readonly sparkles: { fx: StudioRewardSparkle; on: PIXI.Container }[] = [];
   private readonly confettiLayer = new PIXI.Container();
   private readonly confetti: Confetto[] = [];
+  private coinFly?: StudioCoinFly;
+  private readonly interstitialDuration: number;
+  private rewardNode?: PIXI.Container;
+  private lossArt?: PIXI.Container;
   private glowFill: PIXI.FillGradient | null = null;
   private close?: PIXI.Graphics;
   private double?: StudioButton;
   private unwatchDouble?: () => void;
   private size?: { width: number; height: number };
-  public readonly mode: StudioResultMode;
   private readonly slots: StudioResultSlots;
   private readonly options: StudioResultOptions;
   private age = 0;
   private reduced = false;
+  private confettiThrown = false;
   public constructor(mode: StudioResultMode, slots: StudioResultSlots = {}, options: StudioResultOptions = {}) {
     super();
     this.mode = mode;
@@ -328,6 +465,15 @@ export class StudioResultCard extends PIXI.Container {
     this.label = `studio-${mode}`;
     const spec = resolveStudioTheme(options.theme);
     const win = mode === 'win';
+    this.flowMode = options.flowMode ?? (options.level !== undefined
+      ? resolveStudioWinFlow(options.level, options.directNextUntilLevel)
+      : 'direct-next');
+    const useShout = win && options.celebrationShout !== false;
+    const usePreInterstitial = useShout && options.preInterstitial !== false;
+    this.interstitialDuration = usePreInterstitial
+      ? Math.max(0.4, options.interstitialSeconds ?? DEFAULT_INTERSTITIAL_SECONDS)
+      : 0;
+
     for (const ch of win ? STUDIO_COPY.win : STUDIO_COPY.fail) {
       const t = studioText(ch, win ? 48 : 34, win ? spec.palette.gold : spec.palette.text, spec.id);
       this.letters.push(t);
@@ -349,13 +495,19 @@ export class StudioResultCard extends PIXI.Container {
       this.fireworks = new StudioFireworks();
       this.addChild(this.fireworks);
     }
-    this.addChild(this.glow, this.card, this.ribbon, this.title, this.body, this.sparkleLayer);
-    if (win) this.buildWin(); else this.buildFail();
-    if (win && options.celebrationShout !== false) {
+    this.cardLayer.label = 'studio-result-card-layer';
+    this.cardLayer.addChild(this.glow, this.card, this.ribbon, this.title, this.body, this.sparkleLayer);
+    this.addChild(this.cardLayer);
+    if (win) {
+      this.buildWin();
+    } else {
+      this.buildFail();
+    }
+    if (useShout) {
       const word = typeof options.celebrationShout === 'string' ? options.celebrationShout : STUDIO_PRAISE_WORDS[0];
       this.shout = new StudioCelebrationShout({
         word,
-        fontSize: 48,
+        fontSize: 54,
         theme: spec.id,
         palette: options.celebrationPalette,
       });
@@ -365,23 +517,95 @@ export class StudioResultCard extends PIXI.Container {
     this.update(0);
   }
 
+  /** 'interstitial' while the separate "Amazing!" celebration plays; 'card' once the end card is shown. */
+  public get phase(): 'interstitial' | 'card' {
+    return !this.reduced && this.interstitialDuration > 0 && this.age < this.interstitialDuration
+      ? 'interstitial'
+      : 'card';
+  }
+
+  /** Immediately skips the pre-end-card "Amazing!" interstitial and opens the end card. */
+  public skipInterstitial(): void {
+    if (this.interstitialDuration > 0 && this.age < this.interstitialDuration) {
+      this.age = this.interstitialDuration;
+      this.update(0);
+    }
+  }
+
+  private ensureCoinFly(): StudioCoinFly {
+    if (!this.coinFly) {
+      this.coinFly = new StudioCoinFly({
+        count: this.options.coinPileCount ?? 6,
+        coinTexture: this.slots.coinTexture,
+        theme: resolveStudioTheme(this.options.theme).id,
+      });
+      this.coinFly.setReducedMotion(this.reduced);
+      this.addChildAt(this.coinFly, Math.max(0, this.children.indexOf(this.confettiLayer)));
+    }
+    return this.coinFly;
+  }
+
+  /** Launches sparkling coins from the end-card reward pile to the HUD coin pill with pitir-pitir SFX and pill feedback. */
+  public flyCoinsToHud(target: StudioResultHudTarget, onComplete?: () => void): void {
+    if (this.mode !== 'win') {
+      onComplete?.();
+      return;
+    }
+    const fly = this.ensureCoinFly();
+    const fromX = this.rewardNode?.x ?? (this.size ? this.size.width / 2 : 195);
+    const fromY = this.rewardNode?.y ?? (this.size ? this.size.height / 2 : 422);
+    fly.launch({
+      fromX,
+      fromY,
+      toX: target.x,
+      toY: target.y,
+      count: this.options.coinPileCount ?? 6,
+      onPlaySfx: (cue) => this.options.onPlaySfx?.(cue),
+      onArrive: () => {
+        if (target.chip && target.hudFx) {
+          target.hudFx.arrive(target.chip, target.x, target.y);
+        }
+      },
+      onComplete,
+    });
+  }
+
   private sparkle(on: PIXI.Container, size: number, count: number): void {
     const fx = new StudioRewardSparkle({ size, count });
     this.sparkles.push({ fx, on });
     this.sparkleLayer.addChild(fx);
   }
 
-  /** Call every frame with the frame time in seconds: it plays the opening, fireworks, shout, and sparkles. */
+  /** Call every frame with the frame time in seconds: plays the Amazing interstitial, fireworks, card reveal, coin fly, and sparkles. */
   public update(dt: number): void {
-    for (const { fx } of this.sparkles) fx.update(dt);
     this.fireworks?.update(dt);
-    this.shout?.update(dt);
-    const before = this.age;
+    this.coinFly?.update(dt);
     this.age += dt;
-    const t = this.reduced ? Infinity : this.age;
+
+    // Phase 1: separate animated "Amazing!" pre-end-card interstitial before the end card opens.
+    if (this.shout) {
+      if (this.phase === 'interstitial') {
+        this.shout.visible = true;
+        this.shout.update(dt);
+        const exitStart = Math.max(0.2, this.interstitialDuration - INTERSTITIAL_EXIT_SECONDS);
+        const p = this.age > exitStart ? Math.min(1, (this.age - exitStart) / INTERSTITIAL_EXIT_SECONDS) : 0;
+        this.shout.alpha = 1 - p;
+        this.shout.scale.set(1 + p * 0.14);
+        this.cardLayer.visible = false;
+        return;
+      }
+      this.shout.visible = this.interstitialDuration === 0;
+      if (this.shout.visible) this.shout.update(dt);
+    }
+
+    this.cardLayer.visible = true;
+    for (const { fx } of this.sparkles) fx.update(dt);
+    const cardAge = Math.max(0, this.age - this.interstitialDuration);
+    const beforeCard = Math.max(0, cardAge - dt);
+    const t = this.reduced ? Infinity : cardAge;
     // The type-in and glow end by about 1 s; past that only the first call after the end still paints.
     const openEnd = Math.max(1, this.letters.length * LETTER_GAP + LETTER_SECONDS);
-    if (before <= openEnd || dt === 0) {
+    if (beforeCard <= openEnd || dt === 0) {
       for (let i = 0; i < this.letters.length; i++) {
         const l = this.letters[i], k = Math.min(1, Math.max(0, (t - i * LETTER_GAP) / LETTER_SECONDS));
         l.alpha = Math.min(1, k * 4);
@@ -390,7 +614,10 @@ export class StudioResultCard extends PIXI.Container {
       this.glow.alpha = keyframe(GLOW_ALPHA, t);
       this.glow.scale.set(keyframe(GLOW_SCALE, t));
     }
-    if (this.mode === 'win' && !this.reduced && before < CONFETTI_AT && this.age >= CONFETTI_AT) this.throwConfetti();
+    if (this.mode === 'win' && !this.reduced && !this.confettiThrown && cardAge >= CONFETTI_AT) {
+      this.confettiThrown = true;
+      this.throwConfetti();
+    }
     for (let i = this.confetti.length - 1; i >= 0; i--) {
       const c = this.confetti[i];
       c.life += dt;
@@ -426,12 +653,13 @@ export class StudioResultCard extends PIXI.Container {
     }
   }
 
-  /** Honour prefers-reduced-motion: the title shows at once, no burst, no fireworks/confetti, the glints stop. */
+  /** Honour prefers-reduced-motion: skips the interstitial, shows the title at once, no burst/fireworks/confetti/glints. */
   public setReducedMotion(reduced: boolean): void {
     this.reduced = reduced;
     for (const { fx } of this.sparkles) fx.setReducedMotion(reduced);
     this.fireworks?.setReducedMotion(reduced);
     this.shout?.setReducedMotion(reduced);
+    this.coinFly?.setReducedMotion(reduced);
     this.update(0);
   }
 
@@ -453,50 +681,82 @@ export class StudioResultCard extends PIXI.Container {
     const b = new StudioButton(label, kind, { width, height: 60 }, icon, { breathe: kind === 'green', theme: this.options.theme });
     b.onPress = press;
     this.buttons.push(b);
-    this.addChild(b);
+    this.cardLayer.addChild(b);
     return b;
   }
 
   private buildWin(): void {
     const spec = resolveStudioTheme(this.options.theme);
     const p = spec.palette;
-    const stars = this.options.stars ?? 0;
-    if (stars > 0) {
+    // Wins always earn all 3 bright stars (never dimmed 1-of-3 or 2-of-3 stars); pass 0 only for starless games.
+    const showStars = this.options.stars !== 0;
+    if (showStars) {
       for (let i = 0; i < 3; i++) {
-        const s = new PIXI.Graphics().star(0, 0, 5, 34, 16).fill(i < stars ? p.gold : p.navy)
-          .stroke({ width: 4, color: spec.frameBorder });
+        let s: PIXI.Container;
+        if (this.slots.starTexture) {
+          const sp = new PIXI.Sprite(this.slots.starTexture);
+          sp.anchor.set(0.5);
+          fit(sp, 68, 68);
+          s = sp;
+        } else {
+          s = new PIXI.Graphics().star(0, 0, 5, 34, 16).fill(p.gold)
+            .stroke({ width: 4, color: spec.frameBorder });
+        }
         s.label = `star-${i}`;
         this.body.addChild(s);
-        if (i < stars) this.sparkle(s, i === 1 ? 82 : 68, 3);
+        this.sparkle(s, i === 1 ? 82 : 68, 3);
       }
     }
+    // Balanced coin pile (default 6 circular front-facing coins) with real animated StudioRewardSparkle glints.
+    const pile = new PIXI.Container();
+    pile.label = 'coin-pile';
+    const pileCount = Math.max(3, Math.min(COIN_PILE_OFFSETS.length, Math.round(this.options.coinPileCount ?? 6)));
+    for (let i = 0; i < pileCount; i++) {
+      const [ox, oy] = COIN_PILE_OFFSETS[i];
+      const coin = studioCoinNode(30, this.slots.coinTexture, spec.id);
+      coin.position.set(ox, oy);
+      pile.addChild(coin);
+    }
+    this.body.addChild(pile);
+    this.sparkle(pile, 72, 3);
+
     const reward = new PIXI.Container();
     reward.label = 'reward';
     const band = paintStudioRibbon(new PIXI.Graphics(), 0, 0, 150, 46, 'red', spec.id);
     const amount = studioText(`+${this.options.reward ?? 0}`, 30, undefined, spec.id);
     reward.addChild(band, amount);
-    if (this.slots.coin) {
-      fit(this.slots.coin, 36, 36);
-      this.slots.coin.x = -40;
-      amount.x = 18;
-      reward.addChild(this.slots.coin);
-      this.sparkle(this.slots.coin, 36, 2);
-    }
+    const coinArt = this.slots.coin ?? studioCoinNode(36, this.slots.coinTexture, spec.id);
+    if (this.slots.coin) fit(coinArt, 36, 36);
+    coinArt.x = -40;
+    amount.x = 18;
+    reward.addChild(coinArt);
+    this.sparkle(coinArt, 36, 2);
+    this.rewardNode = reward;
     this.body.addChild(reward);
-    this.button(STUDIO_COPY.continue, 'green', () => this.onContinue(), undefined, 140);
+
+    const primaryLabel = studioWinCtaLabel(this.flowMode);
+    this.button(primaryLabel, 'green', () => {
+      if (this.coinFly?.isFlying) return;
+      if (this.options.hudCoinTarget) {
+        this.flyCoinsToHud(this.options.hudCoinTarget, () => this.onContinue());
+      } else {
+        this.onContinue();
+      }
+    }, undefined, 140);
     this.double = this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon, 140);
     this.double.visible = this.options.doubleOffer !== false;
   }
 
   private buildFail(): void {
     const spec = resolveStudioTheme(this.options.theme);
-    if (this.slots.loss) this.body.addChild(this.slots.loss);
+    this.lossArt = this.slots.loss ?? drawStudioBrokenHeartIcon(96, spec.id);
+    this.body.addChild(this.lossArt);
     if (this.options.lives !== false) this.body.addChild(studioText(STUDIO_COPY.loseLife, 22, undefined, spec.id));
     const offer = this.options.continueOffer;
     if (offer) this.button(`${offer.label}  ${offer.price}`, 'green', () => this.onBuyMoves(), this.slots.coin);
     this.button(STUDIO_COPY.giveUp, 'red', () => this.onGiveUp());
     this.close = studioCloseButton(20, () => this.onClose(), spec.id);
-    this.addChild(this.close);
+    this.cardLayer.addChild(this.close);
   }
 
   public resize(width: number, height: number): void {
@@ -509,12 +769,17 @@ export class StudioResultCard extends PIXI.Container {
       else this.fireworks.resize(width, height);
     }
     const win = this.mode === 'win';
-    const hasStars = (this.options.stars ?? 0) > 0;
-    const cw = Math.min(330, width - 40), ch = win ? (hasStars ? 380 : 290) : 440, cx = width / 2, cy = height / 2 + (this.shout ? 34 : 10);
+    const hasStars = win && this.options.stars !== 0;
+    const stackedShout = Boolean(this.shout && this.interstitialDuration === 0);
+    const cw = Math.min(330, width - 40), ch = win ? (hasStars ? 426 : 336) : 440, cx = width / 2, cy = height / 2 + (stackedShout ? 34 : 10);
     const top = cy - ch / 2;
     if (this.shout) {
       this.shout.setMaxWidth(Math.min(340, width - 36));
-      this.shout.position.set(cx, Math.max(66, top - 62));
+      if (this.interstitialDuration > 0) {
+        this.shout.position.set(cx, height * 0.42);
+      } else {
+        this.shout.position.set(cx, Math.max(66, top - 62));
+      }
     }
     const rgb = win ? '255, 236, 150' : '255, 90, 80';
     this.glowFill ??= new PIXI.FillGradient({
@@ -532,18 +797,25 @@ export class StudioResultCard extends PIXI.Container {
     for (const c of this.body.children) {
       if (c.label?.startsWith('star-')) {
         const i = Number(c.label.slice(5));
+        const starBox = i === 1 ? 82 : 68;
         c.position.set(cx + (i - 1) * 78, y + (i === 1 ? -14 : 0));
-        c.scale.set(i === 1 ? 1.2 : 1);
-        if (i === 2) y += 90;
+        if (this.slots.starTexture) fit(c, starBox, starBox);
+        else c.scale.set(i === 1 ? 1.2 : 1);
+        if (i === 2) y += 84;
         continue;
       }
-      if (c === this.slots.loss) { fit(c, 120, 110); c.position.set(cx, y + 20); y += 100; continue; }
+      if (c.label === 'coin-pile') {
+        c.position.set(cx, y + 6);
+        y += 58;
+        continue;
+      }
+      if (c === this.lossArt) { fit(c, 120, 110); c.position.set(cx, y + 20); y += 100; continue; }
       c.position.set(cx, y);
       y += 64;
     }
     const shown = this.buttons.filter(b => b.visible);
     if (win) {
-      // Claim and Claim 2X side by side (Cube Land); Continue alone sits in the middle.
+      // Claim/Continue and Watch ad: x2 side by side (Cube Land); primary alone sits in the middle.
       const by = top + ch - 56, bw = Math.min(140, (cw - 34) / 2);
       shown.forEach((b, i) => {
         b.setWidth(bw);
@@ -556,7 +828,7 @@ export class StudioResultCard extends PIXI.Container {
     this.close?.position.set(cx + cw / 2 - 10, top - 26);
     for (const { fx, on } of this.sparkles) {
       let x = 0, y = 0; // the target's centre in card space, without waiting for a render
-      for (let c: PIXI.Container | null = on; c && c !== this; c = c.parent) {
+      for (let c: PIXI.Container | null = on; c && c !== this.cardLayer && c !== this; c = c.parent) {
         x = c.x + x * c.scale.x;
         y = c.y + y * c.scale.y;
       }

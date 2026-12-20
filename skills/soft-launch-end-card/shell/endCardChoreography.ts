@@ -12,7 +12,10 @@ export const SOFT_LAUNCH_TIMING = Object.freeze({
   scrimFadeMs: 233,
   scrimMaxAlpha: 0.86,
 
-  /** Phase 1: game-specific dimensional logo intro (0 -> 1833 ms). */
+  /** Phase 1: pre-end-card celebration interstitial ("Amazing!" or logo intro, 0 -> 1833 ms). */
+  amazingStartMs: 0,
+  amazingExitStartMs: 1560,
+  amazingEndMs: 1833,
   logoImpactSlapMs: 150,
   logoImpactFlashMs: 260,
   logoSplashSpreadMs: 420,
@@ -40,8 +43,8 @@ export const SOFT_LAUNCH_TIMING = Object.freeze({
   /** Phase 2: standard soft-launch end card (1833 ms -> settled ~3500 ms). */
   coinsStartMs: 1833,
   coinsDurationMs: 726,
-  coinCount: 10,
-  coinStaggerMs: 34,
+  coinCount: 6,
+  coinStaggerMs: 48,
   coinDropMs: 420,
   rewardCountPopStartMs: 2300,
   rewardCountPopMs: 67,
@@ -112,19 +115,38 @@ export interface CoinStackSlot {
   readonly initialSpin: number;
 }
 
-/** Deterministic 3-pile bottom-to-top coin stack (10 coins) so upper coins visibly bounce on top of lower ones. */
+/** Deterministic balanced 3-pile bottom-to-top coin stack (6 coins: never overcrowded) so upper coins bounce on lower ones. */
 export const COIN_STACK_LAYOUT: readonly CoinStackSlot[] = Object.freeze([
-  Object.freeze({ pile: 0, rank: 0, x: -40, y: 14, spawnOffsetX: -26, dropHeight: 205, initialSpin: -0.45 }),
-  Object.freeze({ pile: 1, rank: 0, x: 38, y: 12, spawnOffsetX: 28, dropHeight: 215, initialSpin: 0.48 }),
-  Object.freeze({ pile: 2, rank: 0, x: -1, y: 16, spawnOffsetX: -12, dropHeight: 225, initialSpin: -0.35 }),
-  Object.freeze({ pile: 0, rank: 1, x: -40, y: 3, spawnOffsetX: -18, dropHeight: 215, initialSpin: 0.42 }),
-  Object.freeze({ pile: 1, rank: 1, x: 38, y: 1, spawnOffsetX: 20, dropHeight: 220, initialSpin: -0.44 }),
-  Object.freeze({ pile: 2, rank: 1, x: -1, y: 5, spawnOffsetX: 14, dropHeight: 230, initialSpin: 0.38 }),
-  Object.freeze({ pile: 0, rank: 2, x: -40, y: -8, spawnOffsetX: -14, dropHeight: 225, initialSpin: -0.36 }),
-  Object.freeze({ pile: 1, rank: 2, x: 38, y: -10, spawnOffsetX: 16, dropHeight: 225, initialSpin: 0.36 }),
-  Object.freeze({ pile: 2, rank: 2, x: -1, y: -6, spawnOffsetX: -10, dropHeight: 238, initialSpin: -0.32 }),
-  Object.freeze({ pile: 2, rank: 3, x: -1, y: -17, spawnOffsetX: 8, dropHeight: 248, initialSpin: 0.46 }),
+  Object.freeze({ pile: 0, rank: 0, x: -34, y: 12, spawnOffsetX: -24, dropHeight: 205, initialSpin: -0.42 }),
+  Object.freeze({ pile: 1, rank: 0, x: 34, y: 12, spawnOffsetX: 24, dropHeight: 215, initialSpin: 0.44 }),
+  Object.freeze({ pile: 2, rank: 0, x: 0, y: 16, spawnOffsetX: -10, dropHeight: 222, initialSpin: -0.34 }),
+  Object.freeze({ pile: 0, rank: 1, x: -34, y: 0, spawnOffsetX: -16, dropHeight: 218, initialSpin: 0.38 }),
+  Object.freeze({ pile: 1, rank: 1, x: 34, y: 0, spawnOffsetX: 18, dropHeight: 222, initialSpin: -0.4 }),
+  Object.freeze({ pile: 2, rank: 1, x: 0, y: 2, spawnOffsetX: 12, dropHeight: 234, initialSpin: 0.36 }),
 ]);
+
+/** Cube Land progression rule: early onboarding levels advance straight to the next level;
+ *  after `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL`, tapping Claim collects coins and returns to Home. */
+export type SoftLaunchWinFlowMode = 'direct-next' | 'claim-to-home';
+export const SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL = 3;
+
+export function resolveSoftLaunchWinFlow(
+  level: number,
+  directNextUntilLevel = SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL,
+): SoftLaunchWinFlowMode {
+  return level <= directNextUntilLevel ? 'direct-next' : 'claim-to-home';
+}
+
+export function softLaunchCtaLabelForFlow(mode: SoftLaunchWinFlowMode): string {
+  return mode === 'claim-to-home' ? 'Claim' : 'Continue';
+}
+
+export function defaultSoftLaunchCtaLabel(
+  level: number,
+  directNextUntilLevel = SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL,
+): string {
+  return softLaunchCtaLabelForFlow(resolveSoftLaunchWinFlow(level, directNextUntilLevel));
+}
 
 /** Precomputed index of the coin directly above each slot in the same pile (-1 if top of pile). */
 const COIN_ABOVE_INDEX: readonly number[] = Object.freeze(

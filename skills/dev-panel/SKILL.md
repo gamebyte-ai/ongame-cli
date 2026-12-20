@@ -77,6 +77,7 @@ if (import.meta.env.MODE !== 'store') {
 - **Foldable sections (`play_gate`-safe):** only `"level"` starts open by default so the open sheet fits mobile screens
   with no scrolled-away buttons. Open sections persist under `<storagePrefix>.dev.sections`.
 - **Two-tap save wipe:** `Wipe Save` asks for a second tap within 3 seconds (`wipeConfirmMs`) before calling `resetSave`.
+- **Studio bottom-bar Dev tab:** games wearing `skills/studio-ui-kit/` can also expose the panel as a bottom tab via `studioBottomTabs(baseTabs, { ...STUDIO_DEV_TAB, icon }, import.meta.env.MODE !== 'store')` so testers can jump straight into Dev controls from the lobby nav in dev/preview builds.
 - **Zero store footprint:** never statically import `DevPanel.ts` at the top of `src/main.ts` or `App.ts`. Always guard
   a dynamic `import()` with `import.meta.env.MODE !== 'store'`. `skills/store-build/store-check.mjs` fails any store
   build whose shipped JS contains dev-panel code.
