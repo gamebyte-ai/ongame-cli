@@ -82,6 +82,19 @@ test('liveops installs with the wallet; a reward naming an unknown wallet id is 
   assert.match(read(root, 'src/ongame-services/config.ts'), /"everyDays": 7/);
 }));
 
+test('player-profile installs standalone with defaults, via all with config, and refuses invalid settings', () => fixture(({ root, put, settings }) => {
+  install(root, settings, ['player-profile']);
+  assert.match(read(root, 'src/player-profile.ts'), /getPlayerProfile/);
+  assert.match(read(root, 'src/player-profile.ts'), /getDifficultyAdjustment/);
+  assert.throws(() => install(root, { ...settings, playerProfile: { maxDelta: 2 } }, ['player-profile']), /maxDelta/);
+  assert.throws(() => install(root, { ...settings, playerProfile: { windowSize: 1 } }, ['player-profile']), /windowSize/);
+  put('config-with-profile.json', JSON.stringify({ ...settings, playerProfile: { tutorialLevels: 4, maxDelta: 0.25 } }));
+  const res = spawnSync(process.execPath, ['skills/game-services/install.mjs', root, join(root, 'config-with-profile.json'), 'all'], { encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stdout + res.stderr);
+  assert.ok(JSON.parse(res.stdout).packages.includes('player-profile'));
+  assert.match(read(root, 'src/ongame-services/config.ts'), /"tutorialLevels": 4/);
+}));
+
 test('unknown modes, changed identity, bad catalog and stale replacement hashes write no modules', () => fixture(({ root, settings }) => {
   for (const bad of [{ ...settings, mode: 'live' }, { ...settings, gameId: 'other' },
     { ...settings, products: [...settings.products, ...settings.products] }, { ...settings, replace: {} },
