@@ -1,6 +1,6 @@
 {
   "pluginVersion": "1.7.159",
-  "generatedAt": "2026-12-20",
+  "generatedAt": "2026-12-21",
   "skills": {
     "analytics": {
       "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
@@ -16,6 +16,11 @@
       "sha256": "4fdbb382feef0f0fa6fab2fc2bc52d66057abf794dbffdfcf836eae806e54cb6",
       "bytes": 4480,
       "lines": 63
+    },
+    "caldera": {
+      "sha256": "33d0c9e7c2063cc32bf164a41d8c166fcef1cb3a756088a25fd5e0a5e890ecba",
+      "bytes": 9008,
+      "lines": 165
     },
     "character-cloth": {
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",
@@ -108,9 +113,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "13d018ae54cf6755743698a73e7b57df20da73968ef06fc9be065b72caa095f3",
-      "bytes": 45518,
-      "lines": 582
+      "sha256": "a7747b2923e66d3c84ce031f65430c60820f1c7748eed23f10a90beb693bd204",
+      "bytes": 45736,
+      "lines": 585
     },
     "phases/audio": {
       "sha256": "3b3b5b81adc4e47da93e1f70d5296cd58b078844a2472b2cd91af881030541a1",
@@ -118,9 +123,9 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "881fbdf266ab7a7d772547e135260247f6f328b5ab3d0ca7f5a04eda285ee523",
-      "bytes": 43895,
-      "lines": 446
+      "sha256": "d979980751526a93c6efda47c523696306b09c64035f7b69a150a87f0e5da53f",
+      "bytes": 44190,
+      "lines": 450
     },
     "phases/concept": {
       "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
@@ -138,9 +143,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "1eb3a403fcdb2df2ac990d42e2416bf0243e52166d596e11c61b4bf561f0f3b8",
-      "bytes": 58728,
-      "lines": 584
+      "sha256": "fc6a4a6a83b445848e6f205212d93a90a1ae615e639c729922a931f10a22fbbb",
+      "bytes": 59038,
+      "lines": 588
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -166,6 +171,11 @@
       "sha256": "fb78e7a4b02c6597be7d77eb56ffb7019c4cd9e171b0ebcf1cd93ffc9c647f9c",
       "bytes": 2318,
       "lines": 32
+    },
+    "shader-skills": {
+      "sha256": "4356300fa153159089f40a33a8844d9ef02a5216e64f242f9f10af94790c7b8c",
+      "bytes": 6746,
+      "lines": 104
     },
     "soft-launch-end-card": {
       "sha256": "05da996a0fc5252132e54fab581421532b655e04a29c239860c3bfd5835145ca",
@@ -208,9 +218,9 @@
       "lines": 250
     },
     "terrain": {
-      "sha256": "0349a07c6905754ed6c8bfc7e5454707e6fcd1acf23a5490620bc1e27754ec20",
-      "bytes": 4443,
-      "lines": 74
+      "sha256": "42896481903de0ee62a527edbdd48c9a01595d48db93a6f552748a55ef0e1066",
+      "bytes": 4615,
+      "lines": 75
     },
     "unity": {
       "sha256": "5008b4283a2aa5f50582f897255d3a159bbc1936d4c6e1ffb6391d2cb3839fa5",

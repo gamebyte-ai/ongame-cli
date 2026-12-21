@@ -416,6 +416,9 @@ Flow — **parallelism belongs to the `forge_batch` tool, NEVER to parallel agen
 
 Flag rows whose asset returns `placeholder: true` separately (generation was unavailable / kind out of v1 scope).
 
+**Seamless 3D PBR surface materials:** for tileable 3D surfaces under dynamic lighting (Three.js or Unity), follow
+`skills/caldera/SKILL.md` instead of requesting a `3d-static` mesh or shipping a flat albedo texture.
+
 ---
 
 ## 4. Consistency — the `editOf` chain (**assetId**, DEFAULT for every related set)

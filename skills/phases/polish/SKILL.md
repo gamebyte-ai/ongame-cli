@@ -246,6 +246,10 @@ improvise a half-version), and continue.
   with it on; otherwise move it to the menu, a result screen or a big moment. Without WebGL2, keep the gradient.
   If `template_get` answers gated, keep the gradient: never write a shader from memory.
 
+- **Beyond default backdrops & flat 3D surfaces:** for a bespoke WebGL2 shader not in `template:shader-effects` (never
+  to bypass a gated template), follow `skills/shader-skills/SKILL.md` under the same budget bar; for flat 3D surfaces
+  needing PBR under dynamic lighting, follow `skills/caldera/SKILL.md`.
+
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Soft-launch default (`skills/soft-launch-end-card/SKILL.md`):** unless a custom end-card design was explicitly
   requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (`com.pg.slice`

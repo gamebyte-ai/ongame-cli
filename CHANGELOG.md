@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Caldera PBR materials and shader-skills integration (`skills/caldera`, `skills/shader-skills`, `commands/make-game`, `skills/terrain`, `skills/game-design`, `skills/phases/{assets,code,polish}`):**
+  - Added `skills/caldera/SKILL.md` teaching when and how to use `gokayfem/caldera` (24-material ready-made 6-map PBR library or single-image custom seamless PBR bake pipeline, Three.js and Unity channel/colorspace wiring, mobile downscaling budget, and when not to use it).
+  - Added `skills/shader-skills/SKILL.md` teaching when and how to use `gokayfem/shader-skills` (`shader-art-coding` + `glsl_tools.py search|examples|bundle|check` for custom WebGL2 / GLSL ES 3.00 shaders beyond `template:shader-effects`, preserving `template:shader-effects` as default and never bypassing gated templates).
+  - Wired concise routing triggers across `/make-game`, `terrain`, `visual-quality`, and the `assets`, `code`, and `polish` phases.
+
 - **Build it right the first time from a maker's repeated corrections (`skills/game-design`, `commands/make-game`,
   `skills/intake`, `skills/game-concept`, `skills/asset-anchor`):** new `scene-composition.md` (objects generated at
   the scene angle, never skewed; grounded with contact shadows; covered objects cannot be tapped; a new place per
