@@ -488,6 +488,15 @@ DPR 1, and keep it behind play only if the game holds 55 fps or more at 390×844
 off the play screen. If `template_get` answers gated, keep the gradient. When `knowledge_get` is available, `pattern:shader-effects` has every scene, each effect's
 cost and how to layer it under the HUD.
 
+**Seamless 3D PBR surfaces come from Caldera.** When a Three.js or Unity 3D game needs tileable PBR surfaces under
+dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library or single-image 6-map bake,
+downscaled for phones). Skip it for 2D games, UI, or fixed-view scenery where painted art already matches the concept.
+
+**Custom WebGL2 shaders use shader-skills.** When a web game needs a bespoke GLSL ES 3.00 shader not covered by
+`template:shader-effects`, follow `skills/shader-skills/SKILL.md` instead of writing GLSL from memory. Keep
+`template:shader-effects` as the default for standard living backdrops, never use `shader-skills` to bypass a gated
+`template_get` response, and skip it for Unity/HLSL or simple 2D `FillGradient` fades.
+
 Verify the behavior the user asked for in the relevant runtime. A preview URL, clean compile or empty console
 alone is not proof that a game works. Inspect actual rendering and interaction in a browser or the engine.
 If verification is unavailable, state what remains unverified. Do not mark a native goal complete without that

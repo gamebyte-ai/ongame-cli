@@ -60,6 +60,7 @@ scene.add(terrain.group);           // every frame: terrain.update(seconds); on 
 - `heightAt(x, z)` gives the ground height for placing a building, a path or the player.
 - The sky sphere's radius is `size × 3`: keep the camera's far plane beyond it.
 - Keep the camera at least 15 m above the ground. Closer, one photo pixel covers a hand's width and looks soft.
+- For close-up 3D architectural, stone, wood, or ground materials placed on top of the terrain, use `skills/caldera/SKILL.md` instead of stretching the macro aerial photo.
 
 ## 5. Phone budget
 

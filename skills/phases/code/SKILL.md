@@ -144,6 +144,10 @@ Every new web game ships one glsl-studies effect without being asked, a `prototy
 ships a living shader effect": `template:shader-effects` plus the one effect from `template:glsl-studies-catalog` that
 fits the game. If the response is gated, keep the gradient and report that no effect was installed.
 
+When a web game needs a bespoke GLSL ES 3.00 / WebGL2 shader beyond `template:shader-effects`, follow
+`skills/shader-skills/SKILL.md` (never to bypass a gated template response, and not for Unity/HLSL). When a 3D scaffold
+needs seamless PBR surface materials, follow `skills/caldera/SKILL.md`.
+
 ## 3. Routing (agentic — list FIRST, then match; NOT keyword-if)
 1. Read `GAME_DESIGN.md`.
 2–5. **Load the knowledge, the genre's first:** follow `skills/game-code/SKILL.md`, "Load the genre's knowledge".

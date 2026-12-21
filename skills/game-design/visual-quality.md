@@ -41,6 +41,9 @@ Choose the representation **before** generating environment assets or writing th
    responsive lighting, collision, or interaction, use a view-dependent effect, depth/occlusion
    proxy, geometry, or dynamic shading as appropriate. Keep visual representation and gameplay
    colliders separate when possible. A moving camera does not automatically require full simulation.
+   When escalation genuinely calls for tileable 3D PBR surfaces, use `skills/caldera/SKILL.md`; when
+   it calls for a custom WebGL2 / GLSL ES 3.00 shader beyond `template:shader-effects`, use
+   `skills/shader-skills/SKILL.md`.
 4. **Prove the choice in the engine.** Compare fixed, equally framed captures against the concept:
    silhouette and scale first, then highlight direction and width, contrast, contact shadow, and
    depth. For variable views, also test the angles or motion that can break the illusion and any
