@@ -19,28 +19,40 @@ const settings = {
 };
 const memoryStorage = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } }; };
 
-async function withLiveOps(run) {
+async function withLiveOps(run, { blockStorage = false } = {}) {
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const dir = await mkdtemp(join(tmpdir(), 'game-services-liveops-'));
   try {
     await writeFile(join(dir, 'config.mjs'), `export default ${JSON.stringify(settings)}`);
-    globalThis.localStorage = memoryStorage();
+    if (blockStorage) {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); },
+      });
+    } else {
+      globalThis.localStorage = memoryStorage();
+    }
     for (const name of ['wallet', 'liveops']) {
       const code = (await readFile(new URL(`../skills/game-services/packages/${name}/index.ts`, import.meta.url), 'utf8'))
         .replaceAll("'./ongame-services/config'", "'./config.mjs'").replaceAll("'./wallet'", "'./wallet.mjs'");
       await writeFile(join(dir, `${name}.mjs`), stripTypeScriptTypes(code));
     }
-    const { createWallet } = await import(pathToFileURL(join(dir, 'wallet.mjs')));
+    const walletMod = await import(pathToFileURL(join(dir, 'wallet.mjs')));
+    const { createWallet } = walletMod;
     const { createLiveOps } = await import(pathToFileURL(join(dir, 'liveops.mjs')));
     // A "device" is one save; start() is a fresh app launch on it with the clock the test sets.
     const storage = memoryStorage();
-    const device = { t: T0 + 3_600_000, storage, createLiveOps };
+    const device = { t: T0 + 3_600_000, storage, createLiveOps, walletMod };
     device.start = () => {
       const now = () => device.t;
       const wallet = createWallet(settings, { storage, now });
       return { wallet, live: createLiveOps(settings, wallet, { storage, now }) };
     };
     await run(device);
-  } finally { delete globalThis.localStorage; await rm(dir, { recursive: true, force: true }); }
+  } finally {
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage); else delete globalThis.localStorage;
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 test('the daily reward is paid once per day across restarts and clock changes, and the streak advances', () => withLiveOps(device => {
@@ -115,3 +127,12 @@ test('a crash between saving and paying is retried once: same daily reward, offe
   assert.equal(after.wallet.balance('coins'), 80, '100 + 10 + 20 for streak day 1 - 50 for the offer once');
   assert.equal(after.wallet.balance('hammer'), 3);
 }));
+
+test('importing liveops when localStorage throws still starts and runs without storage', () => withLiveOps(({ createLiveOps, walletMod }) => {
+  const live = createLiveOps(settings, walletMod, { now: () => Date.parse('2026-12-11T01:00:00Z') });
+  assert.equal(live.claimDaily(), 'granted');
+  assert.equal(live.claimDaily(), 'unavailable');
+  assert.equal(live.addPoints('race', 5), 5);
+  assert.equal(live.claimTier('race', 0), 'granted');
+  assert.equal(walletMod.balance('coins'), 140);
+}, { blockStorage: true }));

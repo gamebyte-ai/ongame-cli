@@ -48,7 +48,10 @@ export function createRemoteConfig<T extends object>(shape: T, options: {
   let current: ConfigSession | null = null;
   let loading: Promise<ConfigSession> | null = null;
 
-  const store = () => options.storage === undefined ? globalThis.localStorage ?? null : options.storage;
+  const store = (): Storage | null => {
+    if (options.storage !== undefined) return options.storage;
+    try { return globalThis.localStorage ?? null; } catch { return null; }
+  };
   const readCache = (): Payload | null => {
     try { const p = JSON.parse(store()?.getItem(options.key) ?? 'null'); return valid(p, shape) ? p : null; } catch { return null; }
   };

@@ -360,6 +360,16 @@ function getGlobalAdsBridge(): ExternalAdsBridge | null {
   }
 }
 
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
+
+function readLocalStorage(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function makeId(prefix: string, now: () => number, random: () => number, seq: number): string {
   const r = Math.floor(random() * 1_000_000_000).toString(36);
   return `${prefix}_${now().toString(36)}_${seq.toString(36)}_${r}`;
@@ -435,11 +445,7 @@ export function createAdaptiveMonetization(
 
   function resolveStorage() {
     if (options.storage !== undefined) return options.storage;
-    try {
-      return globalThis.localStorage ?? null;
-    } catch {
-      return null;
-    }
+    return readLocalStorage();
   }
 
   function freshState(): StoredMonetizationState {
@@ -1930,8 +1936,6 @@ export function createAdaptiveMonetization(
 
 export type AdaptiveMonetizationEngine = ReturnType<typeof createAdaptiveMonetization>;
 
-type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
-
 function normalizeAdResult(
   raw: boolean | AdShowResult | void,
   defaultSource: RevenueSource,
@@ -1963,9 +1967,11 @@ export function createFakeAds(settings: AdsConfig, options: {
   let level = 1;
   let busy = false;
   let nextReward = -Infinity;
-  const storage = options.storage === undefined ? globalThis.localStorage ?? null : options.storage;
+  const storage = options.storage === undefined ? readLocalStorage() : options.storage;
   const capKey = `ongame:${settings.gameId}:${settings.storageNamespace}:ads-daily`;
   const today = () => dayBucket(now());
+  let savedDaily: string | null = null;
+  const dailyStorage: Storage = storage ?? { getItem: () => savedDaily, setItem: (_key, value) => { savedDaily = value; } };
 
   const monetization = createAdaptiveMonetization(settings, {
     storage,
@@ -1981,14 +1987,14 @@ export function createFakeAds(settings: AdsConfig, options: {
 
   function watchedToday() {
     try {
-      const saved = JSON.parse(storage?.getItem(capKey) ?? 'null');
+      const saved = JSON.parse(dailyStorage.getItem(capKey) ?? 'null');
       return saved?.day === today() && Number.isFinite(saved.count) ? saved.count : 0;
     } catch { return 0; }
   }
 
   function recordRewardedSuccess(): void {
     nextReward = now() + settings.ads.cooldownMs;
-    try { storage?.setItem(capKey, JSON.stringify({ day: today(), count: watchedToday() + 1 })); } catch {}
+    try { dailyStorage.setItem(capKey, JSON.stringify({ day: today(), count: watchedToday() + 1 })); } catch {}
   }
 
   function rewardedReady(placement?: string) {

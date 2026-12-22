@@ -246,3 +246,32 @@ test('reward readiness subscription emits transitions and disposes its interval'
     });
   } finally { t.mock.timers.reset(); }
 });
+
+test('importing ads when localStorage throws still starts and pays a watched rewarded ad', async () => {
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const oldConfirm = Object.getOwnPropertyDescriptor(globalThis, 'confirm');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); },
+  });
+  globalThis.confirm = () => true;
+  try {
+    await withRuntime(async ({ setLevel, rewardedReady, showRewarded, createFakeAds }) => {
+      setLevel(2);
+      assert.equal(rewardedReady('bonus'), true);
+      assert.equal(await showRewarded('bonus'), true);
+
+      const capped = createFakeAds(
+        { ...config, ads: { firstLevel: 1, cooldownMs: 0, dailyCap: { count: 2, fromLevel: 1 } }, monetization: { mode: 'adaptive' } },
+        { confirm: () => true, now: () => 0 },
+      );
+      capped.setLevel(1);
+      assert.equal(await capped.showRewarded('bonus'), true);
+      assert.equal(await capped.showRewarded('bonus'), true);
+      assert.equal(capped.rewardedReady('bonus'), false);
+    });
+  } finally {
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage); else delete globalThis.localStorage;
+    if (oldConfirm) Object.defineProperty(globalThis, 'confirm', oldConfirm); else delete globalThis.confirm;
+  }
+});
