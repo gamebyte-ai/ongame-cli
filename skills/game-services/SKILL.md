@@ -54,8 +54,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   policy in fake mode without showing a modal prompt. When a real `globalThis.ongameAds` bridge is attached
   (Capacitor native mediation, Web ads, or Unity bridge), `showInterstitial` and `showRewarded` execute the
   active adaptive monetization policy: separate IAP propensity, ad revenue, and churn/exit models; contextual
-  bandit exploration + holdout with logged propensities; hard guardrails (`no_ads`, children/consent, tutorial
-  floor, natural transitions, session warmup, cooldown, optional daily cap); real vs fake revenue separation;
+  bandit exploration + holdout with logged propensities; hard guardrails (`no_ads`, the game's starter
+  rules, natural transitions, session warmup, cooldown, optional daily cap); real vs fake revenue separation;
   heartbeat + next-launch exit inference with ad-overlay disambiguation (`onAppBackground`, `onAppResume`,
   `recordHeartbeat`, `recordAction`, `recordSessionStart`, `recordSessionEnd`); D1/D3/D7/D30 return
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
@@ -64,14 +64,26 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   The endpoint needs `verifyAuth` (without it every request gets 401) and caps model calls per game and day
   (`modelBudget`). The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
   policy's `minConfidence`. It ignores events of other policy revisions.
-  Policy requests and feedback leave the phone only while consent is `granted`; an unanswered question sends nothing.
+  The ads package has no consent gate and no children audience of its own. The holdout group plays the game's
+  standard rules. `standard` mode requests no policy and refuses a remote one; its events still go out.
   A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward.
   Dispose readiness subscriptions when their UI is removed.
   Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
-  `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `audience`,
-  `platform`, `policyEndpoint` (relative or `https:`), `appVersion`, `noAdsEntitlements` (your own entitlement
-  ids that remove ads; `no_ads`, `no-ads`, `remove_ads` and `ad_free` always do). Never store secrets or API keys
-  in game config. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
+  `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `mode`, `starter`,
+  `starterLimits`, `platform`, `policyEndpoint` (relative or `https:`), `appVersion`, `noAdsEntitlements` (your own
+  entitlement ids that remove ads; `no_ads`, `no-ads`, `remove_ads` and `ad_free` always do). Never store secrets
+  or API keys in game config.
+  `mode` is `adaptive` (default) or `standard`. `standard` gives every player the game's starter rules and one
+  fixed gap between interstitials, 90 s in the default policy. `adaptive` sets the gap per player.
+  `starter` holds the game's own starter rules: 4 numbers, 0 turns a rule off. `adFreeLevels`: no ad of any kind,
+  rewarded included. `noAdsOfferFreeLevels`: the shop shows no offer that contains No Ads.
+  `interstitialFreeLevels` (default 4) and `interstitialFreeMinutes` (total play time): interstitials start once
+  both have passed. A level rule holds while the player's level is at or below its number.
+  In `adaptive` mode a player's starter numbers are the game's numbers times a factor from 0.25 to 4: higher for
+  a player ads may drive away or a likely payer, lower for a player who tolerates ads. `starterLimits` (`min` and
+  `max`, each with the same 4 numbers) bounds what one player gets.
+  A No Ads owner sees no interstitial; rewarded ads stay available. `monetization.setDeviceId(id)` adds a device
+  id to the events beside the install id; the package reads no id from the device itself. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
   placement not in `placements` uses `firstLevel`.
 
 ## Cube Land ad rules: the studio standard
