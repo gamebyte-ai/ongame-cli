@@ -710,6 +710,7 @@ test('nothing in the analytics files names an internal tool or person', () => {
 test('the analytics skill states the boot rule and the storage rule, and the switch lines point at it', () => {
   const skill = read('skills/analytics/SKILL.md');
   const consent = skill.slice(skill.indexOf('## Audience and consent'), skill.indexOf('## Privacy page'));
+  assert.ok(consent.includes('**No consent question in the game.**'));
   assert.ok(consent.includes('**Apply a saved off at boot.**'));
   assert.ok(consent.includes("before the first\n`await` of its boot. When that answer is off, it calls `setConsent(false)` there"));
   assert.ok(consent.includes('With nothing saved, make no call'));

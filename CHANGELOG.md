@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **No consent question in a game (`skills/analytics`, `skills/game-services`):** the skills now forbid a consent
+  dialog, a country check or a wait for a yes in a game; consent is handled at the store release. The Play Data safety
+  answer no longer depends on a consent prompt. A test covers the ads package's policy request and events for a player
+  in Germany. The player's own Analytics switch is unchanged.
+
 - **Early levels are gameplay only (`skills/game-design`, `skills/studio-ui-kit`, `skills/soft-launch-end-card`, `skills/phases/polish`, `commands/make-game`):**
   - No lobby through level 11: launch opens the current level and each win goes to the next. `STUDIO_DIRECT_NEXT_UNTIL_LEVEL` and `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL` move from 3 to 11, the level Cube Land uses (its lobby opens at level 12); pass `directNextUntilLevel: 3` to keep the old flow. New `isStudioLobbyOpen(level)`.
   - `StudioSettings` gains the `'ingame-no-lobby'` mode: `Continue` + `Retry` (`onRetry`), with Support and Privacy below. The Fail card takes `level` and hides the × and the life text while the lobby is closed.

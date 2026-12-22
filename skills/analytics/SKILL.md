@@ -71,6 +71,9 @@ answer at boot (see "Audience and consent"); the upgrade run names what is missi
 | `general` | `on` | inject the `sdk.js` tag. Analytics is on until the player turns it off in settings. |
 | `children` | `off` | inject nothing. Remove any `__ONGAME_TELEMETRY__` config and `sdk.js` tag. No id is ever made. |
 
+**No consent question in the game.** A `general` game must measure in every country, Germany included. Never add a
+consent dialog, a country check or a wait for a yes. The team and the store handle consent at the store release.
+
 A `general` game's settings screen gets an **Analytics** on/off switch that calls `setConsent(on)`. The privacy page
 promises the switch only when you say the player has one: after adding it, run `upgrade.mjs` again with `--opt-out yes`.
 A `setConsent` call alone is no switch (a game may call `setConsent(true)` at start). Without a switch, pass

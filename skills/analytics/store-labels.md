@@ -57,7 +57,7 @@ The game never asks for or sends age or gender.
 - **Device or other IDs**: collected, **not shared**. This is the random install id every event carries.
 - **Location → Approximate location**: collected, **not shared**. This is the country.
 - Purpose of all three: **Analytics**.
-- Mark it **optional** when the game shows the consent prompt; otherwise **required**.
+- Mark it **required**. Do not add a consent prompt to the game to make it optional.
 - Data is encrypted in transit. Where the game has the Analytics switch, the player can turn it off in settings.
 
 ## Privacy policy link

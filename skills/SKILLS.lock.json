@@ -3,9 +3,9 @@
   "generatedAt": "2026-12-22",
   "skills": {
     "analytics": {
-      "sha256": "24610a3cd8fff6672a3c1b237c0279f7312f029facffcc1b1baccd8a248e437c",
-      "bytes": 7266,
-      "lines": 105
+      "sha256": "70735b79174168a51f0d5667c54711c241d27dc5988ac1de26b5dd140e342362",
+      "bytes": 7495,
+      "lines": 108
     },
     "art-direction": {
       "sha256": "afa62d50b768144996c1e6a99b04009746e537a3e7c7c621d9a06436df4eaca3",
@@ -68,9 +68,9 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "5ee46a2cc4fd1df9f19104a9f01d6bbe895d76017a14bceeb62eba7133ce0a63",
-      "bytes": 14467,
-      "lines": 159
+      "sha256": "f81a45eb8b0af387c26ee7c4410afb1c3488b28e4774440943f2bf57e047c51c",
+      "bytes": 14586,
+      "lines": 160
     },
     "game-verify": {
       "sha256": "cece04693567fa11896fda3b05729b3d1a8b9274bdb609872526ddd42011acd5",
