@@ -49,6 +49,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 - `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`,
   `privacyOptionsRequired`, `showPrivacyOptions`, `monetization`, `evaluateInterstitial`, `evaluateRewarded`,
   `evaluateIapOffers`.
+  To wire the ad and offer rules into a game, follow `references/ad-rules.md` step by step: config, calls,
+  No Ads, player ids, events, the rules view and the server helpers.
   Rewarded ads require confirmation in fake mode, respect level/cooldown and refuse concurrent requests.
   When no native/web real adapter is attached (`globalThis.ongameAds`), interstitials evaluate the adaptive
   policy in fake mode without showing a modal prompt. When a real `globalThis.ongameAds` bridge is attached
