@@ -1,7 +1,7 @@
 # Adaptive Monetization SDK & Agent-Learned Policy Pipeline — Design
 
 **Date:** 2026-12-22
-**Scope:** `skills/game-services` (`ads` module, shared policy schema, installer, and Unity/Capacitor/Web adapter contracts). The server-side policy endpoint and the backend causal learning loop are a separate change.
+**Scope:** `skills/game-services` (`ads` module, shared policy schema, server-side policy endpoint, backend causal learning loop, installer, and Unity/Capacitor/Web adapter contracts).
 
 ## 1. Goal & Principles
 
@@ -14,14 +14,16 @@ Core principles:
 - **Active by default (no mandatory shadow mode):** Decisions apply directly at natural ad opportunities (with optional shadow mode only if explicitly configured).
 - **Causal discipline:** Log decision IDs, policy revision, treatment arm (`exploit` / `explore` / `holdout`), and exact propensity scores. Separate `real` vs `fake` revenue strictly so simulated dev traffic never pollutes real LTV learning.
 - **Reliable post-ad exit inference:** Mobile exit callbacks are unreliable and ad overlays trigger false background events. Track ad overlay active state and combine heartbeats, grace windows, next-launch inference, and D1/D3/D7/D30 return observations.
-- **Strict server-side isolation:** The client never sends prompts, model names, or provider URLs, and the shared request schema rejects them.
+- **Strict server-side isolation:** The client never sends prompts, model names, or provider URLs. Server-side endpoint enforces scoped auth, strict schema allowlists, per-game & per-install budgets, idempotency, TTL caching, and output validation.
 
 ## 2. Module Layout
 
 ```
 skills/game-services/
 ├── monetization/
-│   └── policy-schema.ts       # SSOT: versioned policy, request/response schemas, validators, presets
+│   ├── policy-schema.ts       # SSOT: versioned policy, request/response schemas, validators, presets
+│   ├── policy-endpoint.ts     # Server-side dedicated policy endpoint, auth, budgets, cache, isolation
+│   └── learning-loop.ts       # Causal IPS cohort evaluator, real/fake split, policy evolution & rollback
 ├── packages/
 │   └── ads/
 │       └── index.ts           # Backward-compatible src/ads.ts + active adaptive engine + ongameAds bridge
@@ -35,6 +37,8 @@ When `install.mjs` installs `ads`, it writes:
 - `src/ongame-services/config.ts`
 - `src/ongame-services/confirm.ts`
 - `src/ongame-services/monetization-schema.ts`
+
+Server-side modules (`policy-endpoint.ts`, `learning-loop.ts`) live in `skills/game-services/monetization/` and share `policy-schema.ts` without being copied into client game bundles.
 
 ## 3. Data Flow & Runtime Lifecycle
 
@@ -53,14 +57,23 @@ When `install.mjs` installs `ads`, it writes:
    - Charge each ad only its share of the predicted churn cost: the model predicts churn over the whole policy horizon, so one ad carries 1 / (`horizonDays` × 5 ads a day). Explore players skip the utility check, so the loop keeps seeing what more ads do.
    - Compute dynamic cooldown & net LTV utility, shrunk by cold-start confidence toward baseline when `sampleCount < minSamples`.
    - Rank IAP offers by propensity, wallet pressure, fail streak, and shop interest.
-4. **Feedback & exit inference:**
+4. **Feedback, exit inference & causal learning:**
    - Wrap ad display with `adOverlayActive` tracking so ad-induced focus loss is never misclassified as player quit.
    - Persist pending post-ad exposure + heartbeat timestamps; infer silent exits on next launch when `now - lastHeartbeatAt > abandonWindowMs`, and emit deduplicated D1/D3/D7/D30 return observations. Dn counts only a visit inside the 24 hours that start n days after install; a missed window is reported as `returned: false`.
+   - Backend `learning-loop.ts` deduplicates events, ignores `revenueSource: 'fake'`, computes IPS treatment-vs-holdout churn & net LTV lift per cohort, and generates a validated next policy revision (or rolls back on regression).
+   - Revenue and returns are credited to the decision they name. Decisions a guardrail blocked are ignored, except those a starter rule blocked: the rule is part of the player's arm, so they count for that arm.
+   - Promotion needs at least 20 holdout users, at least 20 users in the winning arm, and a winner that beats the holdout with at least the policy's `minConfidence`. Otherwise the proposal is `hold` with the reason.
+   - Rollback goes to the parent policy when it still passes the owner's bounds, else to a baseline tightened to those bounds. It never goes back to the failing policy. The endpoint's own rollback follows the same rule and drops the failed revision from its history.
+   - The evaluator counts no result from any other policy revision and no simulated ad.
+   - A day-N return (N is 1 or 7) counts only once the player's window has closed, `N + 1` days after install. The window belongs to the arm of the player's last decision before it opened, as the client credits it. A player who never came back counts as gone. A player with no result yet counts for neither side, and scores the average day-1 result in the utility. A day-1 rollback needs the usual minimum of players with a day-1 result in both groups.
 
 ## 4. Security & Privacy Boundaries
 
+- **Auth is mandatory:** without `verifyAuth` the endpoint answers 401 to every request.
+- **Model spend is capped:** one model call per cohort and hour, at most 100 a day per game (`modelBudget`). Copies and retries of one `requestId` share one answer. Over budget, players get the active policy. Counts live in the server process.
 - **No Ads always wins:** the built-in ids, the owner's `noAdsEntitlements` and the policy's ids are combined. A remote policy can add ids but never remove one.
 - **Client request allowlist:** Reject unknown keys and explicitly block prompt/model/URL injection fields (`prompt`, `systemPrompt`, `model`, `provider`, `url`, `endpoint`, `messages`, `tools`, `apiKey`, `gameObjective`).
+- **Scoped auth:** Request `gameId` (and `installId` when install-scoped) must match verified server-side token claims.
 - **No consent gate in the SDK:** the ads package asks for no consent of its own. The game's terms and the stores' permission prompts cover it. A batch that fails to send stays queued.
 - **Owner bounds and expiry hold offline:** The phone's own baseline is tightened to `ownerBounds`. A fetched policy that expires mid-session gives way to that baseline. A policy shipped as `initialPolicy` is the baseline and does not age.
 - **Rewarded ads:** The policy's placement level gates both the button and the ad. Only a finished ad pays the reward.
