@@ -164,6 +164,11 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     return { ok: true, policy: check.value };
   }
 
+  /** A policy's reason must be a safe id, or phones refuse the policy. The audit log keeps the full text. */
+  function safeReason(reason: string): string {
+    return reason.replace(/[^a-zA-Z0-9._:-]+/g, '_').replace(/^[^a-zA-Z0-9]+/, '').slice(0, 128) || 'rollback';
+  }
+
   function rollbackPolicy(
     gameId: string,
     meta: { actor: string; reason: string; targetRevision?: string },
@@ -181,12 +186,12 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
           source: 'rollback',
           issuedAt: t,
           expiresAt: t + defaultTtlMs,
-          reason: meta.reason,
+          reason: safeReason(meta.reason),
         }
       : {
           ...buildBoundedBaseline(gameId, t),
           source: 'rollback',
-          reason: meta.reason,
+          reason: safeReason(meta.reason),
         };
     setActivePolicy(rolled);
     recordAudit({
@@ -317,8 +322,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     }
 
     // Copies and retries of one request share one answer and one rate-limit hit.
-    const rlKey = `${req.gameId}:${req.installId}`;
-    const replayKey = `${rlKey}:${req.requestId}`;
+    // An id may contain a colon, so a JSON list keeps the ids apart.
+    const rlKey = JSON.stringify([req.gameId, req.installId]);
+    const replayKey = JSON.stringify([req.gameId, req.installId, req.requestId]);
     const replay = answersByRequest.get(replayKey);
     if (replay && replay.until > t) return replay.answer;
     if (!checkRateLimit(rlKey, t)) {

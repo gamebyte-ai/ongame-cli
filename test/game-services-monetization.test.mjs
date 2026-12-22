@@ -1195,3 +1195,88 @@ test('a No Ads purchase in the store stops interstitials at once, keeps rewarded
     globalThis.ongamePurchases = registry;
   }
 });
+
+test('a rewarded ad follows a waiting policy that its own decision puts into use', async () => {
+  const { ads, schema } = mods;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });
+  let shows = 0;
+  const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
+    storage: memoryStorage(),
+    adBridge: { showRewarded: async () => { shows += 1; return { shown: true, completed: true }; } },
+  });
+  runtime.setLevel(2);
+  const strict = { ...base, revision: 'rev-strict', guardrails: { ...base.guardrails, rewardedPlacements: { revive: 10 } } };
+  // Not immediate: the policy waits for the next decision.
+  assert.equal(runtime.monetization.applyRemotePolicy(strict, { immediate: false }).ok, true);
+  assert.equal(runtime.rewardedReady('revive'), true);
+  assert.equal(await runtime.showRewarded('revive'), false);
+  assert.equal(shows, 0);
+});
+
+test('two games whose ids differ only by where a colon sits never share an answer', async () => {
+  const { schema, endpoint } = mods;
+  const ep = endpoint.createPolicyEndpoint({ now: () => 1_700_000_000_000, verifyAuth: () => ({ ok: true }) });
+  const send = (gameId, installId) => ep.handleRequest({
+    authorization: 'Bearer good',
+    body: {
+      schemaVersion: schema.MONETIZATION_SCHEMA_VERSION, requestId: 'req_000001', gameId, installId, trigger: 'session_start',
+      context: { platform: 'ios', country: 'US' },
+      signals: {
+        levelsPlayed: 5, sessionsCount: 1, winRate: 0.8, failRate: 0.2, quitRate: 0, retryRate: 0.2, realPurchaseCount: 0, realSpendUsd: 0,
+        shopViews: 0, shopClicks: 0, rewardedOffers: 0, rewardedCompletions: 0, sessionInterstitialCount: 0, postAdQuitRate: 0, avgSessionDurationMs: 0, daysSinceInstall: 0,
+      },
+    },
+  });
+  const first = await send('alpha', 'beta:abcdef');
+  const second = await send('alpha:beta', 'abcdef');
+  assert.deepEqual([first.body.policy?.gameId, second.body.policy?.gameId], ['alpha', 'alpha:beta']);
+});
+
+test('the learning loop leaves a simulated ad and what the player did after it out', () => {
+  const { schema, learning } = mods;
+  const policy = schema.createBaselinePolicy('adaptive-fixture', { now: 1_700_000_000_000 });
+  const events = cohortEvents(policy, [{ armId: 'balanced', treatment: 'exploit', users: 2 }]);
+  for (const [u, revenueSource] of ['fake', 'real'].entries()) {
+    const decision = events.find((e) => e.decisionId === `dec-exploit-balanced-${u}`);
+    const base = { ...decision, exposureId: `x-${u}`, sinceLastAdMs: null };
+    events.push({ ...base, eventId: `e-${u}`, type: 'ad_exposure', sessionInterstitialCount: 1, revenueSource, shown: true });
+    events.push({ ...base, eventId: `o-${u}`, type: 'ad_outcome', outcome: 'session_end_after_ad', inferredBy: 'action', timeToOutcomeMs: 1000 });
+  }
+  const [arm] = learning.evaluateMonetizationFeedback(policy, events).arms;
+  assert.deepEqual([arm.users, arm.exposures, arm.postAdObservations, arm.postAdQuits], [2, 1, 1, 1]);
+});
+
+test('a rollback with a free-text reason restores the earlier rules in a policy phones accept', () => {
+  const { schema, endpoint } = mods;
+  const ep = endpoint.createPolicyEndpoint({ now: () => 1_700_000_000_000 });
+  const base = schema.createBaselinePolicy('game-live', { now: 1_700_000_000_000 });
+  const faster = { ...base.pacing, baseInterstitialCooldownMs: base.pacing.baseInterstitialCooldownMs - 30_000 };
+  assert.equal(ep.publishPolicy({ ...base, revision: 'rev-1' }, { actor: 'loop', reason: 'test' }).ok, true);
+  assert.equal(ep.publishPolicy({ ...base, revision: 'rev-2', pacing: faster }, { actor: 'loop', reason: 'test' }).ok, true);
+  const rolled = ep.rollbackPolicy('game-live', { actor: 'owner', reason: 'D1 retention regression' });
+  // The earlier rules come back, not only the earlier name.
+  assert.deepEqual([rolled.revision, rolled.pacing, rolled.reason], ['rev-1', base.pacing, 'D1_retention_regression']);
+  assert.equal(schema.validateMonetizationPolicy(rolled).ok, true);
+});
+
+test('an ad bridge that throws when asked if an ad is ready does not break the level change', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  let ready = () => true;
+  let shows = 0;
+  const runtime = ads.createFakeAds(baseConfig, {
+    storage: memoryStorage(), now: () => nowMs, random: () => 0.5,
+    adBridge: { isReal: true, interstitialReady: () => ready(), showInterstitial: async () => { shows += 1; return true; } },
+  });
+  runtime.monetization.recordSessionStart();
+  for (let level = 1; level <= 15; level += 1) runtime.monetization.recordLevelAttempt({ level, result: 'complete' });
+  runtime.setLevel(20);
+  nowMs += 60_000;
+  ready = () => { throw new Error('bridge not started'); };
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 0);
+  // The same moment with a working bridge shows the ad, so the call above did reach the bridge.
+  ready = () => true;
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 1);
+});

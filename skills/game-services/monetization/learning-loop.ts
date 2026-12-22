@@ -243,7 +243,10 @@ export function evaluateMonetizationFeedback(
 
   // Pass 1: a decision puts a player in an arm unless a guardrail blocked it.
   // A starter rule is part of the arm, so a player it still holds back counts for that arm too.
+  // A simulated ad is not ad traffic. Its exposure and what the player did after it stay out of learning.
+  const simulatedAds = new Set<string>();
   for (const evt of events) {
+    if (evt.type === 'ad_exposure' && evt.revenueSource !== 'real') simulatedAds.add(evt.decisionId);
     if (evt.type !== 'monetization_decision') continue;
     if (evt.guardrailBlocked && !STARTER_BLOCK_REASONS.has(evt.guardrailBlocked)) continue;
     armByDecision.set(evt.decisionId, evt);
@@ -269,6 +272,7 @@ export function evaluateMonetizationFeedback(
       else if (evt.returned && evt.dayBucket === 7) u.returnedD7 = true;
       continue;
     }
+    if (simulatedAds.has(evt.decisionId)) continue;
     const u = ensureUser(evt.installId, armByDecision.get(evt.decisionId) ?? evt);
     const arm = u.treatment === 'holdout' ? null : getArm(u.armId);
     if (evt.type === 'ad_exposure') {

@@ -1923,6 +1923,8 @@ export function createFakeAds(settings: AdsConfig, options: {
     monetization.recordRewardedOffer(placement);
     if (!rewardedReady(placement)) return false;
     const decision = monetization.evaluateRewarded(placement);
+    // The decision may have put a waiting policy into use, with stricter rules than the check above saw.
+    if (!monetization.rewardedUnlocked(placement)) return false;
     busy = true;
     monetization.beginAdOverlay();
     try {
@@ -1964,7 +1966,12 @@ export function createFakeAds(settings: AdsConfig, options: {
     if (!bridge || !bridge.showInterstitial) return;
     if (decision.guardrailBlocked) return;
     if (decision.applied && !decision.allow) return;
-    if (bridge.interstitialReady && !bridge.interstitialReady(placement)) return;
+    try {
+      if (bridge.interstitialReady && !bridge.interstitialReady(placement)) return;
+    } catch {
+      // A bridge that throws here must not break the game's level change.
+      return;
+    }
     busy = true;
     monetization.beginAdOverlay();
     try {
