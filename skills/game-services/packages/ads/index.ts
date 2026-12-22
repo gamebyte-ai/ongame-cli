@@ -625,6 +625,15 @@ export function createAdaptiveMonetization(
     return own;
   }
 
+  /** A policy brings the No Ads offer forward for a player who behaves like No Ads buyers: the offer shows from its
+   * `noAdsFirstLevel` when that is below the game's own first level. The game's lower limit holds. */
+  function withEarlierNoAdsOffer(own: StarterPolicy, firstLevel: number | undefined): StarterPolicy {
+    // Every other player gets the game's own first level, or a later one: their number stays.
+    if (firstLevel === undefined || firstLevel > starter.noAdsOfferFreeLevels) return own;
+    const levels = Math.max(firstLevel - 1, starterMin.noAdsOfferFreeLevels);
+    return { ...own, noAdsOfferFreeLevels: Math.min(own.noAdsOfferFreeLevels, levels) };
+  }
+
   const playMinutes = (state: StoredMonetizationState): number => Math.round(countPlayTime(state) / 6_000) / 10;
 
   /** Built-in, owner and policy ids together: a policy can add an id but never remove one. */
@@ -1075,7 +1084,9 @@ export function createAdaptiveMonetization(
     const cooldownMs = live === assigned ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
     // Only the learned group may refuse an ad on the player's own numbers: explore ads are what the loop learns from.
     const allowedByModel = treatment !== 'exploit' || estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
-    const own = scaleStarter(factor);
+    // Only the rules in force move the offer. Under a shadow policy and in the comparison group those are the game's
+    // own rules, which carry no such level.
+    const own = withEarlierNoAdsOffer(scaleStarter(factor), live.guardrails.noAdsFirstLevel);
     // The rule that keeps rewarded ads off for this player now: No Ads or the player's ad-free levels.
     const rewardedBlock: GuardrailBlockReason | undefined = hasNoAds()
       ? 'no_ads'

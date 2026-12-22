@@ -41,6 +41,10 @@ In `adaptive` mode, `starterLimits.min` and `starterLimits.max` take the same 4 
 They bound what one player can get. A rule set to 0 stays off for every player.
 One group of players always keeps the game's own numbers, as a comparison.
 
+A player who behaves like No Ads buyers gets the No Ads offer earlier.
+The server sends that player a `guardrails.noAdsFirstLevel` below your first level, and the shop shows the offer from that level.
+`starterLimits.min.noAdsOfferFreeLevels` still holds. Rules that only observe change nothing.
+
 The installer accepts only `mode`, `starter`, `starterLimits`, `platform`, `policyEndpoint`, `appVersion` and
 `noAdsEntitlements` under `monetization`. Never put a key, a token or a password in the config: it ships inside the game.
 
@@ -130,7 +134,7 @@ Use it for a developer panel.
 | `applied` | `false` while the rules only observe. Their decisions are logged and the game's own rules apply. The view then shows the game's own gap, daily cap and rewarded level |
 | `treatment`, `armId` | `holdout` keeps the game's own rules, `explore` tries a variant, `exploit` gets the learned rules |
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |
-| `starter.game`, `starter.player`, `starter.factor`, `starter.limits` | The game's 4 numbers, this player's 4 numbers, the factor between them and the bounds |
+| `starter.game`, `starter.player`, `starter.factor`, `starter.limits` | The game's 4 numbers, this player's 4 numbers, the factor between them and the bounds. An earlier No Ads offer lowers the player's `noAdsOfferFreeLevels` below what the factor gives |
 | `interstitial` | `cooldownMs`, `allowedByModel`, `shownToday`, `shownTotal`, `dailyCap`, and `blockedBy` while No Ads or a starter rule keeps interstitials off: `no_ads`, `starter_ad_free` or `starter_interstitial` |
 | `rewarded.blockedBy` | Set while No Ads or the `adFreeLevels` rule keeps rewarded ads off: `no_ads` or `starter_ad_free` |
 | `rewarded.blockedByStarter`, `shop.noAdsOffersHidden` | Whether a starter rule holds right now |

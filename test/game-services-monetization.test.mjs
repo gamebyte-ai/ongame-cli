@@ -783,6 +783,47 @@ test('adaptive mode moves the starter rules per player inside the game limits, a
   assert.deepEqual(control.starter.player, control.starter.game);
 });
 
+test('a policy brings the No Ads offer forward for a player who behaves like No Ads buyers, inside the game limits', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  // The player is on level 8. The game keeps the offer back up to level 10, so its own first level is 11.
+  const offer = ({ noAdsFirstLevel, mode = 'active', random = 0.5, scale, noAdsOfferFreeLevels = 10, starterLimits }) => {
+    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { starter: { noAdsOfferFreeLevels }, starterLimits } }, {
+      storage: memoryStorage(), now: () => nowMs, random: () => random, country: 'US', platform: 'ios',
+    });
+    engine.recordSessionStart();
+    engine.setLevel(8);
+    const policy = {
+      ...base, revision: `rev-${noAdsFirstLevel}`, mode, starter: scale ? { scale, playerWeight: 0 } : undefined,
+      guardrails: { ...base.guardrails, noAdsFirstLevel },
+    };
+    assert.equal(engine.applyRemotePolicy(policy, { immediate: true }).ok, true);
+    const view = engine.getRulesView();
+    return { group: view.treatment, levels: view.starter.player.noAdsOfferFreeLevels, hidden: view.shop.noAdsOffersHidden };
+  };
+  // The server sends the game's own first level, 11, to every other player: nothing moves.
+  assert.deepEqual(offer({ noAdsFirstLevel: 11 }), { ...offer({}), levels: 10, hidden: true });
+  // It sends 6 to a player who behaves like No Ads buyers: the offer shows from level 6.
+  const similar = offer({ noAdsFirstLevel: 6 });
+  assert.notEqual(similar.group, 'holdout');
+  assert.deepEqual([similar.levels, similar.hidden], [5, false]);
+  // 11 is no cap: a player whose own number is higher keeps it.
+  const slower = offer({ scale: 4 });
+  assert.ok(slower.levels > 10, JSON.stringify(slower));
+  assert.deepEqual(offer({ noAdsFirstLevel: 11, scale: 4 }), slower);
+  // The game's lower limit holds.
+  assert.deepEqual(offer({ noAdsFirstLevel: 6, starterLimits: { min: { noAdsOfferFreeLevels: 8 } } }).levels, 8);
+  // A policy that only watches and the comparison group keep the game's number.
+  assert.deepEqual(offer({ noAdsFirstLevel: 6, mode: 'shadow' }).levels, 10);
+  assert.deepEqual(offer({ noAdsFirstLevel: 6, random: 0 }), { group: 'holdout', levels: 10, hidden: true });
+  // A game that never holds the offer back keeps it that way.
+  assert.deepEqual(offer({ noAdsFirstLevel: 6, noAdsOfferFreeLevels: 0 }).levels, 0);
+  // A number that is no level is refused with the whole policy.
+  const bad = schema.validateMonetizationPolicy({ ...base, guardrails: { ...base.guardrails, noAdsFirstLevel: 0 } });
+  assert.deepEqual([bad.ok, bad.errors], [false, ['guardrails.noAdsFirstLevel must be integer >= 1']]);
+});
+
 test('a No Ads purchase in the store stops interstitials and rewarded ads at once, and the events still go out marked', async () => {
   const { ads, store } = mods;
   let nowMs = 1_700_000_000_000;

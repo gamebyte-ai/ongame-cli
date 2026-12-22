@@ -144,6 +144,8 @@ export interface PolicyGuardrails {
   maxInterstitialCooldownMs: number;
   naturalTransitions: string[];
   noAdsEntitlements: string[];
+  /** First level with the No Ads offer for this player. Below the game's own first level for a player who behaves like No Ads buyers. */
+  noAdsFirstLevel?: number;
   rewardedFirstLevel: number;
   rewardedPlacements: Record<string, number>;
   rewardedDailyCap?: { count: number; fromLevel: number };
@@ -778,6 +780,9 @@ export function validateMonetizationPolicy(
     if (!Array.isArray(g.noAdsEntitlements) || g.noAdsEntitlements.length === 0 ||
       !g.noAdsEntitlements.every((e) => typeof e === 'string' && SAFE_SHORT_CODE.test(e))) {
       errors.push('guardrails.noAdsEntitlements must be a non-empty list of entitlement ids');
+    }
+    if (g.noAdsFirstLevel !== undefined && !isIntRange(g.noAdsFirstLevel, 1, Number.MAX_SAFE_INTEGER)) {
+      errors.push('guardrails.noAdsFirstLevel must be integer >= 1');
     }
     if (!isIntRange(g.rewardedFirstLevel, 1, Number.MAX_SAFE_INTEGER)) {
       errors.push('guardrails.rewardedFirstLevel must be integer >= 1');
