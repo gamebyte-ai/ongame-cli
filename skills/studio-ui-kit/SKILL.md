@@ -241,8 +241,8 @@ skin.update(dt);
 
 - **First launch goes straight into the tutorial level.** No lobby, no menu first.
   Follow `skills/game-design/onboarding.md`.
-- **Rating sheet:** ask after the wins on levels 16, 21 and 26, never earlier
-  (`skills/game-design/ui-ux-standards.md` section 8). Use `template:store-review`
+- **Rating sheet:** ask after the wins on levels 16, 21 and 26, never earlier. These levels are our
+  *inference* from Cube Land's config (`skills/game-design/ui-ux-standards.md` section 8). Use `template:store-review`
   (the native sheet; no question of our own before it; nothing on the web page).
 - Launches while the lobby is closed open the current level (section 7 there). Later launches open the Lobby
   with the standard HUD (section 4) and the fixed tabs (section 5).

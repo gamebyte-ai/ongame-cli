@@ -114,11 +114,11 @@ the same visual or UX fixes across games.
 - **One switch decides everything.** Keep one lobby-open level in config and ask one function for it:
   `isStudioLobbyOpen(currentLevel)` in `src/shell/studioScreens.ts`. Never test the level separately on each screen.
   The default keeps the lobby closed through level 9 (`STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9`): *observed*, Cube Land
-  still has no lobby at level 9. Its exact opening level is not known, so 9 is a floor and level 10 is our
-  *inference*. A game that tunes it keeps its number in one config constant and passes that constant as
+  still has no lobby at level 9. Its exact opening level is not known, so 9 is a floor. Opening ours at level 10
+  is our choice, not a Cube Land value. A game that tunes it keeps its number in one config constant and passes that constant as
   `directNextUntilLevel` to every `isStudioLobbyOpen` call, the Win and Fail cards and the end card.
 
-- The table is *observed* in Cube Land, except the music row, which is our *inference*.
+- The table is *observed* in Cube Land, except the music row and the level numbers, which are our choice.
 
 | moment | lobby closed (levels 1–9) | lobby open (level 10+) |
 |---|---|---|
@@ -152,7 +152,7 @@ the same visual or UX fixes across games.
 | Pre-level boosters | 20 and 25 |
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
 | Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
-| Rate-us prompt | 16, 21 and 26 (its config value, read as level numbers), never earlier |
+| Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels) |
 | Ads | x2 coins from 11, interstitials from 20: all rules in `skills/game-services/SKILL.md` |
 | One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
 | Starting wallet | 1,000 coins and 2 of each booster |
