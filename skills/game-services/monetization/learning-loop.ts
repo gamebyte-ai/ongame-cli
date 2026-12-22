@@ -484,6 +484,10 @@ export function evaluateMonetizationFeedback(
   };
 }
 
+/** A new revision name of fixed length. It never builds on the earlier name, which would pass the 64-character
+ * limit after a few cycles; `parentRevision` keeps the lineage. */
+const newRevision = (kind: 'learn' | 'rb', t: number): string => `${kind}-${t.toString(36)}`;
+
 export function proposePolicyUpdate(
   currentPolicy: MonetizationPolicy,
   events: readonly MonetizationFeedbackEvent[],
@@ -511,7 +515,7 @@ export function proposePolicyUpdate(
     const reason = evaluation.rollbackReason ?? 'holdout_guardrail_rollback';
     const reissue = (policy: MonetizationPolicy) => validateMonetizationPolicy({
       ...policy,
-      revision: options.nextRevision ?? `${policy.revision}-rb-${t.toString(36)}`,
+      revision: options.nextRevision ?? newRevision('rb', t),
       parentRevision: currentPolicy.revision,
       issuedAt: t,
       expiresAt: t + ttlMs,
@@ -598,10 +602,9 @@ export function proposePolicyUpdate(
     )),
   };
 
-  const nextRevision = options.nextRevision ?? `${currentPolicy.revision}-learn-${t.toString(36)}`;
   const rawCandidate: MonetizationPolicy = {
     ...currentPolicy,
-    revision: nextRevision,
+    revision: options.nextRevision ?? newRevision('learn', t),
     parentRevision: currentPolicy.revision,
     issuedAt: t,
     expiresAt: t + ttlMs,

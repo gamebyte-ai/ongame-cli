@@ -250,7 +250,10 @@ interface PendingExposure extends AttributionSnapshot {
   revenueSource: RevenueSource;
   overlayClosedAt: number;
   lastHeartbeatAt: number;
+  /** When the app went to the background after this ad. Null while the player is in the game. */
   backgroundedAt: number | null;
+  /** Set once the player came back from a short background after this ad. */
+  cameBack?: boolean;
 }
 
 interface StoredMonetizationState {
@@ -417,6 +420,10 @@ export function createAdaptiveMonetization(
     }
     return base;
   };
+
+  let gameRulesMemo: MonetizationPolicy | null = null;
+  /** The game's own rules, built once: what the comparison group and every player under a shadow policy keep. */
+  const gameRules = (): MonetizationPolicy => (gameRulesMemo ??= baselinePolicy());
 
   let activePolicy: MonetizationPolicy = baselinePolicy();
 
@@ -932,17 +939,7 @@ export function createAdaptiveMonetization(
         propensity: round4(Math.max(0.001, policy.experiment.holdoutRate)),
       };
     }
-    const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
-    const exploreProb = clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9);
-    if (arms.length > 1 && random() < exploreProb) {
-      const idx = Math.floor(random() * arms.length);
-      return {
-        treatment: 'explore',
-        arm: arms[idx],
-        propensity: round4(Math.max(0.001, policy.experiment.explorationRate / arms.length)),
-      };
-    }
-    // Exploit: pick arm maximizing expected adjusted net LTV utility
+    // The arm exploit would pick: the one with the best expected adjusted net LTV utility for this player.
     const costs = perAdCosts(policy, features, estimates);
     let bestArm = baselineArm;
     let bestScore = -Infinity;
@@ -956,8 +953,19 @@ export function createAdaptiveMonetization(
         bestArm = arm;
       }
     }
-    const exploitPropensity = Math.max(0.001, nonHoldoutMass * (1 - exploreProb) + policy.experiment.explorationRate / arms.length);
-    return { treatment: 'exploit', arm: bestArm, propensity: round4(exploitPropensity) };
+    const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
+    const exploreProb = clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9);
+    // The logged chance is the chance of getting this arm by either path, because learning pools players by arm.
+    // Every arm can come from explore; the best arm also comes from exploit.
+    const chanceOf = (arm: PolicyArm): number => round4(Math.max(
+      0.001,
+      nonHoldoutMass * (exploreProb / arms.length + (arm === bestArm ? 1 - exploreProb : 0)),
+    ));
+    if (arms.length > 1 && random() < exploreProb) {
+      const arm = arms[Math.floor(random() * arms.length)];
+      return { treatment: 'explore', arm, propensity: chanceOf(arm) };
+    }
+    return { treatment: 'exploit', arm: bestArm, propensity: chanceOf(bestArm) };
   }
 
   /** How careful the policy is with one player: above 1 when ads may drive them away or they are a likely payer,
@@ -1021,17 +1029,20 @@ export function createAdaptiveMonetization(
   /** What every decision about a player starts from. It never promotes a waiting policy and sends no event. */
   function playerContext(state: StoredMonetizationState) {
     const policy = resolveCohortPolicy(state);
-    // A shadow policy only watches: the player keeps the game's own baseline rules and its plain gap.
-    const live = policy.mode === 'active' ? policy : baselinePolicy();
     const { features, sampleCount } = extractFeatures(state);
     const estimates = scoreEstimates(policy, features, sampleCount);
     const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
+    // The rules the policy gives this player. The comparison group keeps the game's own rules, so a policy
+    // cannot move the side it is measured against.
+    const assigned = treatment === 'holdout' ? gameRules() : policy;
+    // The rules in force. A shadow policy only watches: every player keeps the game's own rules under it.
+    const live = policy.mode === 'active' ? assigned : gameRules();
     const factor = starterFactor(state, policy, treatment, arm, estimates);
-    // The comparison group and standard mode keep the plain gap, so they measure plain pacing.
-    const policyCooldownMs = treatment === 'holdout'
-      ? policy.pacing.baseInterstitialCooldownMs
-      : computeDynamicCooldownMs(policy, arm, estimates);
-    const cooldownMs = live === policy ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
+    // Only the policy's own rules pace by player. The game's rules keep their plain gap.
+    const policyCooldownMs = assigned === policy
+      ? computeDynamicCooldownMs(policy, arm, estimates)
+      : assigned.pacing.baseInterstitialCooldownMs;
+    const cooldownMs = live === assigned ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
     // Only the learned group may refuse an ad on the player's own numbers: explore ads are what the loop learns from.
     const allowedByModel = treatment !== 'exploit' || estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
     const own = scaleStarter(factor);
@@ -1041,7 +1052,7 @@ export function createAdaptiveMonetization(
       : withinStarterLevels(state, own.adFreeLevels)
         ? 'starter_ad_free'
         : interstitialFree(state, own) ? 'starter_interstitial' : undefined;
-    return { policy, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock };
+    return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock };
   }
 
   type PlayerContext = ReturnType<typeof playerContext>;
@@ -1091,14 +1102,14 @@ export function createAdaptiveMonetization(
 
   function evaluateInterstitial(placement: string): MonetizationDecision {
     const ctx = prepareDecisionContext();
-    const { state, policy, live, estimates, treatment, arm, propensity, ck, decisionId } = ctx;
+    const { state, policy, assigned, live, estimates, treatment, arm, propensity, ck, decisionId } = ctx;
     const effectiveCooldownMs = ctx.policyCooldownMs;
     const t = now();
     rolloverInterstitialDay(state, t);
 
     // What the policy decides, and what stops the ad for the player. The two differ only under a shadow policy.
-    const policyBlock = ctx.ruleBlock ?? pacingBlock(state, policy, placement, effectiveCooldownMs, t);
-    const guardrailBlocked = live === policy
+    const policyBlock = ctx.ruleBlock ?? pacingBlock(state, assigned, placement, effectiveCooldownMs, t);
+    const guardrailBlocked = live === assigned
       ? policyBlock
       : ctx.ruleBlock ?? pacingBlock(state, live, placement, ctx.cooldownMs, t);
 
@@ -1171,7 +1182,7 @@ export function createAdaptiveMonetization(
   }
 
   function evaluateRewarded(placement: string): MonetizationDecision {
-    const { state, policy, live, estimates, treatment, arm, propensity, own, ck, decisionId } = prepareDecisionContext();
+    const { state, policy, assigned, live, estimates, treatment, arm, propensity, own, ck, decisionId } = prepareDecisionContext();
     const blockUnder = (rules: MonetizationPolicy): GuardrailBlockReason | undefined =>
       withinStarterLevels(state, own.adFreeLevels)
         ? 'starter_ad_free'
@@ -1188,7 +1199,7 @@ export function createAdaptiveMonetization(
       propensity,
       format: 'rewarded',
       placement,
-      allow: !blockUnder(policy),
+      allow: !blockUnder(assigned),
       applied: policy.mode === 'active',
       effectiveCooldownMs: settings.ads.cooldownMs,
       ...(guardrailBlocked ? { guardrailBlocked } : {}),
@@ -1201,7 +1212,7 @@ export function createAdaptiveMonetization(
     const state = loadState();
     const ctx = playerContext(state);
     const { live, features, own } = ctx;
-    // A shadow policy does not reorder the shop: the offers follow the rules in force.
+    // A shadow policy does not reorder the shop, and the comparison group keeps the game's order: offers follow the rules in force.
     const estimates = live === ctx.policy ? ctx.estimates : scoreEstimates(live, features, ctx.sampleCount);
     const w = live.pacing.iapOfferPriorityWeights;
     const t = now();
@@ -1278,15 +1289,22 @@ export function createAdaptiveMonetization(
     emitFeedback(state, event);
   }
 
-  function resolveActivePendingExposure(state: StoredMonetizationState, nextLevelStarted: boolean): boolean {
-    if (!state.pendingExposure || adOverlayActive) return false;
-    const hadBriefBg = state.pendingExposure.backgroundedAt !== null;
+  /** The player stayed in the game after the ad. A short trip to the background on the way is named as such. */
+  function resolveAsStayed(state: StoredMonetizationState, nextLevelStarted: boolean): void {
+    const pending = state.pendingExposure;
+    if (!pending) return;
+    const hadBriefBg = pending.backgroundedAt !== null || pending.cameBack === true;
     resolvePendingExposure(
       state,
       hadBriefBg ? 'brief_background_resumed' : 'resumed_action',
       hadBriefBg ? 'resume' : 'action',
       nextLevelStarted,
     );
+  }
+
+  function resolveActivePendingExposure(state: StoredMonetizationState, nextLevelStarted: boolean): boolean {
+    if (!state.pendingExposure || adOverlayActive) return false;
+    resolveAsStayed(state, nextLevelStarted);
     return true;
   }
 
@@ -1490,8 +1508,8 @@ export function createAdaptiveMonetization(
     state.pendingExposure.lastHeartbeatAt = t;
     if (!state.pendingExposure.backgroundedAt &&
       t - state.pendingExposure.overlayClosedAt >= activePolicy.guardrails.postAdObservationWindowMs) {
-      // Player stayed continuously active past the post-ad observation window
-      resolvePendingExposure(state, 'resumed_action', 'action', false);
+      // The player is in the game past the post-ad observation window.
+      resolveAsStayed(state, false);
     }
     saveState(state);
   }
@@ -1533,9 +1551,12 @@ export function createAdaptiveMonetization(
       if (activePolicy.reevaluation.onPostAdExitSpike) {
         void requestPolicySync('post_ad_behavior');
       }
-    } else if (awayMs > activePolicy.guardrails.abandonGraceMs) {
-      // Stay pending until player either takes an action or leaves again
-      state.pendingExposure.lastHeartbeatAt = t;
+    } else {
+      // The player is back in the game, so heartbeats count again. The ad's result stays open until the player
+      // acts, stays past the observation window or leaves again.
+      state.pendingExposure.backgroundedAt = null;
+      state.pendingExposure.cameBack = true;
+      if (awayMs > activePolicy.guardrails.abandonGraceMs) state.pendingExposure.lastHeartbeatAt = t;
       saveState(state);
     }
   }

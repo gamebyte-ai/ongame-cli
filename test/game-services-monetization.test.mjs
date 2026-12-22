@@ -883,6 +883,15 @@ test('learning promotes only with enough holdout and arm users and the confidenc
   assert.equal(promoted.candidatePolicy.starter.scale, 0.9125);
   // The same lift is too weak when the policy asks for 95% confidence.
   assert.match(propose(groups, 0.95).reason, /low_confidence/);
+
+  // Six learning cycles in a row: each new revision name passes the 64-character limit and names its parent.
+  let policy = base;
+  for (let cycle = 1; cycle <= 6; cycle += 1) {
+    const next = learning.proposePolicyUpdate(policy, cohortEvents(policy, groups), { now: now + cycle });
+    assert.equal(next.reason, 'promoted_assertive', `cycle ${cycle}`);
+    assert.equal(next.candidatePolicy.parentRevision, policy.revision);
+    policy = next.candidatePolicy;
+  }
 });
 
 test('a rollback without a parent policy returns to a baseline inside the owner bounds', () => {
@@ -908,6 +917,11 @@ test('a rollback without a parent policy returns to a baseline inside the owner 
     assert.equal(bounded.candidatePolicy.pacing.baseInterstitialCooldownMs, 120_000);
     assert.equal(bounded.candidatePolicy.parentRevision, 'rev-bad');
   }
+
+  // A parent with a long revision name is still the policy a rollback restores.
+  const longParent = { ...good, revision: 'r'.repeat(60), pacing: { ...good.pacing, baseInterstitialCooldownMs: 77_000 } };
+  const restored = learning.proposePolicyUpdate(bad, quitEvents, { now, parentPolicy: longParent });
+  assert.equal(restored.candidatePolicy.pacing.baseInterstitialCooldownMs, 77_000);
 });
 
 /** A valid policy request from player `n` of game-live. */
@@ -1405,6 +1419,99 @@ test('a policy that only watches leaves the game\'s own ad pacing in place', asy
   nowMs += 60_000;
   await runtime.showInterstitial('level_complete');
   assert.equal(shows, 2);
+});
+
+test('the comparison group keeps the game\'s own rules under a policy in use', async () => {
+  const { ads, schema } = mods;
+  let nowMs = 1_700_000_000_000;
+  let shows = 0;
+  // random 0 puts the player in the comparison group.
+  const runtime = ads.createFakeAds(baseConfig, {
+    storage: memoryStorage(), now: () => nowMs, random: () => 0,
+    adBridge: adBridgeWith(async () => { shows += 1; return true; }),
+  });
+  runtime.monetization.recordSessionStart();
+  for (let level = 1; level <= 15; level += 1) runtime.monetization.recordLevelAttempt({ level, result: 'complete' });
+  runtime.setLevel(20);
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const rules = () => {
+    const view = runtime.monetization.getRulesView();
+    return {
+      group: view.treatment, gapMs: view.interstitial.cooldownMs, dailyCap: view.interstitial.dailyCap, rewardedLevel: view.rewarded.firstLevel,
+      offers: runtime.monetization.evaluateIapOffers([{ id: 'coins', category: 'coins' }, { id: 'starter', category: 'starter' }]),
+    };
+  };
+  const own = rules();
+  assert.equal(own.group, 'holdout');
+  // Stricter than the game's own rules on placement, warm-up, gap, daily cap and the rewarded level, with its own shop order.
+  const learned = {
+    ...base, revision: 'rev-learned',
+    guardrails: { ...base.guardrails, naturalTransitions: ['quit'], sessionWarmupMs: 600_000, maxDailyInterstitials: 1, rewardedFirstLevel: 99 },
+    pacing: { ...base.pacing, baseInterstitialCooldownMs: 240_000, iapOfferPriorityWeights: { ...base.pacing.iapOfferPriorityWeights, propensity: 5 } },
+  };
+  assert.equal(runtime.monetization.applyRemotePolicy(learned, { immediate: true }).ok, true);
+  assert.deepEqual(rules(), own);
+  const rewarded = runtime.monetization.evaluateRewarded('revive');
+  assert.deepEqual([rewarded.allow, rewarded.guardrailBlocked, runtime.rewardedReady('revive')], [true, undefined, true]);
+
+  // Two ads one plain gap apart: the policy's placement list, warm-up, 240 s gap and cap of 1 a day do not hold.
+  nowMs += 60_000;
+  await runtime.showInterstitial('level_complete');
+  nowMs += own.gapMs;
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 2);
+  // The player still counts for the policy, as its comparison group on the game's plain gap.
+  const decision = runtime.monetization.getFeedbackQueue().findLast((e) => e.type === 'monetization_decision');
+  assert.deepEqual(
+    [decision.policyRevision, decision.treatment, decision.allow, decision.effectiveCooldownMs],
+    ['rev-learned', 'holdout', true, own.gapMs],
+  );
+});
+
+test('players on the same arm log the same chance, whichever draw gave it', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const rand = seededRandom(5);
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const policy = { ...base, revision: 'rev-groups', experiment: { ...base.experiment, holdoutRate: 0.3, explorationRate: 0.3 } };
+  const chances = new Map();
+  const draws = new Set();
+  // New players are alike, so one arm is the best for all of them.
+  for (let p = 0; p < 300; p += 1) {
+    const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs, random: rand });
+    assert.equal(engine.applyRemotePolicy(policy, { immediate: true }).ok, true);
+    const d = engine.evaluateInterstitial('level_complete');
+    const group = d.treatment === 'holdout' ? 'holdout' : d.armId;
+    chances.set(group, (chances.get(group) ?? new Set()).add(d.propensity));
+    draws.add(`${d.treatment}:${d.armId}`);
+  }
+  const best = [...draws].find((d) => d.startsWith('exploit:')).slice('exploit:'.length);
+  assert.ok(draws.has(`explore:${best}`), `no explore draw of ${best}: ${[...draws].join(' ')}`);
+  // The comparison group and the 3 arms each log one chance, and the 4 chances add up to 1.
+  const logged = [...chances.values()].map((set) => [...set]);
+  assert.deepEqual(logged.map((values) => values.length), [1, 1, 1, 1], JSON.stringify([...chances.keys()].map((k, i) => [k, logged[i]])));
+  assert.equal(Math.round(logged.flat().reduce((sum, chance) => sum + chance, 0) * 1000), 1000);
+});
+
+test('a player who comes back from a short background and stays is not left as a quit', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const runtime = ads.createFakeAds(baseConfig, {
+    storage: memoryStorage(), now: () => nowMs, random: () => 0.5, adBridge: adBridgeWith(async () => true),
+  });
+  runtime.monetization.recordSessionStart();
+  runtime.setLevel(10);
+  nowMs += 60_000;
+  await runtime.showInterstitial('level_complete');
+  // 5 s after the ad the player leaves for 10 s, comes back and stays. The game sends heartbeats and no action.
+  nowMs += 5_000;
+  runtime.monetization.onAppBackground();
+  nowMs += 10_000;
+  runtime.monetization.onAppResume();
+  nowMs += 20_000;
+  runtime.monetization.recordHeartbeat();
+  const outcome = runtime.monetization.getFeedbackQueue().find((e) => e.type === 'ad_outcome');
+  assert.deepEqual([outcome?.outcome, outcome?.inferredBy], ['brief_background_resumed', 'resume']);
 });
 
 test('a policy\'s daily limit on rewarded ads stops the next one', async () => {
