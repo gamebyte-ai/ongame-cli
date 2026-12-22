@@ -181,6 +181,8 @@ interface GroupAccum {
 }
 
 const MIN_PROPENSITY_FLOOR = 0.05;
+/** Where a player on the game's own rules is counted. */
+const UNTREATED: ArmRef = { armId: 'holdout', treatment: 'holdout', propensity: 1 };
 
 export function evaluateMonetizationFeedback(
   policy: MonetizationPolicy,
@@ -244,7 +246,12 @@ export function evaluateMonetizationFeedback(
     return acc;
   }
 
-  function ensureUser(installId: string, arm: ArmRef): UserRollup {
+  // A policy that only watches leaves every player on the game's own rules. All of them count for the
+  // comparison group, whatever arm the policy named, so real results never score rules that no player had.
+  const watching = policy.mode !== 'active';
+
+  function ensureUser(installId: string, named: ArmRef): UserRollup {
+    const arm: ArmRef = watching ? UNTREATED : named;
     const key = `${installId}|${arm.treatment}|${arm.armId}`;
     let u = users.get(key);
     if (!u) {
@@ -284,8 +291,7 @@ export function evaluateMonetizationFeedback(
   for (const evt of events) {
     if (evt.type !== 'monetization_decision' || blocked(evt)) continue;
     armByDecision.set(evt.decisionId, evt);
-    ensureUser(evt.installId, evt);
-    if (evt.treatment === 'holdout') continue;
+    if (ensureUser(evt.installId, evt).treatment === 'holdout') continue;
     const arm = getArm(evt.armId);
     arm.decisions += 1;
     arm.treatments.add(evt.treatment);
@@ -515,6 +521,11 @@ export function proposePolicyUpdate(
     rollbackThreshold: options.rollbackThreshold,
     now: t,
   });
+
+  // No player had this policy's rules, so its results can neither promote nor fail them.
+  if (currentPolicy.mode !== 'active') {
+    return { action: 'hold', reason: 'policy_only_watches', evaluation };
+  }
 
   if (evaluation.shouldRollback) {
     const reason = evaluation.rollbackReason ?? 'holdout_guardrail_rollback';

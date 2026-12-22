@@ -759,9 +759,11 @@ export function createAdaptiveMonetization(
 
   function rollbackPolicy(targetRevision?: string): MonetizationPolicy {
     const state = loadState();
+    // Standard mode runs the game's own rules only. A policy saved before the game switched to it stays unused.
+    const history = mode === 'standard' ? [] : state.policyHistory;
     const target = targetRevision
-      ? state.policyHistory.findLast((p) => p.revision === targetRevision)
-      : state.policyHistory.pop();
+      ? history.findLast((p) => p.revision === targetRevision)
+      : history.pop();
     // A game update may have tightened the owner's limits since the entry was saved, and the entry may have expired.
     const check = target && target.expiresAt > now() ? validateMonetizationPolicy(target, ownerBounds) : null;
     const next = check?.ok
@@ -1598,6 +1600,9 @@ export function createAdaptiveMonetization(
     if (state.pendingExposure && !adOverlayActive) {
       if (t - state.pendingExposure.overlayClosedAt <= activePolicy.guardrails.postAdObservationWindowMs) {
         resolvePendingExposure(state, 'session_end_after_ad', 'session_end', false);
+      } else if (state.pendingExposure.backgroundedAt === null) {
+        // The player was still in the game past the observation window. Left open, the next launch would call it a quit.
+        resolveAsStayed(state, false);
       }
     }
     saveState(state);

@@ -1775,3 +1775,94 @@ test('an answer to another request or in another format changes nothing', async 
     assert.equal(engine.getPolicyState().pending.revision, 'rev-mine');
   }
 });
+
+test('a revision name never comes to stand for other rules, after a model answer or a server rollback', async () => {
+  const { schema, endpoint } = mods;
+  let nowMs = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('game-live', { now: nowMs });
+  const gap = base.pacing.baseInterstitialCooldownMs;
+  const fresh = (revision, cut = 0) => ({
+    ...base, revision, issuedAt: nowMs, expiresAt: nowMs + 3_600_000, pacing: { ...base.pacing, baseInterstitialCooldownMs: gap - cut },
+  });
+  // Each hour the model answers under one name: twice with the same rules, then with a shorter gap.
+  const cuts = [10_000, 10_000, 20_000];
+  const ep = endpoint.createPolicyEndpoint({
+    now: () => nowMs, verifyAuth: () => ({ ok: true }), synthesizePolicy: async () => fresh('syn-1', cuts.shift()),
+  });
+  const ask = async (n) => {
+    const { policy } = (await ep.handleRequest({ body: policyRequest(n), authorization: 'Bearer session' })).body;
+    nowMs += 61 * 60_000;
+    return [policy.revision, gap - policy.pacing.baseInterstitialCooldownMs];
+  };
+  // A phone on syn-1 is answered "not modified", so the changed answer is not served under that name.
+  assert.deepEqual([await ask(1), await ask(2), await ask(3)], [['syn-1', 10_000], ['syn-1', 10_000], [base.revision, 0]]);
+  assert.equal(ep.getAuditLog().at(-1).reason, 'revision already used');
+
+  const publish = (policy) => ep.publishPolicy(policy, { actor: 'owner', reason: 'test' });
+  assert.deepEqual(publish(fresh('syn-1')).errors, ['revision already used']);
+  // A rollback takes rev-b out of the history. Phones may still run it, so its name stays taken.
+  assert.deepEqual([publish(fresh('rev-a')).ok, publish(fresh('rev-b', 10_000)).ok], [true, true]);
+  assert.equal(ep.rollbackPolicy('game-live', { actor: 'owner', reason: 'test' }).revision, 'rev-a');
+  assert.equal(ep.getHistory('game-live').some((p) => p.revision === 'rev-b'), false);
+  assert.deepEqual(publish(fresh('rev-b', 20_000)).errors, ['revision already used']);
+});
+
+test('results under a policy that only watches score none of its arms, and the loop holds', () => {
+  const { schema, learning } = mods;
+  const now = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now });
+  const alternating = (hi) => (u) => (u % 2 ? hi : 0);
+  const comparison = { armId: 'balanced', treatment: 'holdout', users: 50, spend: alternating(1) };
+  const propose = (mode, arm) => {
+    const policy = { ...base, mode };
+    return learning.proposePolicyUpdate(policy, cohortEvents(policy, [comparison, { armId: 'assertive', treatment: 'exploit', users: 50, ...arm }]), { now });
+  };
+  // In use, an arm that earns more is promoted, and an arm that earns nothing brings a rollback.
+  assert.equal(propose('active', { spend: alternating(1.2) }).reason, 'promoted_assertive');
+  assert.equal(propose('active', {}).action, 'rollback');
+  // Watching, all 100 players kept the game's own rules. No arm is scored, promoted or rolled back.
+  for (const arm of [{ spend: alternating(1.2) }, {}]) {
+    const { action, reason, evaluation: seen } = propose('shadow', arm);
+    assert.deepEqual([action, reason], ['hold', 'policy_only_watches']);
+    assert.deepEqual([seen.holdoutUsers, seen.activeUsers, seen.arms, seen.winningArmId, seen.shouldRollback], [100, 0, [], null, false]);
+  }
+});
+
+test('a rollback in standard mode never restores a policy saved before the game switched to it', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const start = (monetization) => ads.createAdaptiveMonetization({ ...baseConfig, monetization }, { storage, now: () => nowMs });
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const adaptive = start({});
+  assert.equal(adaptive.applyRemotePolicy({ ...base, revision: 'rev-a' }, { immediate: true }).ok, true);
+  assert.equal(adaptive.applyRemotePolicy({ ...base, revision: 'rev-b' }, { immediate: true }).ok, true);
+
+  const standard = start({ mode: 'standard' });
+  assert.equal(standard.getPolicyState().historyRevisions.at(-1), 'rev-a');
+  assert.deepEqual([standard.rollbackPolicy().revision, standard.rollbackPolicy('rev-a').revision], [base.revision, base.revision]);
+});
+
+test('a session that ends long after an ad is not called a quit at the next launch', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const outcomeAfter = async (leave) => {
+    const runtime = ads.createFakeAds(baseConfig, {
+      storage: memoryStorage(), now: () => nowMs, random: () => 0.5, adBridge: adBridgeWith(async () => true),
+    });
+    runtime.monetization.recordSessionStart();
+    runtime.setLevel(10);
+    nowMs += 60_000;
+    await runtime.showInterstitial('level_complete');
+    leave(runtime.monetization);
+    // 5 minutes pass with no heartbeat and no action. The game closes, and opens again the next day.
+    nowMs += 300_000;
+    runtime.monetization.recordSessionEnd();
+    nowMs += 86_400_000;
+    runtime.monetization.recordSessionStart();
+    return runtime.monetization.getFeedbackQueue().filter((e) => e.type === 'ad_outcome').map((e) => e.outcome);
+  };
+  assert.deepEqual(await outcomeAfter(() => {}), ['resumed_action']);
+  // A player who left the game 5 s after the ad and never came back is still a quit.
+  assert.deepEqual(await outcomeAfter((m) => { nowMs += 5_000; m.onAppBackground(); }), ['inferred_post_ad_quit']);
+});

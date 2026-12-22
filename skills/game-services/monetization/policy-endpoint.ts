@@ -43,7 +43,8 @@ export interface PolicyEndpointOptions {
   ownerBoundsByGame?: Record<string, OwnerGuardrailBounds>;
   initialPolicies?: MonetizationPolicy[];
   /** Optional server-side agent/model policy synthesizer. Output is strictly schema-validated before use.
-   * One answer serves the whole cohort, so treat `request.signals` as one sample player, not as the target. */
+   * One answer serves the whole cohort, so treat `request.signals` as one sample player, not as the target.
+   * A changed answer needs a new revision name. The same answer may come again under its name. */
   synthesizePolicy?: (
     request: PolicyFetchRequest,
     currentPolicy: MonetizationPolicy,
@@ -70,6 +71,13 @@ const MINUTE_MS = 60_000;
 const MAX_AUDIT_LOG = 1_000;
 const REPLAY_WINDOW_MS = 5 * MINUTE_MS;
 
+/** A short mark of a policy's content: the same content gives the same mark. Its two times change on every reissue. */
+function contentMark(policy: MonetizationPolicy): number {
+  let mark = 2166136261;
+  for (const ch of JSON.stringify({ ...policy, issuedAt: 0, expiresAt: 0 })) mark = Math.imul(mark ^ ch.charCodeAt(0), 16777619);
+  return mark >>> 0;
+}
+
 export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   const now = options.now ?? Date.now;
   const defaultTtlMs = options.defaultTtlMs ?? 6 * 3_600_000;
@@ -81,6 +89,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
 
   const activeByGame = new Map<string, MonetizationPolicy>();
   const historyByGame = new Map<string, MonetizationPolicy[]>();
+  /** Every revision name given out: `null` for a published policy, a content mark for a model answer.
+   * It outlives the rollback history, because a phone may still run a policy that history dropped. */
+  const issuedByGame = new Map<string, Map<string, number | null>>();
   const auditLog: PolicyAuditEntry[] = [];
   const minuteHits = new Map<string, number[]>();
   const dayHits = new Map<string, { day: number; count: number }>();
@@ -106,6 +117,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     const bounds = options.ownerBoundsByGame?.[p.gameId];
     const check = validateMonetizationPolicy(p, bounds);
     if (check.ok) {
+      claimRevision(check.value, null);
       activeByGame.set(p.gameId, check.value);
       historyByGame.set(p.gameId, [check.value]);
     }
@@ -131,22 +143,28 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   }
 
   /**
-   * A revision names one set of rules for good: a phone that reports it is answered "not modified".
-   * The built-in name counts as taken, because every new phone reports it.
+   * Takes the policy's revision name, or returns false when the name already stands for something else.
+   * A revision names one content for good: a phone that reports it is answered "not modified".
+   * The built-in name is never free, because every new phone reports it. A publish needs a name never given out
+   * (`mark` is null). A model answer may repeat only an earlier model answer with the same content mark.
    */
-  function revisionTaken(gameId: string, revision: string): boolean {
-    return revision === BASELINE_REVISION ||
-      revision === activeByGame.get(gameId)?.revision ||
-      (historyByGame.get(gameId) ?? []).some((p) => p.revision === revision);
+  function claimRevision(policy: MonetizationPolicy, mark: number | null): boolean {
+    if (policy.revision === BASELINE_REVISION) return false;
+    let issued = issuedByGame.get(policy.gameId);
+    if (!issued) issuedByGame.set(policy.gameId, (issued = new Map()));
+    const held = issued.get(policy.revision);
+    if (held !== undefined && (held === null || held !== mark)) return false;
+    issued.set(policy.revision, mark);
+    return true;
   }
 
-  /** A valid policy that phones accept, under a revision name that is still free. */
-  function checkServable(candidate: unknown, gameId: string, t: number): ValidationResult<MonetizationPolicy> {
+  /** Admits a valid policy that phones accept, and takes its revision name. */
+  function admitPolicy(candidate: unknown, gameId: string, t: number, modelAnswer = false): ValidationResult<MonetizationPolicy> {
     const check = validateMonetizationPolicy(candidate, boundsFor(gameId));
     if (!check.ok) return check;
     // Phones refuse a policy that has already expired.
     const error = check.value.expiresAt <= t ? 'policy expired'
-      : revisionTaken(gameId, check.value.revision) ? 'revision already used' : null;
+      : claimRevision(check.value, modelAnswer ? contentMark(check.value) : null) ? null : 'revision already used';
     return error ? { ok: false, code: 'INVALID_POLICY', errors: [error] } : check;
   }
 
@@ -156,7 +174,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   ): { ok: true; policy: MonetizationPolicy } | { ok: false; errors: string[] } {
     const t = now();
     const gameId = isRecord(candidate) && typeof candidate.gameId === 'string' ? candidate.gameId : 'unknown';
-    const check = checkServable(candidate, gameId, t);
+    const check = admitPolicy(candidate, gameId, t);
     if (!check.ok) {
       recordAudit({
         at: t,
@@ -269,7 +287,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
       const candidate = await options.synthesizePolicy?.(req, current);
       if (candidate === null || candidate === undefined) return null;
       // An expired answer, or one under a name that already means other rules, is never served or shared.
-      const check = checkServable(candidate, req.gameId, t);
+      const check = admitPolicy(candidate, req.gameId, t, true);
       const usable = check.ok ? check.value : null;
       recordAudit({
         at: t,

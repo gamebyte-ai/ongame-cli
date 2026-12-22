@@ -64,7 +64,10 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   `rollbackPolicy`). Server-side policy serving and causal learning helpers live in
   `skills/game-services/monetization/` (`policy-schema.ts`, `policy-endpoint.ts`, `learning-loop.ts`).
   The endpoint needs `verifyAuth` (without it every request gets 401) and caps model calls per game and day
-  (`modelBudget`). The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
+  (`modelBudget`). A revision name stands for one policy for good: a publish needs a name never given out, and a
+  model answer may repeat only an earlier model answer with the same content. A policy that only watches
+  (`mode: 'shadow'`) teaches the loop nothing: its players count for the comparison group and the loop holds.
+  The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
   policy's `minConfidence`. It counts no result from another policy revision and no simulated ad. A day-1 or
   day-7 return counts only once the player's window has closed, for the arm of the player's last decision before
   it opened. A player who never came back counts as gone. A player with no result yet counts for neither side.
