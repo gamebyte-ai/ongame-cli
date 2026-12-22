@@ -36,7 +36,7 @@ Juicy Sort celebration animations; see `skills/game-design/ui-ux-standards.md` f
   top-left HUD coin pill).
 - **Title, milestone, and CTA flow:** concurrent two-line non-overlapping letter-by-letter `"Level N / Completed"`
   title, milestone icon + right-to-left progress bar reveal + increment, and **early direct-next (`Continue`,
-  levels 1–3) → `Claim`-to-Home (level 4+)** primary CTA flow (`resolveSoftLaunchWinFlow` /
+  levels 1–9) → `Claim`-to-Home (level 10+)** primary CTA flow (`resolveSoftLaunchWinFlow` /
   `defaultSoftLaunchCtaLabel`).
 
 **Mandatory quality standards (every soft-launch game):**
@@ -86,7 +86,7 @@ kerning math, coin bounce physics, and normalized layout ratios below.
 | Live coin tally + reward count pop | `1833–2367 ms` | pop `67 ms` | live tally climbs as coins land/bounce; bold count pops at `2300 ms` (`y = 0.552`) + randomized twinkling golden glints |
 | Milestone icon / crate pop | `2500 ms` | `167 ms` | right-hand forged reward crate pops (`x = 0.795`, `y = 0.692`) |
 | Milestone progress bar reveal | `2700 ms` | `133 ms` | pill track expands right-to-left (`scaleX 0 -> 1`) out from crate |
-| Primary `"Continue"` / `"Claim"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`): `Continue` (levels 1–3 direct-next) -> `Claim` (level 4+ collects coins to top-left HUD pill and returns to Home) |
+| Primary `"Continue"` / `"Claim"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`): `Continue` (levels 1–9 direct-next) -> `Claim` (level 10+ collects coins to top-left HUD pill and returns to Home) |
 | Optional `"Watch ad: 2x"` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always labelled `"Watch ad: ..."` |
 | Milestone fill increment | `3333 ms` | `134 ms` | bar slides `from -> to` (e.g. `8/10 -> 9/10`) with crate glow pulse |
 | Pooled coin-to-HUD-pill flight (`flyCoinsToHud`) | on Claim | `~750 ms` | coins arc from the pile to top-left `hudCoinTarget` with trailing glints, pitir-pitir SFX hooks (`onCoinFlySfx` / `onHudCoinImpact`), and single-shape radial glow + pill punch on each hit |

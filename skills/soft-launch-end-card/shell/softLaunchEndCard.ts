@@ -216,11 +216,11 @@ export interface SoftLaunchEndCardOptions {
   titleLine1?: string;
   /** Override bottom title line (default: "Completed"). */
   titleLine2?: string;
-  /** Override CTA text (default: "Continue" for early levels 1..3, "Claim" from level 4+ per Cube Land flow). */
+  /** Override CTA text (default: "Continue" while the lobby is closed, "Claim" after, per Cube Land flow). */
   continueLabel?: string;
-  /** Post-win flow override ('next-level' for early onboarding levels, 'claim-home' thereafter). */
+  /** Post-win flow override ('direct-next' while the lobby is closed, 'claim-to-home' after). */
   flowMode?: SoftLaunchWinFlowMode;
-  /** Override the early direct-next threshold (default: SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL = 3). */
+  /** Override the early direct-next threshold (default: SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL). */
   directNextUntilLevel?: number;
   /** Star display on win: defaults to 3 bright earned stars (never partial 1-2 stars on win). Pass 0 to hide stars. */
   stars?: 0 | 1 | 2 | 3;
@@ -2089,7 +2089,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
     return this.running;
   }
 
-  /** Resolved post-win flow: 'direct-next' for early onboarding levels (1..3), 'claim-to-home' from level 4+. */
+  /** Resolved post-win flow: 'direct-next' while the lobby is closed, 'claim-to-home' after. */
   public get flowMode(): SoftLaunchWinFlowMode {
     return this.resolvedFlowMode;
   }

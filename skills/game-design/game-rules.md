@@ -25,8 +25,9 @@ single assets, effects and additions to an already finished game.
 - **Standard non-gameplay UX and end-card defaults across every game:** each game owns its own art
   style, but outside gameplay every game follows the same proven UX defaults — read
   [Universal UI, HUD, rescue, ribbons and boosters](ui-ux-standards.md) for the full checklist:
-  - **Lobby, HUD, typography, ribbons, Settings, Rescue and Boosters:** direct tutorial launch;
-    consistent crisp high-DPI `onGame Curve` typography; top-left HUD with circular front-facing coin
+  - **Lobby, HUD, typography, ribbons, Settings, Rescue and Boosters:** direct tutorial launch
+    with no lobby and `Retry` instead of `Quit` in Settings through level 9 (`ui-ux-standards.md` section 7);
+    one new thing per level (section 8); consistent crisp high-DPI `onGame Curve` typography; top-left HUD with circular front-facing coin
     icon and Cube Land-style heart with centered lives count and unstretched timer; clean-edged
     ribbons/banners with zero baked text underneath live text; Settings without Credits or always-on
     toggles and cleanly centered buttons; gold/bundle-only Shop; widened animated bottom tabs +
@@ -35,8 +36,8 @@ single assets, effects and additions to an already finished game.
   - **Win celebration and post-level flow:** Fruit Stand-style energetic pre-celebration (`"Amazing!"`
     + optional theme-matched rank badge) BEFORE the end card, always 3 bright stars on win, balanced
     6-coin pile with animated sparkles, curved coin flight to the top-left HUD coin pill
-    (`coin-hit-hud` + light haptics + pill glow punch), and early direct-next (`Continue`, levels 1–3)
-    switching to `Claim`-to-Home from level 4 onward.
+    (`coin-hit-hud` + light haptics + pill glow punch), and early direct-next (`Continue`, levels 1–9)
+    switching to `Claim`-to-Home from level 10 onward.
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.

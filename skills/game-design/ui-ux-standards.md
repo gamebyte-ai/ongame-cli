@@ -14,7 +14,7 @@ the same visual or UX fixes across games.
   time on an escalating coin ladder — `STUDIO_PLAY_ON_PRICES`: `900` → `1,900` → `2,900` coins per retry
   in the same level for Studio UI Kit's coin scale, scaled proportionally for smaller coin economies —
   plus a single optional `Watch ad` continue when rewarded ads are ready) and a secondary `Give Up` /
-  close path. Never stack a crowded multi-offer wall inside the rescue popup.
+  close path. Cube Land's fail screen counts down from 3. Never stack a crowded multi-offer wall inside the rescue popup.
 - Center the lives count text both horizontally and vertically dead-center inside its heart or badge
   container (`anchor(0.5, 0.5)` / visual optical centering verified at phone size).
 
@@ -75,7 +75,7 @@ the same visual or UX fixes across games.
 - **Why (game goal):** Misaligned buttons, leftover legacy icons, or pointless toggles create immediate
   friction and visual noise during play.
 - Keep buttons crisp, high-contrast, and cleanly centered inside their parent panel with equal left and
-  right margins. When two buttons sit side by side (such as `Continue` + `Quit` or `Claim` + `Watch ad`),
+  right margins. When two buttons sit side by side (such as `Continue` + `Quit`, `Continue` + `Retry` or `Claim` + `Watch ad`),
   center the pair symmetrically inside the panel with zero rightward drift or edge overflow on narrow
   `360 px`–`390 px` phones.
 - **Keep Settings and gameplay chrome strictly actionable:** omit any non-interactive or always-on
@@ -104,3 +104,60 @@ the same visual or UX fixes across games.
   (`>= 44x44 px` hit target) while separating the booster dock cleanly from primary drag, swipe, or
   fast-tap gameplay zones so players never trigger a booster by accident. Verify booster clearance on
   both short (`375x600`) and standard (`390x844`) phone viewports.
+
+## 7. Early levels: gameplay only, no lobby
+
+- **Applies when:** Any game with numbered levels and a lobby, map or main menu. Skip for a game with no
+  lobby, or when the lobby itself is the game (a decorating or base-building hub).
+- **Why (game goal):** A new player came to play. Every screen between two early levels is a place to
+  leave, and a lobby full of locked features says nothing to them yet.
+- **One switch decides everything.** Keep one lobby-open level in config and ask one function for it:
+  `isStudioLobbyOpen(currentLevel)` in `src/shell/studioScreens.ts`. Never test the level separately on each screen.
+  The default keeps the lobby closed through level 9 (`STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9`): *observed*, Cube Land
+  still has no lobby at level 9. Its exact opening level is not known, so 9 is a floor and level 10 is our
+  *inference*. A game that tunes it keeps its number in one config constant and passes that constant as
+  `directNextUntilLevel` to every `isStudioLobbyOpen` call, the Win and Fail cards and the end card.
+
+- The table is *observed* in Cube Land, except the music row, which is our *inference*.
+
+| moment | lobby closed (levels 1–9) | lobby open (level 10+) |
+|---|---|---|
+| App launch, first or returning | Straight into the current level | Lobby |
+| Win button | `Continue`: next level | `Claim`: coins to the HUD, then the lobby |
+| Settings in a level | `Continue` + `Retry` | `Continue` + `Quit` |
+| Second Settings button | Restarts the level at once, no confirmation | Confirms, then goes to the lobby |
+| Fail card | Extra moves and Give Up (restarts the level); no ×, no life text | Extra moves, Give Up and × |
+| Lives | Hidden; a fail or retry costs none and never blocks | Shown; zero lives opens the refill popup |
+| Music | The play track only | Menu track in the lobby, play track in levels |
+
+- **No leak:** while the lobby is closed, no button, popup close, Android back key (order:
+  `skills/mobile-ready/SKILL.md` section 3), deep link or error path may reach it. Support and Privacy sit in
+  the in-level Settings, because the player has no other way to reach them.
+- **Features that live in the lobby wait for it:** shop tab, daily reward, quests, events, leaderboard, profile
+  and their tutorials. Give each its own later opening level; never open several on the lobby's first visit.
+- **Check:** from a fresh install, play to the last closed level, relaunching once on the way. The lobby never
+  appears, Settings shows `Retry`, and winning the first open level lands in the lobby.
+
+## 8. Level-by-level pacing
+
+- **Applies when:** A level-based game with boosters, new mechanics, offers or ads. Use the order and the
+  spacing; scale the numbers to the game's level length (`onboarding.md`).
+- **Why (game goal):** One new thing at a time stays exciting and understandable. Asking for money, a rating or
+  an ad before the player is attached costs more players than it earns.
+- *Observed* in Cube Land:
+
+| what | when |
+|---|---|
+| In-level boosters | One each at 4, 6, 8, 10 and 12 |
+| Pre-level boosters | 20 and 25 |
+| New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
+| Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
+| Rate-us prompt | 16, 21 and 26 (its config value, read as level numbers), never earlier |
+| Ads | x2 coins from 11, interstitials from 20: all rules in `skills/game-services/SKILL.md` |
+| One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
+| Starting wallet | 1,000 coins and 2 of each booster |
+| Win reward | 30 coins, times 1, 2, 5 or 10 for normal, Hard, Very Hard and the hardest levels |
+
+- Our *inference*, stricter than Cube Land: never put two first-time things on the same level (a booster, a
+  mechanic, an offer, a rating prompt, the first Hard level), and show a rating prompt only after a win.
+- Label a Hard or Very Hard level before it starts, and pay more for it.
