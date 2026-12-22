@@ -1327,7 +1327,7 @@ export function createAdaptiveMonetization(
     if (adOverlayActive) return;
     const state = loadState();
     const t = now();
-    // Phones often keep the app warm overnight, so coming back to it is a return too.
+    // A guess, not measured: phones may keep the app in memory overnight, so a resume can be a return.
     if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);
     if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null) return;
     const awayMs = t - state.pendingExposure.backgroundedAt;
