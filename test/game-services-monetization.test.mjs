@@ -1280,3 +1280,94 @@ test('an ad bridge that throws when asked if an ad is ready does not break the l
   await runtime.showInterstitial('level_complete');
   assert.equal(shows, 1);
 });
+
+test('new players with no day-1 result yet cause no rollback and no promotion', () => {
+  const { schema, learning } = mods;
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const now = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: now - 9 * DAY });
+  const policy = { ...base, experiment: { ...base.experiment, minConfidence: 0.4 } };
+  const holdout = { treatment: 'holdout', armId: 'balanced' };
+  const arm = { treatment: 'exploit', armId: 'assertive' };
+
+  /** Both groups get the same older players, of whom half came back. Only the number of new players differs. */
+  const build = ({ holdoutNew, armNew }) => {
+    const events = [];
+    const add = (installId, at, fields) => events.push({
+      eventId: `e${events.length}`, gameId: policy.gameId, installId, at, cohortKey: 'ios:t1:nonpayer', noAds: false, ...fields,
+    });
+    const credit = (group, revision) => ({ policyId: policy.policyId, policyRevision: revision, propensity: 0.5, ...group });
+    const install = (id, at) => add(id, at, { type: 'player_signals', signals: { daysSinceInstall: 0 } });
+    const decide = (id, at, group, revision = policy.revision) => add(id, at, {
+      ...credit(group, revision), type: 'monetization_decision', decisionId: `d-${id}-${revision}`, format: 'interstitial', placement: 'level_complete', allow: true,
+    });
+    const back = (id, at, day, group, revision = policy.revision) => add(id, at, {
+      type: 'return_observation', dayBucket: day, returned: true, avgDailyAdDose: 0,
+      ...(group && { policyRevision: revision, attributedDecisionId: `d-${id}-${revision}`, attributedTreatment: group.treatment, attributedArmId: group.armId, attributedPropensity: 0.5 }),
+    });
+    for (const [group, fresh] of [[holdout, holdoutNew], [arm, armNew]]) {
+      for (let i = 0; i < 40; i += 1) {
+        // 3 days old: day 1 has a result, day 7 has none yet. The odd ones never open the game again.
+        const id = `${group.treatment}-3d-${i}`;
+        install(id, now - 3 * DAY);
+        decide(id, now - 3 * DAY, group);
+        if (i % 2 === 0) back(id, now - 1.5 * DAY, 1, group);
+      }
+      for (let i = 0; i < 10; i += 1) {
+        // 9 days old: both windows have a result.
+        const id = `${group.treatment}-9d-${i}`;
+        install(id, now - 9 * DAY);
+        decide(id, now - 9 * DAY, group);
+        if (i % 2 === 0) {
+          back(id, now - 7.5 * DAY, 1, group);
+          back(id, now - 1.5 * DAY, 7, group);
+        }
+      }
+      for (let i = 0; i < fresh; i += 1) {
+        // 2 hours old: no result yet.
+        const id = `${group.treatment}-new-${i}`;
+        install(id, now - 2 * HOUR);
+        decide(id, now - 2 * HOUR, group);
+      }
+    }
+    for (let i = 0; i < 30; i += 1) {
+      // Another policy held these players' first day. They came back and paid under it, and met this policy later.
+      const id = `other-${i}`;
+      install(id, now - 3 * DAY);
+      decide(id, now - 3 * DAY, arm, 'rev-other');
+      back(id, now - 1.5 * DAY, 1, arm, 'rev-other');
+      add(id, now - 1.4 * DAY, {
+        ...credit(arm, 'rev-other'), type: 'purchase_event', decisionId: `d-${id}-rev-other`, transactionId: id, sku: 's', productKind: 'consumable', currency: 'USD', revenueSource: 'real', revenueUsd: 5,
+      });
+      decide(id, now - DAY, arm);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      // These came back before any policy decided for them, so their return names no policy.
+      const id = `unknown-${i}`;
+      install(id, now - 3 * DAY);
+      back(id, now - 1.5 * DAY, 1);
+      decide(id, now - 1.4 * DAY, holdout);
+    }
+    return events;
+  };
+
+  const run = (counts) => learning.proposePolicyUpdate(policy, build(counts), { now });
+  // More new players in the arm once read as a day-1 drop and rolled the policy back.
+  // More new players in the control group once made the arm look better and promoted it.
+  const runs = [run({ holdoutNew: 0, armNew: 160 }), run({ holdoutNew: 160, armNew: 0 })];
+  assert.deepEqual(runs.map((r) => r.action), ['hold', 'hold']);
+  assert.deepEqual(runs.map((r) => [r.evaluation.holdoutUsers, r.evaluation.arms[0].users]), [[60, 240], [220, 80]]);
+  for (const { evaluation } of runs) {
+    const [report] = evaluation.arms;
+    assert.deepEqual(
+      [evaluation.shouldRollback, evaluation.holdoutD1Eligible, evaluation.holdoutD1Retention, evaluation.activeD1Eligible, evaluation.activeD1Retention, report.confidence],
+      [false, 50, 0.5, 50, 0.5, 0],
+    );
+    // Day 7 counts only the 10 players old enough. Another policy's sale is not this arm's.
+    assert.deepEqual(
+      [report.d1Eligible, report.d1Returns, report.d7Eligible, report.d7Returns, report.d7Retention, report.totalRealRevenueUsd],
+      [50, 25, 10, 5, 0.5, 0],
+    );
+  }
+});

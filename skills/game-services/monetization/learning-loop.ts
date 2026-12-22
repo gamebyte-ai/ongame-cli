@@ -4,8 +4,10 @@
  * - Strictly excludes `revenueSource: 'fake'` from real LTV, eCPM, and payer optimization.
  * - Uses self-normalized Inverse Propensity Scoring (Hajek IPS) over logged propensities + holdout comparison.
  * - Enforces cold-start sample floors, bounded parameter updates, schema validation, and automatic rollback checks.
+ * - Counts a day-1 or day-7 return only once the player's window has closed, for the arm of their last decision before it opened.
  */
 import {
+  DAY_MS,
   MAX_STARTER_SCALE,
   MIN_STARTER_SCALE,
   STARTER_BLOCK_REASONS,
@@ -18,7 +20,6 @@ import {
   type MonetizationPolicy,
   type OwnerGuardrailBounds,
   type PurchaseFeedbackEvent,
-  type ReturnObservationFeedbackEvent,
   type TreatmentArmKind,
 } from './policy-schema';
 
@@ -35,6 +36,9 @@ export interface ArmEvaluation {
   postAdObservations: number;
   postAdQuits: number;
   postAdQuitRate: number;
+  /** Players whose day-1 or day-7 window has a result for this arm. Retention divides by these, never by all users. */
+  d1Eligible: number;
+  d7Eligible: number;
   d1Returns: number;
   d7Returns: number;
   d1Retention: number;
@@ -60,6 +64,8 @@ export interface PolicyEvaluationReport {
   holdoutPostAdQuitRate: number;
   activePostAdQuitRate: number;
   postAdQuitDelta: number;
+  holdoutD1Eligible: number;
+  activeD1Eligible: number;
   holdoutD1Retention: number;
   activeD1Retention: number;
   d1RetentionDelta: number;
@@ -78,6 +84,7 @@ export interface PolicyUpdateProposal {
 }
 
 interface UserRollup {
+  installId: string;
   armId: string;
   treatment: TreatmentArmKind;
   propensity: number;
@@ -85,8 +92,6 @@ interface UserRollup {
   realIapRevenueUsd: number;
   postAdObservations: number;
   postAdQuits: number;
-  returnedD1: boolean;
-  returnedD7: boolean;
 }
 
 interface ArmRef {
@@ -130,6 +135,25 @@ function confidenceOverHoldout(a: GroupStats, h: GroupStats): number {
   return 1 - 1 / d ** 4;
 }
 
+const RETURN_DAYS = [1, 7] as const;
+type ReturnDay = (typeof RETURN_DAYS)[number];
+
+/** Players whose return window has a result, and how many of them came back. */
+interface ReturnTally {
+  known: number;
+  back: number;
+}
+
+const newTally = (): ReturnTally => ({ known: 0, back: 0 });
+const returnRate = (t: ReturnTally): number => (t.known > 0 ? t.back / t.known : 0);
+
+/** `undefined` is no result yet: the player counts neither as back nor as gone. */
+function tally(t: ReturnTally, cameBack: boolean | undefined): void {
+  if (cameBack === undefined) return;
+  t.known += 1;
+  if (cameBack) t.back += 1;
+}
+
 interface ArmAccum {
   treatments: Set<TreatmentArmKind>;
   decisions: number;
@@ -140,8 +164,8 @@ interface ArmAccum {
   realIap: number;
   obs: number;
   quits: number;
-  d1: number;
-  d7: number;
+  d1: ReturnTally;
+  d7: ReturnTally;
   wSum: number;
   wRevSum: number;
   samples: UtilitySample[];
@@ -152,7 +176,7 @@ interface GroupAccum {
   rev: number;
   obs: number;
   quits: number;
-  d1: number;
+  d1: ReturnTally;
 }
 
 const MIN_PROPENSITY_FLOOR = 0.05;
@@ -160,19 +184,26 @@ const MIN_PROPENSITY_FLOOR = 0.05;
 export function evaluateMonetizationFeedback(
   policy: MonetizationPolicy,
   rawEvents: readonly MonetizationFeedbackEvent[],
-  options: { rollbackThreshold?: number } = {},
+  options: { rollbackThreshold?: number; now?: number } = {},
 ): PolicyEvaluationReport {
   const rollbackThreshold = clamp(options.rollbackThreshold ?? 0.08, 0.01, 0.5);
+  const now = options.now ?? Date.now();
+  // Another policy's results say nothing about this one. Late events may carry no revision.
+  const ofThisPolicy = (evt: MonetizationFeedbackEvent): boolean =>
+    !('policyRevision' in evt) || evt.policyRevision === undefined || evt.policyRevision === policy.revision;
   const seen = new Set<string>();
-  const events: MonetizationFeedbackEvent[] = [];
+  const gameEvents: MonetizationFeedbackEvent[] = [];
+  /** The latest moment each player can have installed: the oldest sign of them, under any policy. */
+  const installedBy = new Map<string, number>();
   for (const evt of rawEvents) {
     if (!evt || typeof evt.eventId !== 'string' || seen.has(evt.eventId)) continue;
     seen.add(evt.eventId);
     if (evt.gameId !== policy.gameId) continue;
-    // Another policy's results say nothing about this one. Late events may carry no revision.
-    if (evt.policyRevision !== undefined && evt.policyRevision !== policy.revision) continue;
-    events.push(evt);
+    gameEvents.push(evt);
+    const age = evt.type === 'player_signals' ? evt.signals.daysSinceInstall * DAY_MS : 0;
+    installedBy.set(evt.installId, Math.min(installedBy.get(evt.installId) ?? Infinity, evt.at - age));
   }
+  const events = gameEvents.filter(ofThisPolicy);
 
   let fakeRevenueIgnoredUsd = 0;
   let realImpressionsTotal = 0;
@@ -196,8 +227,8 @@ export function evaluateMonetizationFeedback(
         realIap: 0,
         obs: 0,
         quits: 0,
-        d1: 0,
-        d7: 0,
+        d1: newTally(),
+        d7: newTally(),
         wSum: 0,
         wRevSum: 0,
         samples: [],
@@ -212,6 +243,7 @@ export function evaluateMonetizationFeedback(
     let u = users.get(key);
     if (!u) {
       u = {
+        installId,
         armId: arm.armId,
         treatment: arm.treatment,
         propensity: clamp(arm.propensity, MIN_PROPENSITY_FLOOR, 1),
@@ -219,8 +251,6 @@ export function evaluateMonetizationFeedback(
         realIapRevenueUsd: 0,
         postAdObservations: 0,
         postAdQuits: 0,
-        returnedD1: false,
-        returnedD7: false,
       };
       users.set(key, u);
       if (!firstRollup.has(installId)) firstRollup.set(installId, u);
@@ -228,11 +258,9 @@ export function evaluateMonetizationFeedback(
     return u;
   }
 
-  /** Purchases and returns belong to the decision they name, or else to the player's own arm. */
-  function rollupForLateEvent(evt: PurchaseFeedbackEvent | ReturnObservationFeedbackEvent): UserRollup | undefined {
-    const [decisionId, armId, treatment, propensity] = evt.type === 'purchase_event'
-      ? [evt.decisionId, evt.armId, evt.treatment, evt.propensity]
-      : [evt.attributedDecisionId, evt.attributedArmId, evt.attributedTreatment, evt.attributedPropensity];
+  /** A purchase belongs to the decision it names, or else to the player's own arm. */
+  function rollupForPurchase(evt: PurchaseFeedbackEvent): UserRollup | undefined {
+    const { decisionId, armId, treatment, propensity } = evt;
     const decided = decisionId !== undefined ? armByDecision.get(decisionId) : undefined;
     if (decided) return ensureUser(evt.installId, decided);
     if (armId !== undefined && treatment !== undefined && propensity !== undefined) {
@@ -257,19 +285,47 @@ export function evaluateMonetizationFeedback(
     arm.treatments.add(evt.treatment);
   }
 
+  // A return window belongs to the arm of the player's last decision before it opened. The client credits a return the same way.
+  // When that decision was another policy's, the window says nothing about this one.
+  const windowHolder: Record<ReturnDay, Map<string, { at: number; rollup?: UserRollup }>> = { 1: new Map(), 7: new Map() };
+  // A return is a fact about the player, whichever policy the client named on it.
+  const cameBack: Record<ReturnDay, Set<string>> = { 1: new Set(), 7: new Set() };
+  for (const evt of gameEvents) {
+    if (evt.type === 'return_observation') {
+      if (evt.returned && (evt.dayBucket === 1 || evt.dayBucket === 7)) cameBack[evt.dayBucket].add(evt.installId);
+      continue;
+    }
+    if (evt.type !== 'monetization_decision') continue;
+    const mine = ofThisPolicy(evt);
+    // A decision that a guardrail blocked put the player in no arm.
+    if (mine && !armByDecision.has(evt.decisionId)) continue;
+    const age = evt.at - installedBy.get(evt.installId)!;
+    for (const day of RETURN_DAYS) {
+      const last = windowHolder[day].get(evt.installId);
+      if (age >= day * DAY_MS || (last && last.at > evt.at)) continue;
+      windowHolder[day].set(evt.installId, { at: evt.at, rollup: mine ? ensureUser(evt.installId, evt) : undefined });
+    }
+  }
+
+  /**
+   * Whether the player came back on that day. A player who never opens the game again counts as gone.
+   * `undefined` until the window has closed, and for a window this arm does not hold.
+   */
+  const returnResult = (u: UserRollup, day: ReturnDay): boolean | undefined =>
+    windowHolder[day].get(u.installId)?.rollup === u && now - installedBy.get(u.installId)! >= (day + 1) * DAY_MS
+      ? cameBack[day].has(u.installId)
+      : undefined;
+
   // Pass 2: credit every later event to the arm of its own decision
   for (const evt of events) {
-    if (evt.type === 'monetization_decision' || evt.type === 'player_signals') continue;
+    if (evt.type === 'monetization_decision' || evt.type === 'player_signals' || evt.type === 'return_observation') continue;
     if ((evt.type === 'ad_impression' || evt.type === 'purchase_event') && evt.revenueSource !== 'real') {
       fakeRevenueIgnoredUsd += Math.max(0, evt.revenueUsd);
       continue;
     }
-    if (evt.type === 'purchase_event' || evt.type === 'return_observation') {
-      const u = rollupForLateEvent(evt);
-      if (!u) continue;
-      if (evt.type === 'purchase_event') u.realIapRevenueUsd += Math.max(0, evt.revenueUsd);
-      else if (evt.returned && evt.dayBucket === 1) u.returnedD1 = true;
-      else if (evt.returned && evt.dayBucket === 7) u.returnedD7 = true;
+    if (evt.type === 'purchase_event') {
+      const u = rollupForPurchase(evt);
+      if (u) u.realIapRevenueUsd += Math.max(0, evt.revenueUsd);
       continue;
     }
     if (simulatedAds.has(evt.decisionId)) continue;
@@ -290,25 +346,31 @@ export function evaluateMonetizationFeedback(
   }
 
   // Single pass over users to accumulate per-arm Hajek IPS + holdout/active totals
-  const holdoutAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: 0 };
+  const holdoutAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: newTally() };
   const holdoutSamples: UtilitySample[] = [];
-  const activeAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: 0 };
+  const activeAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: newTally() };
+
+  // A player with no day-1 result yet scores the average result, so a group with more new players looks neither better nor worse.
+  const everyone = newTally();
+  for (const u of users.values()) tally(everyone, returnResult(u, 1));
+  const averageD1 = returnRate(everyone);
 
   for (const u of users.values()) {
     const weightedRev = u.realAdRevenueUsd * policy.objective.iaaWeight + u.realIapRevenueUsd * policy.objective.iapWeight;
     const w = 1 / u.propensity;
     const quitRate = u.postAdObservations > 0 ? u.postAdQuits / u.postAdObservations : 0;
+    const d1 = returnResult(u, 1);
     const utility =
       weightedRev -
       quitRate * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty +
-      (u.returnedD1 ? policy.objective.expectedUserLtvUsd * 0.2 : 0);
+      (d1 === undefined ? averageD1 : Number(d1)) * policy.objective.expectedUserLtvUsd * 0.2;
 
     const grp = u.treatment === 'holdout' ? holdoutAcc : activeAcc;
     grp.users += 1;
     grp.rev += u.realAdRevenueUsd + u.realIapRevenueUsd;
     grp.obs += u.postAdObservations;
     grp.quits += u.postAdQuits;
-    if (u.returnedD1) grp.d1 += 1;
+    tally(grp.d1, d1);
     if (u.treatment === 'holdout') {
       holdoutSamples.push({ weight: w, utility });
       continue;
@@ -321,8 +383,8 @@ export function evaluateMonetizationFeedback(
     acc.realIap += u.realIapRevenueUsd;
     acc.obs += u.postAdObservations;
     acc.quits += u.postAdQuits;
-    if (u.returnedD1) acc.d1 += 1;
-    if (u.returnedD7) acc.d7 += 1;
+    tally(acc.d1, d1);
+    tally(acc.d7, returnResult(u, 7));
     acc.wSum += w;
     acc.wRevSum += w * weightedRev;
   }
@@ -333,8 +395,6 @@ export function evaluateMonetizationFeedback(
     if (acc.users === 0) continue;
     const utility = meanAndVariance(acc.samples);
     const postAdQuitRate = acc.obs > 0 ? acc.quits / acc.obs : 0;
-    const d1Retention = acc.d1 / acc.users;
-    const d7Retention = acc.d7 / acc.users;
     const ipsLtvPerUserUsd = acc.wSum > 0 ? acc.wRevSum / acc.wSum : 0;
 
     arms.push({
@@ -350,10 +410,12 @@ export function evaluateMonetizationFeedback(
       postAdObservations: acc.obs,
       postAdQuits: acc.quits,
       postAdQuitRate: round4(postAdQuitRate),
-      d1Returns: acc.d1,
-      d7Returns: acc.d7,
-      d1Retention: round4(d1Retention),
-      d7Retention: round4(d7Retention),
+      d1Eligible: acc.d1.known,
+      d7Eligible: acc.d7.known,
+      d1Returns: acc.d1.back,
+      d7Returns: acc.d7.back,
+      d1Retention: round4(returnRate(acc.d1)),
+      d7Retention: round4(returnRate(acc.d7)),
       ipsLtvPerUserUsd: round4(ipsLtvPerUserUsd),
       ipsNetUtilityUsd: round4(utility.mean),
       confidence: round4(confidenceOverHoldout(utility, holdoutUtility)),
@@ -365,7 +427,7 @@ export function evaluateMonetizationFeedback(
   const summarize = (g: GroupAccum) => ({
     ltv: g.users > 0 ? g.rev / g.users : 0,
     quitRate: g.obs > 0 ? g.quits / g.obs : 0,
-    d1: g.users > 0 ? g.d1 / g.users : 0,
+    d1: returnRate(g.d1),
   });
 
   const holdoutStats = summarize(holdoutAcc);
@@ -376,15 +438,17 @@ export function evaluateMonetizationFeedback(
 
   let shouldRollback = false;
   let rollbackReason: string | undefined;
-  const enoughHoldout =
-    holdoutAcc.users >= Math.max(5, Math.floor(policy.experiment.minSamples * 0.1)) &&
-    activeAcc.users >= Math.max(5, Math.floor(policy.experiment.minSamples * 0.2));
+  const minHoldout = Math.max(5, Math.floor(policy.experiment.minSamples * 0.1));
+  const minActive = Math.max(5, Math.floor(policy.experiment.minSamples * 0.2));
+  const enoughHoldout = holdoutAcc.users >= minHoldout && activeAcc.users >= minActive;
+  // A day-1 drop needs that many players with a day-1 result, not just that many players.
+  const enoughD1 = holdoutAcc.d1.known >= minHoldout && activeAcc.d1.known >= minActive;
   if (enoughHoldout) {
     const thresh = rollbackThreshold;
     if (postAdQuitDelta > thresh) {
       shouldRollback = true;
       rollbackReason = `post_ad_quit_spike_${postAdQuitDelta}_gt_${thresh}`;
-    } else if (d1RetentionDelta < -thresh && holdoutStats.d1 > 0) {
+    } else if (enoughD1 && d1RetentionDelta < -thresh && holdoutStats.d1 > 0) {
       shouldRollback = true;
       rollbackReason = `d1_retention_drop_${d1RetentionDelta}_lt_-${thresh}`;
     } else if (holdoutStats.ltv > 0 && activeStats.ltv < holdoutStats.ltv * (1 - thresh * 2)) {
@@ -408,6 +472,8 @@ export function evaluateMonetizationFeedback(
     holdoutPostAdQuitRate: round4(holdoutStats.quitRate),
     activePostAdQuitRate: round4(activeStats.quitRate),
     postAdQuitDelta,
+    holdoutD1Eligible: holdoutAcc.d1.known,
+    activeD1Eligible: activeAcc.d1.known,
     holdoutD1Retention: round4(holdoutStats.d1),
     activeD1Retention: round4(activeStats.d1),
     d1RetentionDelta,
@@ -439,6 +505,7 @@ export function proposePolicyUpdate(
   const bounds: OwnerGuardrailBounds = { gameId: currentPolicy.gameId, ...(options.ownerBounds ?? {}) };
   const evaluation = evaluateMonetizationFeedback(currentPolicy, events, {
     rollbackThreshold: options.rollbackThreshold,
+    now: t,
   });
 
   if (evaluation.shouldRollback) {

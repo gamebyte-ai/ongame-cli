@@ -63,7 +63,9 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   `skills/game-services/monetization/` (`policy-schema.ts`, `policy-endpoint.ts`, `learning-loop.ts`).
   The endpoint needs `verifyAuth` (without it every request gets 401) and caps model calls per game and day
   (`modelBudget`). The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
-  policy's `minConfidence`. It ignores events of other policy revisions.
+  policy's `minConfidence`. It counts no result from another policy revision and no simulated ad. A day-1 or
+  day-7 return counts only once the player's window has closed, for the arm of the player's last decision before
+  it opened. A player who never came back counts as gone. A player with no result yet counts for neither side.
   The ads package has no consent gate and no children audience of its own. The holdout group plays the game's
   standard rules. `standard` mode requests no policy and refuses a remote one; its events still go out.
   A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward.

@@ -64,7 +64,8 @@ Server-side modules (`policy-endpoint.ts`, `learning-loop.ts`) live in `skills/g
    - Revenue and returns are credited to the decision they name. Decisions a guardrail blocked are ignored, except those a starter rule blocked: the rule is part of the player's arm, so they count for that arm.
    - Promotion needs at least 20 holdout users, at least 20 users in the winning arm, and a winner that beats the holdout with at least the policy's `minConfidence`. Otherwise the proposal is `hold` with the reason.
    - Rollback goes to the parent policy when it still passes the owner's bounds, else to a baseline tightened to those bounds. It never goes back to the failing policy. The endpoint's own rollback follows the same rule and drops the failed revision from its history.
-   - The evaluator ignores events of any other policy revision.
+   - The evaluator counts no result from any other policy revision and no simulated ad.
+   - A day-N return (N is 1 or 7) counts only once the player's window has closed, `N + 1` days after install. The window belongs to the arm of the player's last decision before it opened, as the client credits it. A player who never came back counts as gone. A player with no result yet counts for neither side, and scores the average day-1 result in the utility. A day-1 rollback needs the usual minimum of players with a day-1 result in both groups.
 
 ## 4. Security & Privacy Boundaries
 
