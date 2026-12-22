@@ -46,12 +46,27 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   Test transaction keys include gameId and storageNamespace. Entitlements last for this runtime instance only;
   restore returns readiness/success without recreating entitlements; query them with `owns`. It never replays consumables. `onPurchaseCompleted` is a compatibility
   no-op: migrate callers to the `buy` grant callback. Real store restoration is not implemented.
-- `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`.
-  Rewarded ads require confirmation, respect level/cooldown and refuse concurrent requests. Interstitials
-  are disabled. Dispose readiness subscriptions when their UI is removed.
+- `src/ads.ts`: `setLevel`, `rewardedReady`, `showRewarded`, `watchRewardedReady`, `showInterstitial`,
+  `privacyOptionsRequired`, `showPrivacyOptions`, `monetization`, `evaluateInterstitial`, `evaluateRewarded`,
+  `evaluateIapOffers`.
+  Rewarded ads require confirmation in fake mode, respect level/cooldown and refuse concurrent requests.
+  When no native/web real adapter is attached (`globalThis.ongameAds`), interstitials evaluate the adaptive
+  policy in fake mode without showing a modal prompt. When a real `globalThis.ongameAds` bridge is attached
+  (Capacitor native mediation, Web ads, or Unity bridge), `showInterstitial` and `showRewarded` execute the
+  active adaptive monetization policy: separate IAP propensity, ad revenue, and churn/exit models; contextual
+  bandit exploration + holdout with logged propensities; hard guardrails (`no_ads`, children/consent, tutorial
+  floor, natural transitions, session warmup, cooldown, optional daily cap); real vs fake revenue separation;
+  heartbeat + next-launch exit inference with ad-overlay disambiguation (`onAppBackground`, `onAppResume`,
+  `recordHeartbeat`, `recordAction`, `recordSessionStart`, `recordSessionEnd`); D1/D3/D7/D30 return
+  attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
+  `rollbackPolicy`). Server-side policy serving and causal learning helpers live in
+  `skills/game-services/monetization/` (`policy-schema.ts`, `policy-endpoint.ts`, `learning-loop.ts`).
+  Dispose readiness subscriptions when their UI is removed.
   Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
-  `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Pass the placement to `rewardedReady(placement)`
-  and `watchRewardedReady(onChange, placement)`; a placement not in `placements` uses `firstLevel`.
+  `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `audience`,
+  `platform`, `policyEndpoint` (relative or `https:`), `appVersion` (never store secrets or API keys in game
+  config). Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
+  placement not in `placements` uses `firstLevel`.
 
 ## Cube Land ad rules: the studio standard
 
@@ -67,7 +82,7 @@ Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the 
 | Banner | None. |
 
 - The x2 button says **"Watch ad: x2"** and doubles only that level's coin reward. Hide it while no ad is ready.
-- The fake package has no interstitials. The interstitial row is for the game's own ad timing code.
+- The fake package does not open interstitial modals without a real `globalThis.ongameAds` adapter; when a real adapter is attached, `src/ads.ts` enforces the adaptive policy and hard guardrails automatically.
 - `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.
   Config `wallet`: `currencies` and `items` (`id`, `start`), optional `lives` (`max`, `refillMs`); omit lives
   for a game without them. Every reward source calls `grant(grantId, bundle, source)` with a durable id that

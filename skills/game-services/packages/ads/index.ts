@@ -1,21 +1,1565 @@
-/** Rewarded-only fake ads for web development. The caller pauses and resumes its game.
- *  `placements` gives a placement its own first level (Cube Land: `double` from 11). `dailyCap` limits rewarded
- *  ads per UTC day once the player reaches `fromLevel` (Cube Land: 5 a day from level 54); the count is saved per game and save. */
+/** Adaptive monetization SDK & backward-compatible ads module (`src/ads.ts`).
+ *
+ * Preserves the full `createFakeAds` API (`rewardedReady`, `setLevel`, `watchRewardedReady`,
+ * `showRewarded`, `showInterstitial`, `privacyOptionsRequired`, `showPrivacyOptions`) while adding:
+ * - Active offline adaptive monetization policy execution (separate IAP propensity, ad revenue, churn models)
+ * - Contextual bandit exploration + random holdout with logged propensities
+ * - Hard guardrails (No Ads, consent/children, natural transitions, tutorial floor, real vs fake revenue split)
+ * - Heartbeat + next-launch exit inference with ad-overlay disambiguation & D1/D3/D7/D30 return attribution
+ * - Non-blocking first-launch & event-driven background policy sync with dedupe/coalescing & rollback
+ * - Native/web `globalThis.ongameAds` adapter seam
+ */
 import config from './ongame-services/config';
 import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-services/confirm';
+import {
+  DAY_MS,
+  MONETIZATION_SCHEMA_VERSION,
+  clamp,
+  countryToTier,
+  createBaselinePolicy,
+  dayBucket,
+  dotProduct,
+  formatCohortKey,
+  isPostAdQuitOutcome,
+  round4,
+  sigmoid,
+  validateMonetizationPolicy,
+  type AcquisitionChannel,
+  type AdExposureFeedbackEvent,
+  type AdImpressionFeedbackEvent,
+  type AdOutcomeFeedbackEvent,
+  type AudienceKind,
+  type DecisionFeedbackEvent,
+  type FeatureVector,
+  type MonetizationFeedbackEvent,
+  type MonetizationPolicy,
+  type OwnerGuardrailBounds,
+  type PlatformKind,
+  type PolicyArm,
+  type PolicyFetchRequest,
+  type PolicyFetchResponse,
+  type PolicyTrigger,
+  type PurchaseFeedbackEvent,
+  type ReturnObservationFeedbackEvent,
+  type RevenueSource,
+  type TreatmentArmKind,
+} from './ongame-services/monetization-schema';
+
+export type {
+  MonetizationFeedbackEvent,
+  MonetizationPolicy,
+  PolicyFetchRequest,
+  PolicyFetchResponse,
+  PolicyTrigger,
+  RevenueSource,
+  TreatmentArmKind,
+};
+
+export interface AdsMonetizationConfig {
+  audience?: AudienceKind;
+  platform?: PlatformKind;
+  country?: string;
+  acquisitionChannel?: AcquisitionChannel;
+  appVersion?: string;
+  policyEndpoint?: string;
+  policyAuthToken?: string;
+  initialPolicy?: MonetizationPolicy;
+  ownerBounds?: OwnerGuardrailBounds;
+}
 
 export interface AdsConfig {
   gameId: string;
   storageNamespace: string;
   mode: string;
-  ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
+  ads: {
+    firstLevel: number;
+    cooldownMs: number;
+    placements?: Record<string, number>;
+    dailyCap?: { count: number; fromLevel: number };
+  };
+  monetization?: AdsMonetizationConfig;
 }
+
+export interface AdShowResult {
+  shown: boolean;
+  completed?: boolean;
+  revenueUsd?: number;
+  ecpmUsd?: number;
+  network?: string;
+  currency?: string;
+  revenueSource?: RevenueSource;
+}
+
+export interface ExternalAdsBridge {
+  isReal?: boolean;
+  rewardedReady?: (placement?: string) => boolean;
+  interstitialReady?: (placement?: string) => boolean;
+  showRewarded?: (placement: string) => Promise<boolean | AdShowResult>;
+  showInterstitial?: (placement: string) => Promise<boolean | AdShowResult | void>;
+  privacyOptionsRequired?: () => boolean;
+  showPrivacyOptions?: () => Promise<void>;
+}
+
+export interface PlayerProfileSnapshot {
+  metrics: {
+    sessionsCount: number;
+    levelsPlayed: number;
+    winRate: number;
+    failRate: number;
+    quitRate: number;
+    retryRate: number;
+    avgSessionDurationMs: number;
+    avgSessionGapHours: number | null;
+    consecutiveFails: number;
+  };
+}
+
+export interface IapOfferCandidate {
+  id: string;
+  sku?: string;
+  priceUsd?: number;
+  category?: 'starter' | 'coins' | 'booster' | 'no_ads' | 'bundle';
+  lastShownAt?: number;
+}
+
+export interface RankedIapOffer {
+  offerId: string;
+  sku?: string;
+  score: number;
+  priority: 'high' | 'medium' | 'low';
+  reason: string;
+}
+
+export interface MonetizationEstimates {
+  iapPropensity: number;
+  expectedAdRevenueUsd: number;
+  churnRisk: number;
+  adInducedChurnDelta: number;
+  netLtvUtility: number;
+  confidence: number;
+}
+
+export type GuardrailBlockReason =
+  | 'no_ads'
+  | 'children_audience'
+  | 'consent_denied'
+  | 'tutorial_floor'
+  | 'min_level'
+  | 'session_warmup'
+  | 'non_natural_transition'
+  | 'cooldown'
+  | 'daily_cap';
+
+export interface MonetizationDecision {
+  decisionId: string;
+  policyId: string;
+  policyRevision: string;
+  policySource: MonetizationPolicy['source'];
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+  format: 'interstitial' | 'rewarded' | 'iap_offer';
+  placement: string;
+  allow: boolean;
+  applied: boolean;
+  effectiveCooldownMs: number;
+  guardrailBlocked?: GuardrailBlockReason;
+  estimates: MonetizationEstimates;
+  cohortKey: string;
+}
+
+export interface AdaptiveMonetizationOptions {
+  storage?: Pick<globalThis.Storage, 'getItem' | 'setItem'> | null;
+  now?: () => number;
+  random?: () => number;
+  owns?: (entitlement: string) => boolean;
+  getConsent?: () => 'granted' | 'denied' | 'unknown';
+  getPlayerProfile?: () => PlayerProfileSnapshot | null;
+  getWalletPressure?: () => number;
+  track?: (name: string, meta: Record<string, string | number | boolean>) => void;
+  feedbackSink?: (events: MonetizationFeedbackEvent[]) => void | Promise<void>;
+  policyFetcher?: (request: PolicyFetchRequest, auth: { token?: string; endpoint?: string }) => Promise<PolicyFetchResponse | null>;
+  fetch?: typeof fetch;
+  installId?: string;
+  platform?: PlatformKind;
+  country?: string;
+  acquisitionChannel?: AcquisitionChannel;
+}
+
+interface AttributionSnapshot {
+  policyId: string;
+  decisionId: string;
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+}
+
+interface PendingExposure extends AttributionSnapshot {
+  exposureId: string;
+  policyRevision: string;
+  placement: string;
+  sinceLastAdMs: number | null;
+  revenueSource: RevenueSource;
+  overlayClosedAt: number;
+  lastHeartbeatAt: number;
+  backgroundedAt: number | null;
+}
+
+interface StoredMonetizationState {
+  v: 1;
+  gameId: string;
+  installId: string;
+  installAt: number;
+  bucket: number;
+  holdoutBucket: number;
+  level: number;
+  sessionsCount: number;
+  lastSessionStartAt: number | null;
+  sessionDurationSumMs: number;
+  sessionGapSumHours: number;
+  sessionGapCount: number;
+  levelsPlayed: number;
+  wins: number;
+  fails: number;
+  quits: number;
+  retries: number;
+  consecutiveFails: number;
+  realPurchaseCount: number;
+  realSpendUsd: number;
+  lastRealPurchaseAt: number | null;
+  shopViews: number;
+  shopClicks: number;
+  shopCancels: number;
+  rewardedOffers: number;
+  rewardedCompletions: number;
+  interstitialDay: number;
+  interstitialCountToday: number;
+  totalInterstitials: number;
+  lastInterstitialAt: number | null;
+  postAdObservations: number;
+  postAdQuits: number;
+  postAdResumes: number;
+  policySyncDay: number;
+  policySyncCountToday: number;
+  lastPolicySyncAt: number | null;
+  cachedPolicy: MonetizationPolicy | null;
+  policyHistory: MonetizationPolicy[];
+  pendingExposure: PendingExposure | null;
+  lastAttribution: AttributionSnapshot | null;
+  emittedReturnDays: number[];
+  claimedTransactionIds: string[];
+  emittedEventIds: string[];
+}
+
+const OVERLAY_DISMISS_GRACE_MS = 1_500;
+const MAX_HISTORY = 10;
+const MAX_DEDUP_IDS = 500;
+const MAX_FEEDBACK_QUEUE = 500;
+
+const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
+
+function detectDefaultPlatform(): PlatformKind {
+  try {
+    const cap = (globalThis as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
+    const p = cap?.getPlatform?.();
+    if (p === 'ios' || p === 'android') return p;
+  } catch { /* fall through */ }
+  return 'web';
+}
+
+function defaultConsentReader(): 'granted' | 'denied' | 'unknown' {
+  try {
+    const g = globalThis as {
+      ongameTelemetry?: { consent?: () => 'granted' | 'denied' | 'unknown' };
+      __ongameConsent?: false;
+    };
+    if (g.ongameTelemetry?.consent) return g.ongameTelemetry.consent();
+    if (g.__ongameConsent === false) return 'denied';
+    return 'unknown';
+  } catch {
+    return 'denied';
+  }
+}
+
+function defaultOwnsReader(entitlement: string): boolean {
+  try {
+    const g = globalThis as { ongamePurchases?: { owns?: (e: string) => boolean } };
+    return g.ongamePurchases?.owns?.(entitlement) === true;
+  } catch {
+    return false;
+  }
+}
+
+function defaultTrackEmitter(name: string, meta: Record<string, string | number | boolean>): void {
+  try {
+    const g = globalThis as { ongameTelemetry?: { track?: (n: string, m: object) => void } };
+    g.ongameTelemetry?.track?.(name, meta);
+  } catch {
+    /* analytics must never break the game */
+  }
+}
+
+function getGlobalAdsBridge(): ExternalAdsBridge | null {
+  try {
+    const g = globalThis as { ongameAds?: ExternalAdsBridge };
+    return g.ongameAds ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function makeId(prefix: string, now: () => number, random: () => number, seq: number): string {
+  const r = Math.floor(random() * 1_000_000_000).toString(36);
+  return `${prefix}_${now().toString(36)}_${seq.toString(36)}_${r}`;
+}
+
+export function createAdaptiveMonetization(
+  settings: AdsConfig,
+  options: AdaptiveMonetizationOptions = {},
+) {
+  const now = options.now ?? Date.now;
+  const random = options.random ?? Math.random;
+  const monCfg = settings.monetization ?? {};
+  const audience: AudienceKind = monCfg.audience ?? 'general';
+  const platform: PlatformKind = options.platform ?? monCfg.platform ?? detectDefaultPlatform();
+  const country: string | undefined = options.country ?? monCfg.country;
+  const acquisitionChannel: AcquisitionChannel = options.acquisitionChannel ?? monCfg.acquisitionChannel ?? 'unknown';
+  const ownerBounds: OwnerGuardrailBounds = {
+    gameId: settings.gameId,
+    audience,
+    ...(monCfg.ownerBounds ?? {}),
+  };
+
+  const storageKey = `ongame:${settings.gameId}:${settings.storageNamespace}:monetization`;
+  let cachedState: StoredMonetizationState | null = null;
+  let claimedTxSet = new Set<string>();
+  let emittedEventSet = new Set<string>();
+  let storageBroken = false;
+  let seq = 0;
+
+  let sessionStartedAt = now();
+  let sessionInterstitialCount = 0;
+  let sessionPolicyRequests = 0;
+  let adOverlayActive = false;
+  let adOverlayClosedAt: number | null = null;
+  let noAdsOverride: boolean | null = null;
+  let consentOverride: 'granted' | 'denied' | null = null;
+  let pendingPolicy: MonetizationPolicy | null = null;
+  let inFlightPolicySync: Promise<MonetizationPolicy | null> | null = null;
+  let lastLevelMilestoneSynced = 0;
+  let cohortPolicyCache: { revision: string; cohort: string; policy: MonetizationPolicy } | null = null;
+  const feedbackQueue: MonetizationFeedbackEvent[] = [];
+
+  const baselinePolicy = (): MonetizationPolicy => {
+    const base = createBaselinePolicy(settings.gameId, {
+      now: now(),
+      audience,
+      rewardedFirstLevel: settings.ads.firstLevel,
+      rewardedPlacements: settings.ads.placements ?? {},
+      rewardedDailyCap: settings.ads.dailyCap,
+    });
+    if (monCfg.initialPolicy) {
+      const check = validateMonetizationPolicy(monCfg.initialPolicy, ownerBounds);
+      if (check.ok) return check.value;
+    }
+    return base;
+  };
+
+  let activePolicy: MonetizationPolicy = baselinePolicy();
+
+  function resolveStorage() {
+    if (options.storage !== undefined) return options.storage;
+    try {
+      return globalThis.localStorage ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  function freshState(): StoredMonetizationState {
+    const t = now();
+    const today = dayBucket(t);
+    return {
+      v: 1,
+      gameId: settings.gameId,
+      installId: options.installId ?? makeId('inst', now, random, ++seq),
+      installAt: t,
+      bucket: Math.floor(random() * 100),
+      holdoutBucket: Math.floor(random() * 10_000),
+      level: 1,
+      sessionsCount: 0,
+      lastSessionStartAt: null,
+      sessionDurationSumMs: 0,
+      sessionGapSumHours: 0,
+      sessionGapCount: 0,
+      levelsPlayed: 0,
+      wins: 0,
+      fails: 0,
+      quits: 0,
+      retries: 0,
+      consecutiveFails: 0,
+      realPurchaseCount: 0,
+      realSpendUsd: 0,
+      lastRealPurchaseAt: null,
+      shopViews: 0,
+      shopClicks: 0,
+      shopCancels: 0,
+      rewardedOffers: 0,
+      rewardedCompletions: 0,
+      interstitialDay: today,
+      interstitialCountToday: 0,
+      totalInterstitials: 0,
+      lastInterstitialAt: null,
+      postAdObservations: 0,
+      postAdQuits: 0,
+      postAdResumes: 0,
+      policySyncDay: today,
+      policySyncCountToday: 0,
+      lastPolicySyncAt: null,
+      cachedPolicy: null,
+      policyHistory: [],
+      pendingExposure: null,
+      lastAttribution: null,
+      emittedReturnDays: [],
+      claimedTransactionIds: [],
+      emittedEventIds: [],
+    };
+  }
+
+  function syncDedupSets(state: StoredMonetizationState): void {
+    claimedTxSet = new Set(state.claimedTransactionIds);
+    emittedEventSet = new Set(state.emittedEventIds);
+  }
+
+  function loadState(): StoredMonetizationState {
+    if (cachedState) return cachedState;
+    const st = resolveStorage();
+    if (!st || storageBroken) {
+      cachedState = freshState();
+      syncDedupSets(cachedState);
+      return cachedState;
+    }
+    try {
+      const raw = st.getItem(storageKey);
+      if (!raw) {
+        cachedState = freshState();
+        syncDedupSets(cachedState);
+        saveState(cachedState);
+        return cachedState;
+      }
+      const parsed = JSON.parse(raw) as Partial<StoredMonetizationState>;
+      if (!parsed || parsed.v !== 1 || parsed.gameId !== settings.gameId) {
+        cachedState = freshState();
+        syncDedupSets(cachedState);
+        saveState(cachedState);
+        return cachedState;
+      }
+      cachedState = { ...freshState(), ...parsed };
+      syncDedupSets(cachedState);
+      return cachedState;
+    } catch {
+      storageBroken = true;
+      cachedState = freshState();
+      syncDedupSets(cachedState);
+      return cachedState;
+    }
+  }
+
+  function saveState(state: StoredMonetizationState): void {
+    cachedState = state;
+    if (state.policyHistory.length > MAX_HISTORY) {
+      state.policyHistory = state.policyHistory.slice(-MAX_HISTORY);
+    }
+    if (state.claimedTransactionIds.length > MAX_DEDUP_IDS) {
+      state.claimedTransactionIds = state.claimedTransactionIds.slice(-MAX_DEDUP_IDS);
+      claimedTxSet = new Set(state.claimedTransactionIds);
+    }
+    if (state.emittedEventIds.length > MAX_DEDUP_IDS) {
+      state.emittedEventIds = state.emittedEventIds.slice(-MAX_DEDUP_IDS);
+      emittedEventSet = new Set(state.emittedEventIds);
+    }
+    const st = resolveStorage();
+    if (!st || storageBroken) return;
+    try {
+      st.setItem(storageKey, JSON.stringify(state));
+    } catch {
+      storageBroken = true;
+    }
+  }
+
+  // Hydrate cached valid policy on startup (non-blocking)
+  {
+    const st = loadState();
+    if (st.cachedPolicy) {
+      const check = validateMonetizationPolicy(st.cachedPolicy, ownerBounds);
+      if (check.ok && check.value.expiresAt > now() && st.bucket < check.value.rolloutPercent) {
+        activePolicy = check.value;
+      }
+    }
+  }
+
+  function effectiveConsent(): 'granted' | 'denied' | 'unknown' {
+    if (consentOverride) return consentOverride;
+    return (options.getConsent ?? defaultConsentReader)();
+  }
+
+  function privacyRestricted(): boolean {
+    return audience === 'children' || effectiveConsent() === 'denied';
+  }
+
+  function hasNoAds(): boolean {
+    if (noAdsOverride === true) return true;
+    const owns = options.owns ?? defaultOwnsReader;
+    return activePolicy.guardrails.noAdsEntitlements.some((ent) => {
+      try {
+        return owns(ent) === true;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  function cohortKey(state: StoredMonetizationState): string {
+    return formatCohortKey(platform, country, privacyRestricted(), state.realPurchaseCount);
+  }
+
+  function eventMeta(state: StoredMonetizationState, t: number) {
+    return {
+      gameId: settings.gameId,
+      installId: state.installId,
+      at: t,
+      cohortKey: cohortKey(state),
+    };
+  }
+
+  function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): void {
+    if (privacyRestricted()) return;
+    if (emittedEventSet.has(event.eventId)) return;
+    emittedEventSet.add(event.eventId);
+    state.emittedEventIds.push(event.eventId);
+    feedbackQueue.push(event);
+    if (feedbackQueue.length > MAX_FEEDBACK_QUEUE) {
+      feedbackQueue.splice(0, feedbackQueue.length - MAX_FEEDBACK_QUEUE);
+    }
+    try {
+      const track = options.track ?? defaultTrackEmitter;
+      if (event.type === 'monetization_decision') {
+        track('design:monetization_decision', {
+          policy: event.policyRevision,
+          arm: event.armId,
+          treat: event.treatment,
+          allow: event.allow,
+          fmt: event.format,
+          place: event.placement,
+          cool_s: Math.round(event.effectiveCooldownMs / 1000),
+          ltv_u: round4(event.netLtvUtility),
+        });
+      } else if (event.type === 'ad_outcome') {
+        track('design:ad_outcome', {
+          policy: event.policyRevision,
+          arm: event.armId,
+          out: event.outcome,
+          by: event.inferredBy,
+          place: event.placement,
+          rev_src: event.revenueSource,
+        });
+      } else if (event.type === 'return_observation') {
+        track('design:monetization_return', {
+          day: event.dayBucket,
+          policy: event.attributedPolicyId ?? 'none',
+          arm: event.attributedArmId ?? 'none',
+          dose: round4(event.avgDailyAdDose),
+        });
+      }
+    } catch {
+      /* never break game */
+    }
+  }
+
+  function activatePolicy(state: StoredMonetizationState, candidate: MonetizationPolicy): void {
+    if (activePolicy.revision !== candidate.revision) {
+      state.policyHistory.push(activePolicy);
+    }
+    activePolicy = candidate;
+    cohortPolicyCache = null;
+    state.cachedPolicy = candidate;
+    saveState(state);
+  }
+
+  function promotePendingPolicyIfReady(state: StoredMonetizationState): boolean {
+    if (!pendingPolicy) return false;
+    const candidate = pendingPolicy;
+    pendingPolicy = null;
+    if (candidate.expiresAt <= now() || state.bucket >= candidate.rolloutPercent) return false;
+    activatePolicy(state, candidate);
+    return true;
+  }
+
+  function applyRemotePolicy(candidate: unknown, optionsApply: { immediate?: boolean } = {}): { ok: boolean; errors?: string[] } {
+    if (privacyRestricted()) {
+      return { ok: false, errors: ['privacy_restricted'] };
+    }
+    const check = validateMonetizationPolicy(candidate, ownerBounds);
+    if (!check.ok) {
+      return { ok: false, errors: check.errors };
+    }
+    const state = loadState();
+    if (check.value.expiresAt <= now()) {
+      return { ok: false, errors: ['policy expired'] };
+    }
+    if (state.bucket >= check.value.rolloutPercent) {
+      return { ok: true };
+    }
+    if (optionsApply.immediate) {
+      activatePolicy(state, check.value);
+    } else {
+      pendingPolicy = check.value;
+      state.cachedPolicy = check.value;
+      saveState(state);
+    }
+    return { ok: true };
+  }
+
+  function rollbackPolicy(targetRevision?: string): MonetizationPolicy {
+    const state = loadState();
+    const target = targetRevision
+      ? state.policyHistory.findLast((p) => p.revision === targetRevision)
+      : state.policyHistory.pop();
+    const next = target
+      ? { ...target, source: 'rollback' as const, reason: `rollback_to_${target.revision}` }
+      : { ...baselinePolicy(), source: 'rollback' as const, reason: 'rollback_to_baseline' };
+    activePolicy = next;
+    cohortPolicyCache = null;
+    pendingPolicy = null;
+    state.cachedPolicy = next;
+    saveState(state);
+    return activePolicy;
+  }
+
+  function resolveCohortPolicy(state: StoredMonetizationState): MonetizationPolicy {
+    if (!activePolicy.cohorts?.length) return activePolicy;
+    const ck = cohortKey(state);
+    if (cohortPolicyCache && cohortPolicyCache.revision === activePolicy.revision && cohortPolicyCache.cohort === ck) {
+      return cohortPolicyCache.policy;
+    }
+    const match = activePolicy.cohorts.find((c) => ck.startsWith(c.cohortPrefix));
+    const resolved: MonetizationPolicy = !match
+      ? activePolicy
+      : {
+          ...activePolicy,
+          pacing: {
+            ...activePolicy.pacing,
+            ...(match.baseInterstitialCooldownMs !== undefined ? { baseInterstitialCooldownMs: match.baseInterstitialCooldownMs } : {}),
+            ...(match.minNetLtvUtility !== undefined ? { minNetLtvUtility: match.minNetLtvUtility } : {}),
+            ...(match.payerProtectionStrength !== undefined ? { payerProtectionStrength: match.payerProtectionStrength } : {}),
+            ...(match.highToleranceBoost !== undefined ? { highToleranceBoost: match.highToleranceBoost } : {}),
+          },
+          models: {
+            ...activePolicy.models,
+            churnRisk: {
+              ...activePolicy.models.churnRisk,
+              ...(match.adDoseWeight !== undefined ? { adDoseWeight: match.adDoseWeight } : {}),
+            },
+          },
+        };
+    cohortPolicyCache = { revision: activePolicy.revision, cohort: ck, policy: resolved };
+    return resolved;
+  }
+
+  function extractFeatures(state: StoredMonetizationState): { features: FeatureVector; sampleCount: number } {
+    const profile = options.getPlayerProfile?.() ?? null;
+    const pm = profile?.metrics;
+    const sessionsCount = Math.max(state.sessionsCount, pm?.sessionsCount ?? 0);
+    const levelsPlayed = Math.max(state.levelsPlayed, pm?.levelsPlayed ?? 0);
+    const winRate = pm && pm.levelsPlayed > 0 ? pm.winRate : (state.levelsPlayed > 0 ? state.wins / state.levelsPlayed : 0.5);
+    const failRate = pm && pm.levelsPlayed > 0 ? pm.failRate : (state.levelsPlayed > 0 ? state.fails / state.levelsPlayed : 0);
+    const quitRate = pm && pm.levelsPlayed > 0 ? pm.quitRate : (state.levelsPlayed > 0 ? state.quits / state.levelsPlayed : 0);
+    const retryRate = pm && pm.levelsPlayed > 0 ? pm.retryRate : (state.levelsPlayed > 0 ? state.retries / state.levelsPlayed : 0);
+    const consecutiveFails = Math.max(state.consecutiveFails, pm?.consecutiveFails ?? 0);
+    const avgSessionDurationMs = pm && pm.avgSessionDurationMs > 0
+      ? pm.avgSessionDurationMs
+      : (state.sessionsCount > 0 ? state.sessionDurationSumMs / state.sessionsCount : 0);
+    const avgGapHours = pm?.avgSessionGapHours ?? (state.sessionGapCount > 0 ? state.sessionGapSumHours / state.sessionGapCount : 24);
+
+    const t = now();
+    const sessionAgeMin = clamp((t - sessionStartedAt) / 60_000, 0, 60);
+    const daysSinceLastPurchase = state.lastRealPurchaseAt !== null ? Math.max(0, (t - state.lastRealPurchaseAt) / DAY_MS) : 30;
+    const shopCancelRate = state.shopClicks > 0 ? clamp(state.shopCancels / state.shopClicks, 0, 1) : 0;
+    const rewardedUptakeRate = state.rewardedOffers > 0 ? clamp(state.rewardedCompletions / state.rewardedOffers, 0, 1) : 0;
+    const postAdQuitRate = state.postAdObservations > 0 ? clamp(state.postAdQuits / state.postAdObservations, 0, 1) : 0;
+    const postAdResumeRate = state.postAdObservations > 0 ? clamp(state.postAdResumes / state.postAdObservations, 0, 1) : 0;
+    const sinceLastAdMin = state.lastInterstitialAt !== null ? clamp((t - state.lastInterstitialAt) / 60_000, 0, 30) : 10;
+    const dosePerHour = sessionAgeMin > 0.25 ? clamp(sessionInterstitialCount / (sessionAgeMin / 60), 0, 30) : sessionInterstitialCount;
+    const lowCurrencyPressure = clamp(options.getWalletPressure?.() ?? 0, 0, 1);
+
+    const cTier = privacyRestricted() ? 2 : countryToTier(country);
+    const features: FeatureVector = {
+      sessionCountLog: safeLog1p(sessionsCount),
+      avgSessionDurationMin: clamp(avgSessionDurationMs / 60_000, 0, 60) / 10,
+      sessionGapHoursNorm: clamp(avgGapHours / 24, 0, 7),
+      sessionAgeMin: sessionAgeMin / 10,
+      levelLog: safeLog1p(state.level),
+      winRate: clamp(winRate, 0, 1),
+      failRate: clamp(failRate, 0, 1),
+      quitRate: clamp(quitRate, 0, 1),
+      retryRate: clamp(retryRate, 0, 5),
+      consecutiveFailsNorm: clamp(consecutiveFails / 5, 0, 2),
+      realPurchaseCountLog: safeLog1p(state.realPurchaseCount),
+      realSpendUsdLog: safeLog1p(state.realSpendUsd),
+      daysSinceLastPurchaseNorm: clamp(daysSinceLastPurchase / 30, 0, 1),
+      isPayer: state.realPurchaseCount > 0 ? 1 : 0,
+      shopViewsLog: safeLog1p(state.shopViews),
+      shopClicksLog: safeLog1p(state.shopClicks),
+      shopCancelRate,
+      rewardedOffersLog: safeLog1p(state.rewardedOffers),
+      rewardedUptakeRate,
+      sessionInterstitialCount,
+      recentInterstitialDosePerHour: dosePerHour / 10,
+      postAdQuitRate,
+      postAdResumeRate,
+      sinceLastAdNorm: sinceLastAdMin / 10,
+      lowCurrencyPressure,
+      platformIos: platform === 'ios' ? 1 : 0,
+      platformAndroid: platform === 'android' ? 1 : 0,
+      platformWeb: platform === 'web' ? 1 : 0,
+      countryTier1: cTier === 1 ? 1 : 0,
+      countryTier2: cTier === 2 ? 1 : 0,
+      countryTier3: cTier === 3 ? 1 : 0,
+    };
+    const sampleCount = levelsPlayed + state.postAdObservations + state.rewardedOffers + state.realPurchaseCount;
+    return { features, sampleCount };
+  }
+
+  function scoreEstimates(policy: MonetizationPolicy, features: FeatureVector, sampleCount: number): MonetizationEstimates {
+    const iapPropensity = sigmoid(policy.models.iapPropensity.bias + dotProduct(policy.models.iapPropensity.weights, features));
+    const ecpmScale = Math.exp(clamp(policy.models.adRevenue.bias + dotProduct(policy.models.adRevenue.weights, features), -3, 3));
+    const ecpmUsd = clamp(policy.models.adRevenue.baseEcpmUsd * ecpmScale, policy.models.adRevenue.minEcpmUsd, policy.models.adRevenue.maxEcpmUsd);
+    const expectedAdRevenueUsd = ecpmUsd / 1000;
+
+    const baseChurnLogit = policy.models.churnRisk.bias + dotProduct(policy.models.churnRisk.weights, features);
+    const churnRisk = sigmoid(baseChurnLogit);
+    const doseFactor = 1 + 0.25 * features.sessionInterstitialCount + 0.5 * features.postAdQuitRate;
+    const churnWithAd = sigmoid(baseChurnLogit + policy.models.churnRisk.adDoseWeight * doseFactor);
+    const adInducedChurnDelta = Math.max(0, churnWithAd - churnRisk);
+
+    const confidence = clamp(sampleCount / policy.experiment.minSamples, 0, 1);
+    const churnCostUsd = adInducedChurnDelta * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty;
+    const payerCostUsd = iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight * 0.025;
+    const netLtvUtility = policy.objective.iaaWeight * expectedAdRevenueUsd - churnCostUsd - payerCostUsd;
+
+    return {
+      iapPropensity: round4(iapPropensity),
+      expectedAdRevenueUsd: round4(expectedAdRevenueUsd),
+      churnRisk: round4(churnRisk),
+      adInducedChurnDelta: round4(adInducedChurnDelta),
+      netLtvUtility: round4(netLtvUtility),
+      confidence: round4(confidence),
+    };
+  }
+
+  function selectArm(
+    policy: MonetizationPolicy,
+    state: StoredMonetizationState,
+    estimates: MonetizationEstimates,
+  ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
+    const arms = policy.experiment.arms;
+    const baselineArm = arms[0];
+    if (privacyRestricted()) {
+      return { treatment: 'holdout', arm: baselineArm, propensity: 1 };
+    }
+    const holdoutCutoff = Math.round(policy.experiment.holdoutRate * 10_000);
+    if (holdoutCutoff > 0 && state.holdoutBucket < holdoutCutoff) {
+      return {
+        treatment: 'holdout',
+        arm: baselineArm,
+        propensity: round4(Math.max(0.001, policy.experiment.holdoutRate)),
+      };
+    }
+    const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
+    const exploreProb = clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9);
+    if (arms.length > 1 && random() < exploreProb) {
+      const idx = Math.floor(random() * arms.length);
+      return {
+        treatment: 'explore',
+        arm: arms[idx],
+        propensity: round4(Math.max(0.001, policy.experiment.explorationRate / arms.length)),
+      };
+    }
+    // Exploit: pick arm maximizing expected adjusted net LTV utility
+    let bestArm = baselineArm;
+    let bestScore = -Infinity;
+    for (const arm of arms) {
+      const scaledIaa = estimates.expectedAdRevenueUsd * policy.objective.iaaWeight * arm.pacingScale;
+      const scaledChurn = estimates.adInducedChurnDelta * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty * Math.pow(arm.pacingScale, 1.35);
+      const scaledPayer = estimates.iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight * 0.025 * Math.max(0.2, arm.pacingScale - arm.iapBoost * 0.5);
+      const score = scaledIaa - scaledChurn - scaledPayer;
+      if (score > bestScore) {
+        bestScore = score;
+        bestArm = arm;
+      }
+    }
+    const exploitPropensity = Math.max(0.001, nonHoldoutMass * (1 - exploreProb) + policy.experiment.explorationRate / arms.length);
+    return { treatment: 'exploit', arm: bestArm, propensity: round4(exploitPropensity) };
+  }
+
+  function computeDynamicCooldownMs(
+    policy: MonetizationPolicy,
+    arm: PolicyArm,
+    estimates: MonetizationEstimates,
+  ): number {
+    const base = policy.pacing.baseInterstitialCooldownMs;
+    // High tolerance + strong ad revenue shrinks cooldown (no arbitrary low fixed ceiling);
+    // churn sensitivity or IAP payer value stretches cooldown.
+    const toleranceFactor = Math.max(0, 0.12 - estimates.adInducedChurnDelta) * 4 * policy.pacing.highToleranceBoost;
+    const churnStretch = estimates.adInducedChurnDelta * 5 * policy.objective.churnPenalty;
+    const payerStretch = estimates.iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight;
+    const rawMultiplier = clamp((1 + churnStretch + payerStretch) / (1 + toleranceFactor), 0.25, 4.0) * arm.cooldownScale;
+    // Cold-start shrinkage toward baseline when sample count is low
+    const effectiveMultiplier = 1 + (rawMultiplier - 1) * Math.max(estimates.confidence, 0.2);
+    return Math.round(
+      clamp(
+        base * effectiveMultiplier,
+        policy.guardrails.minInterstitialCooldownMs,
+        policy.guardrails.maxInterstitialCooldownMs,
+      ),
+    );
+  }
+
+  function rolloverInterstitialDay(state: StoredMonetizationState, t: number): void {
+    const today = dayBucket(t);
+    if (state.interstitialDay !== today) {
+      state.interstitialDay = today;
+      state.interstitialCountToday = 0;
+    }
+  }
+
+  function prepareDecisionContext() {
+    const state = loadState();
+    promotePendingPolicyIfReady(state);
+    const policy = resolveCohortPolicy(state);
+    const { features, sampleCount } = extractFeatures(state);
+    const estimates = scoreEstimates(policy, features, sampleCount);
+    const { treatment, arm, propensity } = selectArm(policy, state, estimates);
+    const ck = cohortKey(state);
+    const decisionId = makeId('dec', now, random, ++seq);
+    return { state, policy, estimates, treatment, arm, propensity, ck, decisionId };
+  }
+
+  function evaluateInterstitial(placement: string): MonetizationDecision {
+    const { state, policy, estimates, treatment, arm, propensity, ck, decisionId } = prepareDecisionContext();
+    const effectiveCooldownMs = computeDynamicCooldownMs(policy, arm, estimates);
+    const t = now();
+    rolloverInterstitialDay(state, t);
+
+    let guardrailBlocked: GuardrailBlockReason | undefined;
+    if (hasNoAds()) guardrailBlocked = 'no_ads';
+    else if (audience === 'children') guardrailBlocked = 'children_audience';
+    else if (effectiveConsent() === 'denied') guardrailBlocked = 'consent_denied';
+    else if (state.level <= policy.guardrails.tutorialLevels) guardrailBlocked = 'tutorial_floor';
+    else if (state.level < policy.guardrails.interstitialFirstLevel) guardrailBlocked = 'min_level';
+    else if (!policy.guardrails.naturalTransitions.includes(placement)) guardrailBlocked = 'non_natural_transition';
+    else if (t - sessionStartedAt < policy.guardrails.sessionWarmupMs) guardrailBlocked = 'session_warmup';
+    else if (policy.guardrails.maxDailyInterstitials !== null && state.interstitialCountToday >= policy.guardrails.maxDailyInterstitials) {
+      guardrailBlocked = 'daily_cap';
+    } else if (state.lastInterstitialAt !== null && t - state.lastInterstitialAt < effectiveCooldownMs) {
+      guardrailBlocked = 'cooldown';
+    }
+
+    const dynamicAllow = !guardrailBlocked && (treatment === 'holdout'
+      ? (state.lastInterstitialAt === null || t - state.lastInterstitialAt >= policy.pacing.baseInterstitialCooldownMs)
+      : estimates.netLtvUtility >= policy.pacing.minNetLtvUtility);
+
+    const decision: MonetizationDecision = {
+      decisionId,
+      policyId: policy.policyId,
+      policyRevision: policy.revision,
+      policySource: policy.source,
+      treatment,
+      armId: arm.id,
+      propensity,
+      format: 'interstitial',
+      placement,
+      allow: dynamicAllow,
+      applied: policy.mode === 'active',
+      effectiveCooldownMs,
+      ...(guardrailBlocked ? { guardrailBlocked } : {}),
+      estimates,
+      cohortKey: ck,
+    };
+
+    const event: DecisionFeedbackEvent = {
+      eventId: `evt_${decisionId}`,
+      type: 'monetization_decision',
+      ...eventMeta(state, t),
+      decisionId,
+      policyId: policy.policyId,
+      policyRevision: policy.revision,
+      treatment,
+      armId: arm.id,
+      propensity,
+      format: 'interstitial',
+      placement,
+      allow: dynamicAllow,
+      ...(guardrailBlocked ? { guardrailBlocked } : {}),
+      effectiveCooldownMs,
+      iapPropensity: estimates.iapPropensity,
+      expectedAdRevenueUsd: estimates.expectedAdRevenueUsd,
+      churnRisk: estimates.churnRisk,
+      adInducedChurnDelta: estimates.adInducedChurnDelta,
+      netLtvUtility: estimates.netLtvUtility,
+      confidence: estimates.confidence,
+    };
+    emitFeedback(state, event);
+    saveState(state);
+    return decision;
+  }
+
+  function evaluateRewarded(placement: string): MonetizationDecision {
+    const { state, policy, estimates, treatment, arm, propensity, ck, decisionId } = prepareDecisionContext();
+    const minLevel = policy.guardrails.rewardedPlacements[placement] ?? policy.guardrails.rewardedFirstLevel;
+    const guardrailBlocked: GuardrailBlockReason | undefined = state.level < minLevel ? 'min_level' : undefined;
+    return {
+      decisionId,
+      policyId: policy.policyId,
+      policyRevision: policy.revision,
+      policySource: policy.source,
+      treatment,
+      armId: arm.id,
+      propensity,
+      format: 'rewarded',
+      placement,
+      allow: !guardrailBlocked,
+      applied: policy.mode === 'active',
+      effectiveCooldownMs: settings.ads.cooldownMs,
+      ...(guardrailBlocked ? { guardrailBlocked } : {}),
+      estimates,
+      cohortKey: ck,
+    };
+  }
+
+  function evaluateIapOffers(offers: IapOfferCandidate[]): RankedIapOffer[] {
+    const state = loadState();
+    const policy = resolveCohortPolicy(state);
+    const { features, sampleCount } = extractFeatures(state);
+    const estimates = scoreEstimates(policy, features, sampleCount);
+    const w = policy.pacing.iapOfferPriorityWeights;
+    const t = now();
+    const noAdsOwned = hasNoAds();
+
+    return offers
+      .filter((o) => !(noAdsOwned && o.category === 'no_ads'))
+      .map((offer) => {
+        const recentHours = offer.lastShownAt ? Math.max(0, (t - offer.lastShownAt) / 3_600_000) : 48;
+        const fatigue = offer.lastShownAt ? Math.exp(-recentHours / 6) * w.recencyDecay : 0;
+        let categoryBonus = 0;
+        if (offer.category === 'no_ads' && !noAdsOwned && state.totalInterstitials >= 2) categoryBonus += 0.35;
+        if (offer.category === 'starter' && state.realPurchaseCount === 0) categoryBonus += 0.3;
+        if (offer.category === 'booster' && features.consecutiveFailsNorm > 0.3) categoryBonus += 0.4;
+        if (offer.category === 'coins' && features.lowCurrencyPressure > 0.5) categoryBonus += 0.35;
+        const rawScore =
+          estimates.iapPropensity * w.propensity +
+          features.lowCurrencyPressure * w.lowCoins +
+          features.consecutiveFailsNorm * w.failStreak +
+          clamp(features.shopClicksLog * 0.4 + features.shopViewsLog * 0.2, 0, 1.5) * w.shopInterest +
+          categoryBonus -
+          fatigue;
+        const score = round4(clamp(rawScore, 0, 5));
+        const priority: RankedIapOffer['priority'] = score >= 1.2 ? 'high' : score >= 0.55 ? 'medium' : 'low';
+        const reason = estimates.iapPropensity >= 0.4
+          ? 'high_iap_propensity'
+          : features.consecutiveFailsNorm >= 0.4
+            ? 'fail_streak_help'
+            : features.lowCurrencyPressure >= 0.5
+              ? 'low_currency_need'
+              : 'baseline_offer';
+        return { offerId: offer.id, ...(offer.sku ? { sku: offer.sku } : {}), score, priority, reason };
+      })
+      .sort((a, b) => b.score - a.score);
+  }
+
+  function resolvePendingExposure(
+    state: StoredMonetizationState,
+    outcome: AdOutcomeFeedbackEvent['outcome'],
+    inferredBy: AdOutcomeFeedbackEvent['inferredBy'],
+    nextLevelStarted: boolean,
+  ): void {
+    const pending = state.pendingExposure;
+    if (!pending) return;
+    const t = now();
+    const timeToOutcomeMs = Math.max(0, t - pending.overlayClosedAt);
+    state.postAdObservations += 1;
+    if (isPostAdQuitOutcome(outcome)) {
+      state.postAdQuits += 1;
+    } else {
+      state.postAdResumes += 1;
+    }
+    const event: AdOutcomeFeedbackEvent = {
+      eventId: `out_${pending.exposureId}`,
+      type: 'ad_outcome',
+      ...eventMeta(state, t),
+      exposureId: pending.exposureId,
+      decisionId: pending.decisionId,
+      policyId: pending.policyId,
+      policyRevision: pending.policyRevision,
+      treatment: pending.treatment,
+      armId: pending.armId,
+      propensity: pending.propensity,
+      placement: pending.placement,
+      outcome,
+      inferredBy,
+      sinceLastAdMs: pending.sinceLastAdMs,
+      timeToOutcomeMs,
+      nextLevelStarted,
+      revenueSource: pending.revenueSource,
+    };
+    state.pendingExposure = null;
+    emitFeedback(state, event);
+  }
+
+  function resolveActivePendingExposure(state: StoredMonetizationState, nextLevelStarted: boolean): boolean {
+    if (!state.pendingExposure || adOverlayActive) return false;
+    const hadBriefBg = state.pendingExposure.backgroundedAt !== null;
+    resolvePendingExposure(
+      state,
+      hadBriefBg ? 'brief_background_resumed' : 'resumed_action',
+      hadBriefBg ? 'resume' : 'action',
+      nextLevelStarted,
+    );
+    return true;
+  }
+
+  function checkDelayedReturnMilestones(state: StoredMonetizationState, t: number): void {
+    const daysSinceInstall = Math.floor((t - state.installAt) / DAY_MS);
+    const buckets: (1 | 3 | 7 | 30)[] = [1, 3, 7, 30];
+    const activeDays = Math.max(1, daysSinceInstall);
+    const avgDailyAdDose = state.totalInterstitials / activeDays;
+    const attr = state.lastAttribution;
+    for (const dayBucketValue of buckets) {
+      if (daysSinceInstall >= dayBucketValue && !state.emittedReturnDays.includes(dayBucketValue)) {
+        state.emittedReturnDays.push(dayBucketValue);
+        const event: ReturnObservationFeedbackEvent = {
+          eventId: `ret_${state.installId}_d${dayBucketValue}`,
+          type: 'return_observation',
+          ...eventMeta(state, t),
+          dayBucket: dayBucketValue,
+          returned: true,
+          ...(attr
+            ? {
+                attributedPolicyId: attr.policyId,
+                attributedDecisionId: attr.decisionId,
+                attributedTreatment: attr.treatment,
+                attributedArmId: attr.armId,
+                attributedPropensity: attr.propensity,
+              }
+            : {}),
+          avgDailyAdDose: round4(avgDailyAdDose),
+        };
+        emitFeedback(state, event);
+      }
+    }
+  }
+
+  function buildPolicyRequest(state: StoredMonetizationState, trigger: PolicyTrigger): PolicyFetchRequest {
+    const t = now();
+    const levelsPlayed = state.levelsPlayed;
+    return {
+      schemaVersion: MONETIZATION_SCHEMA_VERSION,
+      requestId: makeId('req', now, random, ++seq),
+      gameId: settings.gameId,
+      installId: state.installId,
+      trigger,
+      currentPolicyRevision: activePolicy.revision,
+      context: {
+        platform,
+        ...(country && !privacyRestricted() ? { country } : {}),
+        acquisitionChannel,
+        audience,
+        consentGranted: !privacyRestricted(),
+        ...(monCfg.appVersion ? { appVersion: monCfg.appVersion } : {}),
+      },
+      signals: {
+        levelsPlayed,
+        sessionsCount: state.sessionsCount,
+        winRate: levelsPlayed > 0 ? round4(state.wins / levelsPlayed) : 0,
+        failRate: levelsPlayed > 0 ? round4(state.fails / levelsPlayed) : 0,
+        quitRate: levelsPlayed > 0 ? round4(state.quits / levelsPlayed) : 0,
+        retryRate: levelsPlayed > 0 ? round4(state.retries / levelsPlayed) : 0,
+        realPurchaseCount: state.realPurchaseCount,
+        realSpendUsd: round4(state.realSpendUsd),
+        shopViews: state.shopViews,
+        shopClicks: state.shopClicks,
+        rewardedOffers: state.rewardedOffers,
+        rewardedCompletions: state.rewardedCompletions,
+        sessionInterstitialCount,
+        postAdQuitRate: state.postAdObservations > 0 ? round4(state.postAdQuits / state.postAdObservations) : 0,
+        avgSessionDurationMs: state.sessionsCount > 0 ? Math.round(state.sessionDurationSumMs / state.sessionsCount) : 0,
+        daysSinceInstall: Math.max(0, Math.floor((t - state.installAt) / DAY_MS)),
+        lowCurrencyPressure: round4(clamp(options.getWalletPressure?.() ?? 0, 0, 1)),
+      },
+    };
+  }
+
+  function requestPolicySync(trigger: PolicyTrigger, opts: { force?: boolean } = {}): Promise<MonetizationPolicy | null> {
+    if (privacyRestricted()) return Promise.resolve(null);
+    if (!options.policyFetcher && !monCfg.policyEndpoint) return Promise.resolve(null);
+    if (inFlightPolicySync) return inFlightPolicySync;
+
+    const state = loadState();
+    const t = now();
+    const today = dayBucket(t);
+    if (state.policySyncDay !== today) {
+      state.policySyncDay = today;
+      state.policySyncCountToday = 0;
+    }
+    const re = activePolicy.reevaluation;
+    if (!opts.force) {
+      if (sessionPolicyRequests >= re.maxRequestsPerSession) return Promise.resolve(null);
+      if (state.policySyncCountToday >= re.maxRequestsPerDay) return Promise.resolve(null);
+      const isInitialColdFetch = trigger === 'first_launch' && state.lastPolicySyncAt === null;
+      if (!isInitialColdFetch && state.lastPolicySyncAt !== null && t - state.lastPolicySyncAt < re.minIntervalMs) {
+        return Promise.resolve(null);
+      }
+    }
+
+    const request = buildPolicyRequest(state, trigger);
+    sessionPolicyRequests += 1;
+    state.policySyncCountToday += 1;
+    state.lastPolicySyncAt = t;
+    saveState(state);
+
+    const run = async (): Promise<MonetizationPolicy | null> => {
+      try {
+        let response: PolicyFetchResponse | null = null;
+        if (options.policyFetcher) {
+          response = await options.policyFetcher(request, {
+            token: monCfg.policyAuthToken,
+            endpoint: monCfg.policyEndpoint,
+          });
+        } else if (monCfg.policyEndpoint) {
+          const fetcher = options.fetch ?? globalThis.fetch;
+          if (!fetcher) return null;
+          const headers: Record<string, string> = { 'content-type': 'application/json' };
+          if (monCfg.policyAuthToken) headers.authorization = `Bearer ${monCfg.policyAuthToken}`;
+          const res = await fetcher(monCfg.policyEndpoint, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(request),
+          });
+          if (!res.ok) return null;
+          response = (await res.json()) as PolicyFetchResponse;
+        }
+        if (!response || !response.policy) return null;
+        const applied = applyRemotePolicy(response.policy, { immediate: false });
+        return applied.ok ? response.policy : null;
+      } catch {
+        return null;
+      } finally {
+        inFlightPolicySync = null;
+      }
+    };
+
+    inFlightPolicySync = run();
+    return inFlightPolicySync;
+  }
+
+  function recordSessionStart(): void {
+    const state = loadState();
+    const t = now();
+    sessionStartedAt = t;
+    sessionInterstitialCount = 0;
+    sessionPolicyRequests = 0;
+    adOverlayActive = false;
+    adOverlayClosedAt = null;
+
+    // Infer silent post-ad exit from previous session via persisted heartbeat & next launch
+    if (state.pendingExposure && t - state.pendingExposure.lastHeartbeatAt >= activePolicy.guardrails.abandonWindowMs) {
+      resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
+    }
+
+    if (state.lastSessionStartAt !== null && t > state.lastSessionStartAt) {
+      state.sessionGapSumHours += (t - state.lastSessionStartAt) / 3_600_000;
+      state.sessionGapCount += 1;
+    }
+    const isFirstLaunch = state.sessionsCount === 0;
+    state.sessionsCount += 1;
+    state.lastSessionStartAt = t;
+    checkDelayedReturnMilestones(state, t);
+    saveState(state);
+
+    // Non-blocking background policy sync on launch/session start
+    if (isFirstLaunch && activePolicy.reevaluation.onFirstLaunch) {
+      void requestPolicySync('first_launch');
+    } else if (!isFirstLaunch && activePolicy.reevaluation.onSessionStart) {
+      const expired = activePolicy.expiresAt <= t;
+      void requestPolicySync(expired ? 'ttl_refresh' : 'session_start');
+    }
+  }
+
+  function recordHeartbeat(): void {
+    const state = loadState();
+    if (!state.pendingExposure) return;
+    const t = now();
+    state.pendingExposure.lastHeartbeatAt = t;
+    if (!state.pendingExposure.backgroundedAt &&
+      t - state.pendingExposure.overlayClosedAt >= activePolicy.guardrails.postAdObservationWindowMs) {
+      // Player stayed continuously active past the post-ad observation window
+      resolvePendingExposure(state, 'resumed_action', 'action', false);
+    }
+    saveState(state);
+  }
+
+  function recordAction(kind: 'gameplay' | 'level_start' = 'gameplay'): void {
+    const state = loadState();
+    if (resolveActivePendingExposure(state, kind === 'level_start')) {
+      saveState(state);
+    }
+  }
+
+  function onAppBackground(): void {
+    const t = now();
+    // Critical: distinguish ad overlay focus loss from genuine player exit!
+    if (adOverlayActive || (adOverlayClosedAt !== null && t - adOverlayClosedAt <= OVERLAY_DISMISS_GRACE_MS)) {
+      return;
+    }
+    const state = loadState();
+    if (state.pendingExposure) {
+      const sinceClose = t - state.pendingExposure.overlayClosedAt;
+      if (sinceClose <= activePolicy.guardrails.postAdObservationWindowMs) {
+        state.pendingExposure.backgroundedAt = t;
+        saveState(state);
+      }
+    }
+  }
+
+  function onAppResume(): void {
+    const state = loadState();
+    if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null || adOverlayActive) return;
+    const t = now();
+    const awayMs = t - state.pendingExposure.backgroundedAt;
+    if (awayMs >= activePolicy.guardrails.abandonWindowMs) {
+      resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
+      saveState(state);
+      if (activePolicy.reevaluation.onPostAdExitSpike) {
+        void requestPolicySync('post_ad_behavior');
+      }
+    } else if (awayMs > activePolicy.guardrails.abandonGraceMs) {
+      // Stay pending until player either takes an action or leaves again
+      state.pendingExposure.lastHeartbeatAt = t;
+      saveState(state);
+    }
+  }
+
+  function recordSessionEnd(durationMs?: number): void {
+    const state = loadState();
+    const t = now();
+    const dur = durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0
+      ? durationMs
+      : Math.max(0, t - sessionStartedAt);
+    state.sessionDurationSumMs += dur;
+    if (state.pendingExposure && !adOverlayActive) {
+      if (t - state.pendingExposure.overlayClosedAt <= activePolicy.guardrails.postAdObservationWindowMs) {
+        resolvePendingExposure(state, 'session_end_after_ad', 'session_end', false);
+      }
+    }
+    saveState(state);
+  }
+
+  function setLevel(level: number): void {
+    const state = loadState();
+    const next = Number.isFinite(level) && level >= 0 ? Math.floor(level) : 0;
+    state.level = next;
+    saveState(state);
+    const step = activePolicy.reevaluation.levelMilestoneStep;
+    if (next > 0 && step > 0 && next % step === 0 && next > lastLevelMilestoneSynced) {
+      lastLevelMilestoneSynced = next;
+      void requestPolicySync('level_milestone');
+    }
+  }
+
+  function recordLevelAttempt(attempt: { level: number; result: 'complete' | 'fail' | 'quit'; retries?: number }): void {
+    const state = loadState();
+    state.level = Math.max(state.level, Math.floor(attempt.level));
+    state.levelsPlayed += 1;
+    if (attempt.result === 'complete') {
+      state.wins += 1;
+      state.consecutiveFails = 0;
+    } else if (attempt.result === 'fail') {
+      state.fails += 1;
+      state.consecutiveFails += 1;
+    } else {
+      state.quits += 1;
+      state.consecutiveFails = 0;
+    }
+    state.retries += Math.max(0, Math.floor(attempt.retries ?? 0));
+    resolveActivePendingExposure(state, true);
+    saveState(state);
+    const step = activePolicy.reevaluation.levelMilestoneStep;
+    if (state.levelsPlayed > 0 && step > 0 && state.levelsPlayed % step === 0) {
+      void requestPolicySync('level_milestone');
+    }
+  }
+
+  function recordPurchase(purchase: {
+    transactionId: string;
+    sku: string;
+    productKind: 'consumable' | 'entitlement';
+    entitlement?: string;
+    revenueUsd: number;
+    currency?: string;
+    revenueSource: RevenueSource;
+  }): { deduplicated: boolean } {
+    const state = loadState();
+    if (claimedTxSet.has(purchase.transactionId)) {
+      return { deduplicated: true };
+    }
+    claimedTxSet.add(purchase.transactionId);
+    state.claimedTransactionIds.push(purchase.transactionId);
+    const t = now();
+    const safeRev = Math.max(0, Number.isFinite(purchase.revenueUsd) ? purchase.revenueUsd : 0);
+    // Strictly separate real vs fake revenue: only real purchases update payer/RFM features
+    if (purchase.revenueSource === 'real') {
+      state.realPurchaseCount += 1;
+      state.realSpendUsd += safeRev;
+      state.lastRealPurchaseAt = t;
+    }
+    if (purchase.entitlement && activePolicy.guardrails.noAdsEntitlements.includes(purchase.entitlement)) {
+      noAdsOverride = true;
+    }
+    const attr = state.lastAttribution;
+    const event: PurchaseFeedbackEvent = {
+      eventId: `pur_${purchase.transactionId}`,
+      type: 'purchase_event',
+      ...eventMeta(state, t),
+      transactionId: purchase.transactionId,
+      sku: purchase.sku,
+      productKind: purchase.productKind,
+      revenueSource: purchase.revenueSource,
+      revenueUsd: safeRev,
+      currency: purchase.currency ?? 'USD',
+      ...(attr
+        ? {
+            policyId: attr.policyId,
+            decisionId: attr.decisionId,
+            treatment: attr.treatment,
+            armId: attr.armId,
+            propensity: attr.propensity,
+          }
+        : {}),
+    };
+    emitFeedback(state, event);
+    saveState(state);
+    if (purchase.revenueSource === 'real' && activePolicy.reevaluation.onPurchaseChange) {
+      void requestPolicySync('purchase_change');
+    }
+    return { deduplicated: false };
+  }
+
+  function recordShopEvent(kind: 'view' | 'click' | 'cancel'): void {
+    const state = loadState();
+    if (kind === 'view') state.shopViews += 1;
+    else if (kind === 'click') state.shopClicks += 1;
+    else state.shopCancels += 1;
+    saveState(state);
+  }
+
+  function recordRewardedOffer(_placement: string): void {
+    const state = loadState();
+    state.rewardedOffers += 1;
+    saveState(state);
+  }
+
+  function beginAdOverlay(): void {
+    adOverlayActive = true;
+  }
+
+  function endAdOverlay(): void {
+    if (!adOverlayActive) return;
+    adOverlayActive = false;
+    adOverlayClosedAt = now();
+  }
+
+  function recordAdShown(params: {
+    decision: MonetizationDecision;
+    format: 'interstitial' | 'rewarded';
+    placement: string;
+    result: AdShowResult;
+  }): void {
+    const state = loadState();
+    const t = now();
+    const revenueSource: RevenueSource = params.result.revenueSource ?? 'fake';
+    const sinceLastAdMs = state.lastInterstitialAt !== null ? Math.max(0, t - state.lastInterstitialAt) : null;
+    const exposureId = makeId('exp', now, random, ++seq);
+    const attr: AttributionSnapshot = {
+      policyId: params.decision.policyId,
+      decisionId: params.decision.decisionId,
+      treatment: params.decision.treatment,
+      armId: params.decision.armId,
+      propensity: params.decision.propensity,
+    };
+
+    if (params.format === 'interstitial' && params.result.shown) {
+      rolloverInterstitialDay(state, t);
+      state.interstitialCountToday += 1;
+      state.totalInterstitials += 1;
+      sessionInterstitialCount += 1;
+      state.lastInterstitialAt = t;
+      state.lastAttribution = attr;
+      state.pendingExposure = {
+        ...attr,
+        exposureId,
+        policyRevision: params.decision.policyRevision,
+        placement: params.placement,
+        sinceLastAdMs,
+        revenueSource,
+        overlayClosedAt: t,
+        lastHeartbeatAt: t,
+        backgroundedAt: null,
+      };
+    } else if (params.format === 'rewarded' && params.result.completed) {
+      state.rewardedCompletions += 1;
+      if (state.rewardedOffers < state.rewardedCompletions) {
+        state.rewardedOffers = state.rewardedCompletions;
+      }
+    }
+
+    const baseMeta = {
+      ...eventMeta(state, t),
+      ...attr,
+      exposureId,
+      policyRevision: params.decision.policyRevision,
+      format: params.format,
+      placement: params.placement,
+      revenueSource,
+    };
+
+    const exposureEvent: AdExposureFeedbackEvent = {
+      eventId: `expevt_${exposureId}`,
+      type: 'ad_exposure',
+      ...baseMeta,
+      sinceLastAdMs,
+      sessionInterstitialCount,
+      shown: params.result.shown,
+      ...(params.result.completed !== undefined ? { completed: params.result.completed } : {}),
+    };
+    emitFeedback(state, exposureEvent);
+
+    if (params.result.shown) {
+      const revenueUsd = typeof params.result.revenueUsd === 'number' && Number.isFinite(params.result.revenueUsd) && params.result.revenueUsd >= 0
+        ? params.result.revenueUsd
+        : (revenueSource === 'real' && typeof params.result.ecpmUsd === 'number' ? params.result.ecpmUsd / 1000 : 0);
+      const impressionEvent: AdImpressionFeedbackEvent = {
+        eventId: `imp_${exposureId}`,
+        type: 'ad_impression',
+        ...baseMeta,
+        revenueUsd: round4(revenueUsd),
+        ...(params.result.ecpmUsd !== undefined ? { ecpmUsd: params.result.ecpmUsd } : {}),
+        ...(params.result.network ? { network: params.result.network } : {}),
+        currency: params.result.currency ?? 'USD',
+      };
+      emitFeedback(state, impressionEvent);
+    }
+
+    saveState(state);
+  }
+
+  function setConsent(granted: boolean): void {
+    consentOverride = granted ? 'granted' : 'denied';
+    if (!granted) {
+      activePolicy = baselinePolicy();
+      cohortPolicyCache = null;
+      pendingPolicy = null;
+      feedbackQueue.length = 0;
+      const state = loadState();
+      state.cachedPolicy = null;
+      saveState(state);
+    }
+  }
+
+  async function flushFeedback(): Promise<MonetizationFeedbackEvent[]> {
+    const batch = feedbackQueue.splice(0, feedbackQueue.length);
+    if (!batch.length || privacyRestricted()) return [];
+    if (options.feedbackSink) {
+      await options.feedbackSink(batch);
+    }
+    return batch;
+  }
+
+  function getFeedbackQueue(): MonetizationFeedbackEvent[] {
+    return [...feedbackQueue];
+  }
+
+  function getPolicyState() {
+    const state = loadState();
+    return {
+      active: activePolicy,
+      pending: pendingPolicy,
+      historyRevisions: state.policyHistory.map((p) => p.revision),
+      installId: state.installId,
+      cohortKey: cohortKey(state),
+      privacyRestricted: privacyRestricted(),
+      noAds: hasNoAds(),
+      adOverlayActive,
+      pendingExposure: state.pendingExposure,
+    };
+  }
+
+  return {
+    evaluateInterstitial,
+    evaluateRewarded,
+    evaluateIapOffers,
+    recordSessionStart,
+    recordSessionEnd,
+    recordHeartbeat,
+    recordAction,
+    onAppBackground,
+    onAppResume,
+    setLevel,
+    recordLevelAttempt,
+    recordPurchase,
+    recordShopEvent,
+    recordRewardedOffer,
+    beginAdOverlay,
+    endAdOverlay,
+    recordAdShown,
+    setNoAds: (enabled: boolean) => { noAdsOverride = enabled; },
+    setConsent,
+    applyRemotePolicy,
+    rollbackPolicy,
+    requestPolicySync,
+    flushFeedback,
+    getFeedbackQueue,
+    getPolicyState,
+  };
+}
+
+export type AdaptiveMonetizationEngine = ReturnType<typeof createAdaptiveMonetization>;
+
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
+
+function normalizeAdResult(
+  raw: boolean | AdShowResult | void,
+  defaultSource: RevenueSource,
+  isRewarded: boolean,
+): AdShowResult {
+  if (typeof raw === 'boolean') {
+    return isRewarded
+      ? { shown: raw, completed: raw, revenueSource: defaultSource }
+      : { shown: raw, revenueSource: defaultSource };
+  }
+  if (raw && typeof raw === 'object') {
+    return { ...raw, revenueSource: raw.revenueSource ?? defaultSource };
+  }
+  return { shown: true, revenueSource: defaultSource };
+}
+
 export function createFakeAds(settings: AdsConfig, options: {
   confirm?: TestConfirmation;
   isNative?: () => boolean;
   now?: () => number;
+  random?: () => number;
   storage?: Storage | null;
+  adBridge?: ExternalAdsBridge | null;
+  monetization?: AdaptiveMonetizationOptions;
 } = {}) {
   const confirm = options.confirm ?? confirmTest;
   const native = options.isNative ?? isNativePlatform;
@@ -25,22 +1569,50 @@ export function createFakeAds(settings: AdsConfig, options: {
   let nextReward = -Infinity;
   const storage = options.storage === undefined ? globalThis.localStorage ?? null : options.storage;
   const capKey = `ongame:${settings.gameId}:${settings.storageNamespace}:ads-daily`;
-  const today = () => Math.floor(now() / 86_400_000);
+  const today = () => dayBucket(now());
+
+  const monetization = createAdaptiveMonetization(settings, {
+    storage,
+    now,
+    random: options.random,
+    ...(options.monetization ?? {}),
+  });
+
+  function resolveBridge(): ExternalAdsBridge | null {
+    if (options.adBridge !== undefined) return options.adBridge;
+    return getGlobalAdsBridge();
+  }
+
   function watchedToday() {
     try {
       const saved = JSON.parse(storage?.getItem(capKey) ?? 'null');
       return saved?.day === today() && Number.isFinite(saved.count) ? saved.count : 0;
     } catch { return 0; }
   }
+
+  function recordRewardedSuccess(): void {
+    nextReward = now() + settings.ads.cooldownMs;
+    try { storage?.setItem(capKey, JSON.stringify({ day: today(), count: watchedToday() + 1 })); } catch {}
+  }
+
   function rewardedReady(placement?: string) {
     try {
       const { firstLevel, placements, dailyCap } = settings.ads;
       const capped = !!dailyCap && level >= dailyCap.fromLevel && watchedToday() >= dailyCap.count;
-      return settings.mode === 'fake' && !native() && !busy && !capped &&
-        level >= (placements?.[placement ?? ''] ?? firstLevel) && now() >= nextReward;
+      if (busy || capped || level < (placements?.[placement ?? ''] ?? firstLevel) || now() < nextReward) return false;
+      const bridge = resolveBridge();
+      if (bridge && bridge.showRewarded) {
+        return bridge.rewardedReady ? bridge.rewardedReady(placement) === true : true;
+      }
+      return settings.mode === 'fake' && !native();
     } catch { return false; }
   }
-  function setLevel(value: number) { level = Number.isFinite(value) ? value : 0; }
+
+  function setLevel(value: number) {
+    level = Number.isFinite(value) ? value : 0;
+    monetization.setLevel(level);
+  }
+
   function watchRewardedReady(onChange: (ready: boolean) => void, placement?: string) {
     let previous = rewardedReady(placement);
     onChange(previous);
@@ -50,21 +1622,103 @@ export function createFakeAds(settings: AdsConfig, options: {
     }, 250);
     return () => clearInterval(timer);
   }
+
   async function showRewarded(placement: string): Promise<boolean> {
+    monetization.recordRewardedOffer(placement);
     if (!rewardedReady(placement)) return false;
+    const decision = monetization.evaluateRewarded(placement);
     busy = true;
+    monetization.beginAdOverlay();
     try {
+      const bridge = resolveBridge();
+      if (bridge && bridge.showRewarded) {
+        const raw = await bridge.showRewarded(placement);
+        const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', true);
+        monetization.endAdOverlay();
+        monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
+        if (result.completed ?? result.shown) {
+          recordRewardedSuccess();
+          return true;
+        }
+        return false;
+      }
       if (await confirm(`Simulate rewarded ad for ${placement}? Confirm to earn the test reward.`) !== true) return false;
       if (settings.mode !== 'fake' || native()) return false;
-      nextReward = now() + settings.ads.cooldownMs;
-      try { storage?.setItem(capKey, JSON.stringify({ day: today(), count: watchedToday() + 1 })); } catch {}
+      recordRewardedSuccess();
+      monetization.endAdOverlay();
+      monetization.recordAdShown({
+        decision,
+        format: 'rewarded',
+        placement,
+        result: { shown: true, completed: true, revenueUsd: 0, revenueSource: 'fake' },
+      });
       return true;
-    } catch { return false; }
-    finally { busy = false; }
+    } catch {
+      return false;
+    } finally {
+      monetization.endAdOverlay();
+      busy = false;
+    }
   }
-  async function showInterstitial(_placement: string): Promise<void> {}
-  function privacyOptionsRequired() { return false; }
-  async function showPrivacyOptions(): Promise<void> {}
-  return { rewardedReady, setLevel, watchRewardedReady, showRewarded, showInterstitial, privacyOptionsRequired, showPrivacyOptions };
+
+  async function showInterstitial(placement: string): Promise<void> {
+    if (busy) return;
+    const decision = monetization.evaluateInterstitial(placement);
+    const bridge = resolveBridge();
+    if (!bridge || !bridge.showInterstitial) return;
+    if (decision.guardrailBlocked) return;
+    if (decision.applied && !decision.allow) return;
+    if (bridge.interstitialReady && !bridge.interstitialReady(placement)) return;
+    busy = true;
+    monetization.beginAdOverlay();
+    try {
+      const raw = await bridge.showInterstitial(placement);
+      const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', false);
+      monetization.endAdOverlay();
+      monetization.recordAdShown({ decision, format: 'interstitial', placement, result });
+    } catch {
+      /* ad failure must never crash the game */
+    } finally {
+      monetization.endAdOverlay();
+      busy = false;
+    }
+  }
+
+  function privacyOptionsRequired() {
+    const bridge = resolveBridge();
+    return bridge?.privacyOptionsRequired?.() ?? false;
+  }
+
+  async function showPrivacyOptions(): Promise<void> {
+    const bridge = resolveBridge();
+    await bridge?.showPrivacyOptions?.();
+  }
+
+  return {
+    rewardedReady,
+    setLevel,
+    watchRewardedReady,
+    showRewarded,
+    showInterstitial,
+    privacyOptionsRequired,
+    showPrivacyOptions,
+    monetization,
+    evaluateInterstitial: monetization.evaluateInterstitial,
+    evaluateRewarded: monetization.evaluateRewarded,
+    evaluateIapOffers: monetization.evaluateIapOffers,
+  };
 }
-export const { rewardedReady, setLevel, watchRewardedReady, showRewarded, showInterstitial, privacyOptionsRequired, showPrivacyOptions } = createFakeAds(config);
+
+export const {
+  rewardedReady,
+  setLevel,
+  watchRewardedReady,
+  showRewarded,
+  showInterstitial,
+  privacyOptionsRequired,
+  showPrivacyOptions,
+  monetization,
+  evaluateInterstitial,
+  evaluateRewarded,
+  evaluateIapOffers,
+} = createFakeAds(config as AdsConfig);

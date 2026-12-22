@@ -12,7 +12,7 @@ const MANIFEST = '.ongame/services.json';
 const JOURNAL = '.ongame/services.pending.json';
 const LOCK = '.ongame/services.lock';
 const ENTRIES = { store: 'src/purchases.ts', ads: 'src/ads.ts', analytics: 'src/telemetry.ts', wallet: 'src/wallet.ts', 'remote-config': 'src/remote-config.ts', liveops: 'src/liveops.ts', 'player-profile': 'src/player-profile.ts' };
-const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts', 'src/ongame-services/remote-defaults.ts'];
+const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts', 'src/ongame-services/remote-defaults.ts', 'src/ongame-services/monetization-schema.ts'];
 // The game owns the published config file after its first copy, so the manifest never hashes it.
 const CONFIG_SEED = 'public/ongame-config.json';
 const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST, CONFIG_SEED]);
@@ -78,8 +78,11 @@ function validateLiveops(liveops) {
   };
 }
 
+const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const isRelativeOrHttpsUrl = v => typeof v === 'string' && !/^(?!https:)[a-z]+:/i.test(v);
+
 function validatePlayerProfile(profile) {
-  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw Error('playerProfile must be an object');
+  if (!isPlainObject(profile)) throw Error('playerProfile must be an object');
   const out = {};
   for (const [name, min, max] of [['windowSize', 5, 100], ['moveWindowSize', 10, 200], ['minSamples', 1, 20], ['tutorialLevels', 0, 20]]) {
     const value = profile[name];
@@ -97,6 +100,36 @@ function validatePlayerProfile(profile) {
       throw Error('playerProfile.maxDelta must be a number from 0.05 to 0.5');
     }
     out.maxDelta = profile.maxDelta;
+  }
+  return out;
+}
+
+function validateMonetization(mon) {
+  if (!isPlainObject(mon)) throw Error('monetization must be an object');
+  const allowed = new Set(['audience', 'platform', 'policyEndpoint', 'appVersion']);
+  for (const key of Object.keys(mon)) {
+    if (!allowed.has(key)) throw Error(`unsupported monetization field: ${key}`);
+  }
+  const out = {};
+  if (mon.audience !== undefined) {
+    if (!['general', 'children'].includes(mon.audience)) throw Error('monetization.audience must be general or children');
+    out.audience = mon.audience;
+  }
+  if (mon.platform !== undefined) {
+    if (!['web', 'ios', 'android', 'unity'].includes(mon.platform)) throw Error('monetization.platform must be web, ios, android or unity');
+    out.platform = mon.platform;
+  }
+  if (mon.policyEndpoint !== undefined) {
+    if (!isRelativeOrHttpsUrl(mon.policyEndpoint) || !mon.policyEndpoint || mon.policyEndpoint.length > 256) {
+      throw Error('monetization.policyEndpoint must be a relative or https url');
+    }
+    out.policyEndpoint = mon.policyEndpoint;
+  }
+  if (mon.appVersion !== undefined) {
+    if (typeof mon.appVersion !== 'string' || !ID.test(mon.appVersion) || mon.appVersion.length > 32) {
+      throw Error('monetization.appVersion must be 1..32 safe characters');
+    }
+    out.appVersion = mon.appVersion;
   }
   return out;
 }
@@ -134,7 +167,7 @@ function validateConfig(config) {
   if (!leaves(defaults) || !Number.isInteger(defaults.ads.firstLevel) || !Number.isFinite(defaults.ads.cooldownMs)) throw Error('remoteConfig.defaults must be nested objects of numbers >= 0, strings and booleans, with ads.firstLevel and ads.cooldownMs');
   const url = remote.url ?? 'ongame-config.json';
   const timeoutMs = remote.timeoutMs ?? 1500;
-  if (typeof url !== 'string' || /^(?!https:)[a-z]+:/i.test(url) || !Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 10000) throw Error('remoteConfig needs a relative or https url and timeoutMs from 0 to 10000');
+  if (!isRelativeOrHttpsUrl(url) || !Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 10000) throw Error('remoteConfig needs a relative or https url and timeoutMs from 0 to 10000');
   // Keep the emitted configuration small and explicit; unknown fields never enter game code.
   const settings = {
     gameId: config.gameId, storageNamespace: config.storageNamespace, mode: 'fake',
@@ -146,6 +179,7 @@ function validateConfig(config) {
     },
     ...(config.wallet !== undefined ? { wallet: validateWallet(config.wallet) } : {}),
     ...(config.playerProfile !== undefined ? { playerProfile: validatePlayerProfile(config.playerProfile) } : {}),
+    ...(config.monetization !== undefined ? { monetization: validateMonetization(config.monetization) } : {}),
     remoteConfig: { url, timeoutMs }, defaults,
   };
   if (config.liveops === undefined) return settings;
@@ -164,6 +198,9 @@ function checkIdentity(root, config, analytics) {
   if (!analytics) return;
   const settings = json(safePath(root, '.ongame/analytics.json'));
   if (!['general', 'children'].includes(settings.audience)) throw Error('record the analytics audience before installing');
+  if (config.monetization?.audience && config.monetization.audience !== settings.audience) {
+    throw Error(`monetization audience (${config.monetization.audience}) differs from analytics audience (${settings.audience})`);
+  }
   const match = html.match(/(?:window|globalThis)\.__ONGAME_TELEMETRY__\s*=\s*(\{[^;]*\})\s*;/);
   if (settings.audience === 'children') {
     if (match || html.includes('sdk.js')) throw Error('children audience must have no telemetry script; run the analytics upgrade');
@@ -244,10 +281,11 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     const generated = '// Generated by game-services. Edit the installer config, then run it again.\n';
     const { defaults, ...shared } = settings;
     if (selected.some(p => p !== 'analytics')) {
-      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; playerProfile?: unknown; remoteConfig: { url: string; timeoutMs: number }; liveops?: unknown } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
+      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; playerProfile?: unknown; monetization?: { audience?: \'general\' | \'children\'; platform?: \'web\' | \'ios\' | \'android\' | \'unity\'; policyEndpoint?: string; appVersion?: string }; remoteConfig: { url: string; timeoutMs: number }; liveops?: unknown } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
     }
     if (selected.some(p => p === 'store' || p === 'ads')) files.set(SHARED[1], readFileSync(join(ROOT, 'confirm.ts')));
     if (selected.includes('remote-config')) files.set(SHARED[2], Buffer.from(generated + 'const defaults = ' + JSON.stringify(defaults, null, 2) + ';\nexport default defaults;\n'));
+    if (selected.includes('ads')) files.set(SHARED[3], readFileSync(join(ROOT, 'monetization', 'policy-schema.ts')));
     const hashes = {};
     const originals = { ...manifest?.originals };
     for (const [path, content] of files) {

@@ -1,0 +1,1127 @@
+/** Shared versioned monetization policy, request/response, and feedback schemas.
+ * Zero external dependencies so client SDK, server policy endpoint, and backend learning loop
+ * validate against one single source of truth.
+ */
+
+export const MONETIZATION_SCHEMA_VERSION = 1 as const;
+
+export const FEATURE_KEYS = [
+  'sessionCountLog',
+  'avgSessionDurationMin',
+  'sessionGapHoursNorm',
+  'sessionAgeMin',
+  'levelLog',
+  'winRate',
+  'failRate',
+  'quitRate',
+  'retryRate',
+  'consecutiveFailsNorm',
+  'realPurchaseCountLog',
+  'realSpendUsdLog',
+  'daysSinceLastPurchaseNorm',
+  'isPayer',
+  'shopViewsLog',
+  'shopClicksLog',
+  'shopCancelRate',
+  'rewardedOffersLog',
+  'rewardedUptakeRate',
+  'sessionInterstitialCount',
+  'recentInterstitialDosePerHour',
+  'postAdQuitRate',
+  'postAdResumeRate',
+  'sinceLastAdNorm',
+  'lowCurrencyPressure',
+  'platformIos',
+  'platformAndroid',
+  'platformWeb',
+  'countryTier1',
+  'countryTier2',
+  'countryTier3',
+] as const;
+
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+export type FeatureVector = Record<FeatureKey, number>;
+export type WeightMap = Partial<Record<FeatureKey, number>>;
+
+export const COUNTRY_FEATURE_KEYS: ReadonlySet<string> = new Set([
+  'countryTier1',
+  'countryTier2',
+  'countryTier3',
+]);
+
+/** Country may contribute as a coarse context signal, never as the sole determinant. */
+export const MAX_COUNTRY_WEIGHT = 0.65;
+export const MAX_MODEL_WEIGHT = 6;
+export const MIN_TECHNICAL_COOLDOWN_MS = 5_000;
+
+export type AudienceKind = 'general' | 'children';
+export type PlatformKind = 'web' | 'ios' | 'android' | 'unity';
+export type RevenueSource = 'real' | 'fake';
+export type PolicyMode = 'active' | 'shadow';
+export type PolicySource = 'baseline' | 'remote-config' | 'backend-policy' | 'agent-learned' | 'rollback';
+export type TreatmentArmKind = 'exploit' | 'explore' | 'holdout';
+export type AcquisitionChannel = 'organic' | 'paid_ua' | 'cross_promo' | 'referral' | 'unknown';
+export type PolicyTrigger =
+  | 'first_launch'
+  | 'session_start'
+  | 'level_milestone'
+  | 'purchase_change'
+  | 'post_ad_behavior'
+  | 'segment_shift'
+  | 'ttl_refresh';
+
+export interface PolicyArm {
+  id: string;
+  pacingScale: number;
+  cooldownScale: number;
+  iapBoost: number;
+}
+
+export interface PolicyObjective {
+  iapWeight: number;
+  iaaWeight: number;
+  churnPenalty: number;
+  horizonDays: number;
+  expectedUserLtvUsd: number;
+}
+
+export interface PolicyExperiment {
+  holdoutRate: number;
+  explorationRate: number;
+  minSamples: number;
+  minConfidence: number;
+  arms: PolicyArm[];
+}
+
+export interface PolicyGuardrails {
+  audience: AudienceKind;
+  tutorialLevels: number;
+  interstitialFirstLevel: number;
+  sessionWarmupMs: number;
+  minInterstitialCooldownMs: number;
+  maxInterstitialCooldownMs: number;
+  naturalTransitions: string[];
+  noAdsEntitlements: string[];
+  rewardedFirstLevel: number;
+  rewardedPlacements: Record<string, number>;
+  rewardedDailyCap?: { count: number; fromLevel: number };
+  /** Null/omitted means no arbitrary low fixed ceiling; pacing adapts dynamically. */
+  maxDailyInterstitials: number | null;
+  postAdObservationWindowMs: number;
+  abandonGraceMs: number;
+  abandonWindowMs: number;
+}
+
+export interface LinearModelParams {
+  bias: number;
+  weights: WeightMap;
+}
+
+export interface AdRevenueModelParams extends LinearModelParams {
+  baseEcpmUsd: number;
+  minEcpmUsd: number;
+  maxEcpmUsd: number;
+}
+
+export interface ChurnModelParams extends LinearModelParams {
+  /** Marginal log-odds churn shift per unit of interstitial ad dose. */
+  adDoseWeight: number;
+}
+
+export interface PolicyModels {
+  iapPropensity: LinearModelParams;
+  adRevenue: AdRevenueModelParams;
+  churnRisk: ChurnModelParams;
+}
+
+export interface PolicyPacing {
+  baseInterstitialCooldownMs: number;
+  minNetLtvUtility: number;
+  payerProtectionStrength: number;
+  highToleranceBoost: number;
+  rewardedPriorityThreshold: number;
+  iapOfferPriorityWeights: {
+    propensity: number;
+    lowCoins: number;
+    failStreak: number;
+    shopInterest: number;
+    recencyDecay: number;
+  };
+}
+
+export interface PolicyReevaluation {
+  onFirstLaunch: boolean;
+  onSessionStart: boolean;
+  levelMilestoneStep: number;
+  onPurchaseChange: boolean;
+  onPostAdExitSpike: boolean;
+  minIntervalMs: number;
+  maxRequestsPerSession: number;
+  maxRequestsPerDay: number;
+  ttlMs: number;
+}
+
+export interface CohortPolicyOverride {
+  id: string;
+  cohortPrefix: string;
+  baseInterstitialCooldownMs?: number;
+  minNetLtvUtility?: number;
+  payerProtectionStrength?: number;
+  highToleranceBoost?: number;
+  adDoseWeight?: number;
+}
+
+export interface MonetizationPolicy {
+  schemaVersion: 1;
+  policyId: string;
+  revision: string;
+  parentRevision?: string;
+  gameId: string;
+  issuedAt: number;
+  expiresAt: number;
+  source: PolicySource;
+  reason: string;
+  mode: PolicyMode;
+  rolloutPercent: number;
+  objective: PolicyObjective;
+  experiment: PolicyExperiment;
+  guardrails: PolicyGuardrails;
+  models: PolicyModels;
+  pacing: PolicyPacing;
+  reevaluation: PolicyReevaluation;
+  cohorts?: CohortPolicyOverride[];
+}
+
+export interface OwnerGuardrailBounds {
+  gameId?: string;
+  audience?: AudienceKind;
+  minInterstitialCooldownMs?: number;
+  minTutorialLevels?: number;
+  maxDailyInterstitialsCap?: number | null;
+  maxHoldoutRate?: number;
+  maxExplorationRate?: number;
+}
+
+export interface PolicyFetchSignals {
+  levelsPlayed: number;
+  sessionsCount: number;
+  winRate: number;
+  failRate: number;
+  quitRate: number;
+  retryRate: number;
+  realPurchaseCount: number;
+  realSpendUsd: number;
+  shopViews: number;
+  shopClicks: number;
+  rewardedOffers: number;
+  rewardedCompletions: number;
+  sessionInterstitialCount: number;
+  postAdQuitRate: number;
+  avgSessionDurationMs: number;
+  daysSinceInstall: number;
+  lowCurrencyPressure?: number;
+}
+
+export interface PolicyFetchContext {
+  platform: PlatformKind;
+  country?: string;
+  acquisitionChannel?: AcquisitionChannel;
+  audience: AudienceKind;
+  consentGranted: boolean;
+  appVersion?: string;
+}
+
+export interface PolicyFetchRequest {
+  schemaVersion: 1;
+  requestId: string;
+  gameId: string;
+  installId: string;
+  trigger: PolicyTrigger;
+  currentPolicyRevision?: string;
+  context: PolicyFetchContext;
+  signals: PolicyFetchSignals;
+}
+
+export interface PolicyFetchResponse {
+  schemaVersion: 1;
+  requestId: string;
+  status: 'ok' | 'not_modified';
+  policy?: MonetizationPolicy;
+  cacheUntil: number;
+  cohortKey: string;
+}
+
+export type PostAdOutcomeKind =
+  | 'resumed_action'
+  | 'brief_background_resumed'
+  | 'inferred_post_ad_quit'
+  | 'session_end_after_ad';
+
+export type OutcomeInferenceSource =
+  | 'action'
+  | 'resume'
+  | 'next_launch_heartbeat'
+  | 'session_end';
+
+interface FeedbackEventBase {
+  eventId: string;
+  gameId: string;
+  installId: string;
+  at: number;
+  cohortKey: string;
+}
+
+export interface DecisionFeedbackEvent extends FeedbackEventBase {
+  type: 'monetization_decision';
+  decisionId: string;
+  policyId: string;
+  policyRevision: string;
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+  format: 'interstitial' | 'rewarded' | 'iap_offer';
+  placement: string;
+  allow: boolean;
+  guardrailBlocked?: string;
+  effectiveCooldownMs: number;
+  iapPropensity: number;
+  expectedAdRevenueUsd: number;
+  churnRisk: number;
+  adInducedChurnDelta: number;
+  netLtvUtility: number;
+  confidence: number;
+}
+
+export interface AdExposureFeedbackEvent extends FeedbackEventBase {
+  type: 'ad_exposure';
+  exposureId: string;
+  decisionId: string;
+  policyId: string;
+  policyRevision: string;
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+  format: 'interstitial' | 'rewarded';
+  placement: string;
+  sinceLastAdMs: number | null;
+  sessionInterstitialCount: number;
+  revenueSource: RevenueSource;
+  shown: boolean;
+  completed?: boolean;
+}
+
+export interface AdImpressionFeedbackEvent extends FeedbackEventBase {
+  type: 'ad_impression';
+  exposureId: string;
+  decisionId: string;
+  policyId: string;
+  policyRevision: string;
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+  format: 'interstitial' | 'rewarded';
+  placement: string;
+  revenueSource: RevenueSource;
+  revenueUsd: number;
+  ecpmUsd?: number;
+  network?: string;
+  currency?: string;
+}
+
+export interface AdOutcomeFeedbackEvent extends FeedbackEventBase {
+  type: 'ad_outcome';
+  exposureId: string;
+  decisionId: string;
+  policyId: string;
+  policyRevision: string;
+  treatment: TreatmentArmKind;
+  armId: string;
+  propensity: number;
+  placement: string;
+  outcome: PostAdOutcomeKind;
+  inferredBy: OutcomeInferenceSource;
+  sinceLastAdMs: number | null;
+  timeToOutcomeMs: number;
+  nextLevelStarted: boolean;
+  revenueSource: RevenueSource;
+}
+
+export interface PurchaseFeedbackEvent extends FeedbackEventBase {
+  type: 'purchase_event';
+  transactionId: string;
+  sku: string;
+  productKind: 'consumable' | 'entitlement';
+  revenueSource: RevenueSource;
+  revenueUsd: number;
+  currency: string;
+  policyId?: string;
+  decisionId?: string;
+  treatment?: TreatmentArmKind;
+  armId?: string;
+  propensity?: number;
+}
+
+export interface ReturnObservationFeedbackEvent extends FeedbackEventBase {
+  type: 'return_observation';
+  dayBucket: 1 | 3 | 7 | 30;
+  returned: boolean;
+  attributedPolicyId?: string;
+  attributedDecisionId?: string;
+  attributedTreatment?: TreatmentArmKind;
+  attributedArmId?: string;
+  attributedPropensity?: number;
+  avgDailyAdDose: number;
+}
+
+export type MonetizationFeedbackEvent =
+  | DecisionFeedbackEvent
+  | AdExposureFeedbackEvent
+  | AdImpressionFeedbackEvent
+  | AdOutcomeFeedbackEvent
+  | PurchaseFeedbackEvent
+  | ReturnObservationFeedbackEvent;
+
+export type ValidationResult<T> = { ok: true; value: T } | { ok: false; code: string; errors: string[] };
+
+const FEATURE_KEY_SET: ReadonlySet<string> = new Set(FEATURE_KEYS);
+const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
+const SAFE_SHORT_CODE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+const ISO_COUNTRY = /^[A-Z]{2}$/;
+const PLATFORMS: ReadonlySet<string> = new Set(['web', 'ios', 'android', 'unity']);
+const AUDIENCES: ReadonlySet<string> = new Set(['general', 'children']);
+const ACQUISITION_CHANNELS: ReadonlySet<string> = new Set(['organic', 'paid_ua', 'cross_promo', 'referral', 'unknown']);
+const POLICY_TRIGGERS: ReadonlySet<string> = new Set([
+  'first_launch',
+  'session_start',
+  'level_milestone',
+  'purchase_change',
+  'post_ad_behavior',
+  'segment_shift',
+  'ttl_refresh',
+]);
+const POLICY_SOURCES: ReadonlySet<string> = new Set([
+  'baseline',
+  'remote-config',
+  'backend-policy',
+  'agent-learned',
+  'rollback',
+]);
+const POLICY_MODES: ReadonlySet<string> = new Set(['active', 'shadow']);
+
+const FORBIDDEN_CLIENT_FIELDS: ReadonlySet<string> = new Set([
+  'prompt',
+  'systemPrompt',
+  'system_prompt',
+  'userPrompt',
+  'messages',
+  'model',
+  'provider',
+  'url',
+  'endpoint',
+  'baseUrl',
+  'base_url',
+  'apiKey',
+  'api_key',
+  'tools',
+  'temperature',
+  'maxTokens',
+  'max_tokens',
+  'objective',
+  'gameObjective',
+  'guardrails',
+  'policyOverride',
+  'authorization',
+]);
+
+const ALLOWED_REQUEST_KEYS: ReadonlySet<string> = new Set([
+  'schemaVersion',
+  'requestId',
+  'gameId',
+  'installId',
+  'trigger',
+  'currentPolicyRevision',
+  'context',
+  'signals',
+]);
+
+const ALLOWED_CONTEXT_KEYS: ReadonlySet<string> = new Set([
+  'platform',
+  'country',
+  'acquisitionChannel',
+  'audience',
+  'consentGranted',
+  'appVersion',
+]);
+
+const ALLOWED_SIGNAL_KEYS: ReadonlySet<string> = new Set([
+  'levelsPlayed',
+  'sessionsCount',
+  'winRate',
+  'failRate',
+  'quitRate',
+  'retryRate',
+  'realPurchaseCount',
+  'realSpendUsd',
+  'shopViews',
+  'shopClicks',
+  'rewardedOffers',
+  'rewardedCompletions',
+  'sessionInterstitialCount',
+  'postAdQuitRate',
+  'avgSessionDurationMs',
+  'daysSinceInstall',
+  'lowCurrencyPressure',
+]);
+
+const TIER1_COUNTRIES: ReadonlySet<string> = new Set(['US', 'CA', 'GB', 'AU', 'NZ', 'CH', 'NO', 'JP', 'KR', 'DE']);
+const TIER2_COUNTRIES: ReadonlySet<string> = new Set(['FR', 'NL', 'SE', 'DK', 'FI', 'IE', 'AT', 'SG', 'ES', 'IT', 'TW', 'AE', 'SA', 'IL', 'PL']);
+
+export const DAY_MS = 86_400_000;
+
+export function dayBucket(ts: number): number {
+  return Math.floor(ts / DAY_MS);
+}
+
+export function round4(v: number): number {
+  return Math.round(v * 10_000) / 10_000;
+}
+
+export function isPostAdQuitOutcome(outcome: PostAdOutcomeKind): boolean {
+  return outcome === 'inferred_post_ad_quit' || outcome === 'session_end_after_ad';
+}
+
+export function formatCohortKey(
+  platform: PlatformKind,
+  country: string | undefined,
+  privacyRestricted: boolean,
+  realPurchaseCount: number,
+): string {
+  const tier = privacyRestricted ? 'priv' : `t${countryToTier(country)}`;
+  const payer = realPurchaseCount > 0 ? 'payer' : 'nonpayer';
+  return `${platform}:${tier}:${payer}`;
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+export function sigmoid(x: number): number {
+  const z = clamp(x, -20, 20);
+  return 1 / (1 + Math.exp(-z));
+}
+
+export function dotProduct(weights: WeightMap, features: FeatureVector): number {
+  let sum = 0;
+  for (const key in weights) {
+    const w = weights[key as FeatureKey];
+    if (typeof w === 'number' && Number.isFinite(w)) {
+      sum += w * (features[key as FeatureKey] ?? 0);
+    }
+  }
+  return sum;
+}
+
+export function countryToTier(country?: string): 1 | 2 | 3 {
+  if (!country) return 2;
+  const code = country.trim().toUpperCase();
+  if (TIER1_COUNTRIES.has(code)) return 1;
+  if (TIER2_COUNTRIES.has(code)) return 2;
+  return 3;
+}
+
+function isFiniteRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isIntRange(value: unknown, min: number, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+}
+
+function checkAllowedKeys(
+  obj: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  label: string,
+): { ok: false; code: string; errors: string[] } | null {
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_CLIENT_FIELDS.has(key)) {
+      return { ok: false, code: 'FORBIDDEN_CLIENT_FIELD', errors: [`${label} may not supply forbidden field: ${key}`] };
+    }
+    if (!allowed.has(key)) {
+      return { ok: false, code: 'UNKNOWN_FIELD', errors: [`unknown ${label} field: ${key}`] };
+    }
+  }
+  return null;
+}
+
+const SIGNAL_RANGES: readonly [keyof PolicyFetchSignals, number, number][] = [
+  ['levelsPlayed', 0, 100_000],
+  ['sessionsCount', 0, 100_000],
+  ['winRate', 0, 1],
+  ['failRate', 0, 1],
+  ['quitRate', 0, 1],
+  ['retryRate', 0, 100],
+  ['realPurchaseCount', 0, 10_000],
+  ['realSpendUsd', 0, 100_000],
+  ['shopViews', 0, 100_000],
+  ['shopClicks', 0, 100_000],
+  ['rewardedOffers', 0, 100_000],
+  ['rewardedCompletions', 0, 100_000],
+  ['sessionInterstitialCount', 0, 1_000],
+  ['postAdQuitRate', 0, 1],
+  ['avgSessionDurationMs', 0, DAY_MS],
+  ['daysSinceInstall', 0, 3_650],
+];
+
+function validateWeights(weights: unknown, label: string, errors: string[]): void {
+  if (!isRecord(weights)) {
+    errors.push(`${label}.weights must be an object`);
+    return;
+  }
+  let countryWeightAbsSum = 0;
+  let nonCountryWeightCount = 0;
+  for (const [key, val] of Object.entries(weights)) {
+    if (!FEATURE_KEY_SET.has(key)) {
+      errors.push(`${label}.weights has unknown feature key: ${key}`);
+      continue;
+    }
+    if (!isFiniteRange(val, -MAX_MODEL_WEIGHT, MAX_MODEL_WEIGHT)) {
+      errors.push(`${label}.weights.${key} must be a finite number in [-${MAX_MODEL_WEIGHT}, ${MAX_MODEL_WEIGHT}]`);
+      continue;
+    }
+    if (COUNTRY_FEATURE_KEYS.has(key)) {
+      if (Math.abs(val) > MAX_COUNTRY_WEIGHT) {
+        errors.push(`${label}.weights.${key} exceeds MAX_COUNTRY_WEIGHT (${MAX_COUNTRY_WEIGHT})`);
+      }
+      countryWeightAbsSum += Math.abs(val);
+    } else if (Math.abs(val) > 0) {
+      nonCountryWeightCount += 1;
+    }
+  }
+  if (countryWeightAbsSum > 0 && nonCountryWeightCount === 0) {
+    errors.push(`${label}.weights cannot rely solely on country features`);
+  }
+}
+
+export function validateMonetizationPolicy(
+  input: unknown,
+  ownerBounds: OwnerGuardrailBounds = {},
+): ValidationResult<MonetizationPolicy> {
+  const errors: string[] = [];
+  if (!isRecord(input)) {
+    return { ok: false, code: 'INVALID_POLICY', errors: ['policy must be an object'] };
+  }
+  if (input.schemaVersion !== MONETIZATION_SCHEMA_VERSION) errors.push('schemaVersion must be 1');
+  if (typeof input.policyId !== 'string' || !SAFE_ID.test(input.policyId)) errors.push('invalid policyId');
+  if (typeof input.revision !== 'string' || !SAFE_SHORT_CODE.test(input.revision)) errors.push('invalid revision');
+  if (input.parentRevision !== undefined && (typeof input.parentRevision !== 'string' || !SAFE_SHORT_CODE.test(input.parentRevision))) {
+    errors.push('invalid parentRevision');
+  }
+  if (typeof input.gameId !== 'string' || !SAFE_ID.test(input.gameId)) errors.push('invalid gameId');
+  if (ownerBounds.gameId && input.gameId !== ownerBounds.gameId) errors.push('policy gameId does not match owner scope');
+  if (!isFiniteRange(input.issuedAt, 0, Number.MAX_SAFE_INTEGER)) errors.push('invalid issuedAt');
+  if (!isFiniteRange(input.expiresAt, 1, Number.MAX_SAFE_INTEGER) || (typeof input.issuedAt === 'number' && (input.expiresAt as number) <= input.issuedAt)) {
+    errors.push('expiresAt must be greater than issuedAt');
+  }
+  if (typeof input.source !== 'string' || !POLICY_SOURCES.has(input.source)) errors.push('invalid policy source');
+  if (typeof input.reason !== 'string' || !SAFE_ID.test(input.reason)) errors.push('invalid policy reason');
+  if (typeof input.mode !== 'string' || !POLICY_MODES.has(input.mode)) errors.push('invalid policy mode');
+  if (!isFiniteRange(input.rolloutPercent, 0, 100)) errors.push('rolloutPercent must be in [0, 100]');
+
+  // Objective
+  const obj = input.objective;
+  if (!isRecord(obj)) {
+    errors.push('objective must be an object');
+  } else {
+    if (!isFiniteRange(obj.iapWeight, 0, 20)) errors.push('objective.iapWeight out of range');
+    if (!isFiniteRange(obj.iaaWeight, 0, 20)) errors.push('objective.iaaWeight out of range');
+    if ((obj.iapWeight as number) === 0 && (obj.iaaWeight as number) === 0) errors.push('objective iapWeight and iaaWeight cannot both be 0');
+    if (!isFiniteRange(obj.churnPenalty, 0, 20)) errors.push('objective.churnPenalty out of range');
+    if (!isFiniteRange(obj.horizonDays, 1, 90)) errors.push('objective.horizonDays must be in [1, 90]');
+    if (!isFiniteRange(obj.expectedUserLtvUsd, 0.01, 500)) errors.push('objective.expectedUserLtvUsd out of range');
+  }
+
+  // Experiment
+  const exp = input.experiment;
+  if (!isRecord(exp)) {
+    errors.push('experiment must be an object');
+  } else {
+    const maxHoldout = ownerBounds.maxHoldoutRate ?? 0.3;
+    const maxExplore = ownerBounds.maxExplorationRate ?? 0.5;
+    if (!isFiniteRange(exp.holdoutRate, 0, maxHoldout)) errors.push(`experiment.holdoutRate must be in [0, ${maxHoldout}]`);
+    if (!isFiniteRange(exp.explorationRate, 0, maxExplore)) errors.push(`experiment.explorationRate must be in [0, ${maxExplore}]`);
+    if (typeof exp.holdoutRate === 'number' && typeof exp.explorationRate === 'number' && exp.holdoutRate + exp.explorationRate > 0.6) {
+      errors.push('experiment.holdoutRate + explorationRate must be <= 0.6');
+    }
+    if (!isIntRange(exp.minSamples, 1, 1000)) {
+      errors.push('experiment.minSamples must be integer in [1, 1000]');
+    }
+    if (!isFiniteRange(exp.minConfidence, 0, 1)) errors.push('experiment.minConfidence must be in [0, 1]');
+    if (!Array.isArray(exp.arms) || exp.arms.length < 1 || exp.arms.length > 12) {
+      errors.push('experiment.arms must have 1..12 entries');
+    } else {
+      const armIds = new Set<string>();
+      for (const arm of exp.arms) {
+        if (!isRecord(arm) || typeof arm.id !== 'string' || !SAFE_SHORT_CODE.test(arm.id) || armIds.has(arm.id)) {
+          errors.push('invalid or duplicate experiment arm id');
+          continue;
+        }
+        armIds.add(arm.id);
+        if (!isFiniteRange(arm.pacingScale, 0.25, 4)) errors.push(`arm ${arm.id} pacingScale out of range`);
+        if (!isFiniteRange(arm.cooldownScale, 0.25, 4)) errors.push(`arm ${arm.id} cooldownScale out of range`);
+        if (!isFiniteRange(arm.iapBoost, -1, 2)) errors.push(`arm ${arm.id} iapBoost out of range`);
+      }
+    }
+  }
+
+  // Guardrails
+  const g = input.guardrails;
+  if (!isRecord(g)) {
+    errors.push('guardrails must be an object');
+  } else {
+    if (typeof g.audience !== 'string' || !AUDIENCES.has(g.audience)) errors.push('invalid guardrails.audience');
+    if (ownerBounds.audience && g.audience !== ownerBounds.audience) errors.push('guardrails.audience cannot override owner audience');
+    const minTutorial = ownerBounds.minTutorialLevels ?? 0;
+    if (!isIntRange(g.tutorialLevels, minTutorial, 50)) {
+      errors.push(`guardrails.tutorialLevels must be integer in [${minTutorial}, 50]`);
+    }
+    if (!isIntRange(g.interstitialFirstLevel, 1, 500)) {
+      errors.push('guardrails.interstitialFirstLevel must be integer in [1, 500]');
+    }
+    if (!isFiniteRange(g.sessionWarmupMs, 0, 600_000)) errors.push('guardrails.sessionWarmupMs out of range');
+    const minFloor = Math.max(MIN_TECHNICAL_COOLDOWN_MS, ownerBounds.minInterstitialCooldownMs ?? MIN_TECHNICAL_COOLDOWN_MS);
+    if (!isFiniteRange(g.minInterstitialCooldownMs, minFloor, 3_600_000)) {
+      errors.push(`guardrails.minInterstitialCooldownMs must be >= ${minFloor}`);
+    }
+    if (!isFiniteRange(g.maxInterstitialCooldownMs, MIN_TECHNICAL_COOLDOWN_MS, 7_200_000) ||
+      (typeof g.minInterstitialCooldownMs === 'number' && (g.maxInterstitialCooldownMs as number) < g.minInterstitialCooldownMs)) {
+      errors.push('guardrails.maxInterstitialCooldownMs must be >= minInterstitialCooldownMs');
+    }
+    if (!Array.isArray(g.naturalTransitions) || g.naturalTransitions.length === 0 || g.naturalTransitions.length > 20 ||
+      !g.naturalTransitions.every((t) => typeof t === 'string' && SAFE_SHORT_CODE.test(t))) {
+      errors.push('guardrails.naturalTransitions must be a non-empty list of placement codes');
+    }
+    if (!Array.isArray(g.noAdsEntitlements) || g.noAdsEntitlements.length === 0 ||
+      !g.noAdsEntitlements.every((e) => typeof e === 'string' && SAFE_SHORT_CODE.test(e))) {
+      errors.push('guardrails.noAdsEntitlements must be a non-empty list of entitlement ids');
+    }
+    if (!isIntRange(g.rewardedFirstLevel, 1, Number.MAX_SAFE_INTEGER)) {
+      errors.push('guardrails.rewardedFirstLevel must be integer >= 1');
+    }
+    if (!isRecord(g.rewardedPlacements) ||
+      !Object.entries(g.rewardedPlacements).every(([k, v]) => SAFE_SHORT_CODE.test(k) && isIntRange(v, 1, Number.MAX_SAFE_INTEGER))) {
+      errors.push('guardrails.rewardedPlacements must map placement codes to level >= 1');
+    }
+    if (g.rewardedDailyCap !== undefined) {
+      if (!isRecord(g.rewardedDailyCap) || !isIntRange(g.rewardedDailyCap.count, 1, Number.MAX_SAFE_INTEGER) ||
+        !isIntRange(g.rewardedDailyCap.fromLevel, 1, Number.MAX_SAFE_INTEGER)) {
+        errors.push('guardrails.rewardedDailyCap invalid');
+      }
+    }
+    if (g.maxDailyInterstitials !== null && !isIntRange(g.maxDailyInterstitials, 1, 500)) {
+      errors.push('guardrails.maxDailyInterstitials must be null or integer in [1, 500]');
+    }
+    if (ownerBounds.maxDailyInterstitialsCap != null) {
+      if (g.maxDailyInterstitials === null || (typeof g.maxDailyInterstitials === 'number' && g.maxDailyInterstitials > ownerBounds.maxDailyInterstitialsCap)) {
+        errors.push(`guardrails.maxDailyInterstitials exceeds owner cap (${ownerBounds.maxDailyInterstitialsCap})`);
+      }
+    }
+    if (!isFiniteRange(g.postAdObservationWindowMs, 5_000, 300_000)) errors.push('guardrails.postAdObservationWindowMs out of range');
+    if (!isFiniteRange(g.abandonGraceMs, 1_000, 120_000)) errors.push('guardrails.abandonGraceMs out of range');
+    if (!isFiniteRange(g.abandonWindowMs, 5_000, 600_000)) errors.push('guardrails.abandonWindowMs out of range');
+  }
+
+  // Models
+  const m = input.models;
+  if (!isRecord(m)) {
+    errors.push('models must be an object');
+  } else {
+    for (const key of ['iapPropensity', 'adRevenue', 'churnRisk'] as const) {
+      const sub = m[key];
+      if (!isRecord(sub)) {
+        errors.push(`models.${key} must be an object`);
+        continue;
+      }
+      if (!isFiniteRange(sub.bias, -10, 10)) errors.push(`models.${key}.bias out of range`);
+      validateWeights(sub.weights, `models.${key}`, errors);
+    }
+    if (isRecord(m.adRevenue)) {
+      if (!isFiniteRange(m.adRevenue.baseEcpmUsd, 0.1, 200)) errors.push('models.adRevenue.baseEcpmUsd out of range');
+      if (!isFiniteRange(m.adRevenue.minEcpmUsd, 0.05, 100)) errors.push('models.adRevenue.minEcpmUsd out of range');
+      if (!isFiniteRange(m.adRevenue.maxEcpmUsd, 0.1, 500) ||
+        (typeof m.adRevenue.minEcpmUsd === 'number' && (m.adRevenue.maxEcpmUsd as number) < m.adRevenue.minEcpmUsd)) {
+        errors.push('models.adRevenue.maxEcpmUsd invalid');
+      }
+    }
+    if (isRecord(m.churnRisk) && !isFiniteRange(m.churnRisk.adDoseWeight, 0, 5)) {
+      errors.push('models.churnRisk.adDoseWeight must be in [0, 5]');
+    }
+  }
+
+  // Pacing
+  const p = input.pacing;
+  if (!isRecord(p)) {
+    errors.push('pacing must be an object');
+  } else {
+    if (!isFiniteRange(p.baseInterstitialCooldownMs, MIN_TECHNICAL_COOLDOWN_MS, 3_600_000)) {
+      errors.push('pacing.baseInterstitialCooldownMs out of range');
+    }
+    if (!isFiniteRange(p.minNetLtvUtility, -1, 10)) errors.push('pacing.minNetLtvUtility out of range');
+    if (!isFiniteRange(p.payerProtectionStrength, 0, 10)) errors.push('pacing.payerProtectionStrength out of range');
+    if (!isFiniteRange(p.highToleranceBoost, 0, 5)) errors.push('pacing.highToleranceBoost out of range');
+    if (!isFiniteRange(p.rewardedPriorityThreshold, 0, 1)) errors.push('pacing.rewardedPriorityThreshold out of range');
+    const ow = p.iapOfferPriorityWeights;
+    if (!isRecord(ow)) {
+      errors.push('pacing.iapOfferPriorityWeights must be an object');
+    } else {
+      for (const k of ['propensity', 'lowCoins', 'failStreak', 'shopInterest', 'recencyDecay']) {
+        if (!isFiniteRange(ow[k], 0, 5)) errors.push(`pacing.iapOfferPriorityWeights.${k} out of range`);
+      }
+    }
+  }
+
+  // Re-evaluation
+  const re = input.reevaluation;
+  if (!isRecord(re)) {
+    errors.push('reevaluation must be an object');
+  } else {
+    for (const k of ['onFirstLaunch', 'onSessionStart', 'onPurchaseChange', 'onPostAdExitSpike']) {
+      if (typeof re[k] !== 'boolean') errors.push(`reevaluation.${k} must be boolean`);
+    }
+    if (!isIntRange(re.levelMilestoneStep, 1, 100)) {
+      errors.push('reevaluation.levelMilestoneStep must be integer in [1, 100]');
+    }
+    if (!isFiniteRange(re.minIntervalMs, 10_000, DAY_MS)) errors.push('reevaluation.minIntervalMs out of range');
+    if (!isIntRange(re.maxRequestsPerSession, 1, 20)) {
+      errors.push('reevaluation.maxRequestsPerSession must be integer in [1, 20]');
+    }
+    if (!isIntRange(re.maxRequestsPerDay, 1, 100)) {
+      errors.push('reevaluation.maxRequestsPerDay must be integer in [1, 100]');
+    }
+    if (!isFiniteRange(re.ttlMs, 60_000, 604_800_000)) errors.push('reevaluation.ttlMs out of range');
+  }
+
+  // Optional cohort overrides
+  if (input.cohorts !== undefined) {
+    if (!Array.isArray(input.cohorts) || input.cohorts.length > 64) {
+      errors.push('cohorts must be an array of at most 64 entries');
+    } else {
+      for (const c of input.cohorts) {
+        if (!isRecord(c) || typeof c.id !== 'string' || !SAFE_SHORT_CODE.test(c.id) ||
+          typeof c.cohortPrefix !== 'string' || !SAFE_ID.test(c.cohortPrefix)) {
+          errors.push('invalid cohort override entry');
+          continue;
+        }
+        if (c.baseInterstitialCooldownMs !== undefined && !isFiniteRange(c.baseInterstitialCooldownMs, MIN_TECHNICAL_COOLDOWN_MS, 3_600_000)) {
+          errors.push(`cohort ${c.id} baseInterstitialCooldownMs out of range`);
+        }
+        if (c.minNetLtvUtility !== undefined && !isFiniteRange(c.minNetLtvUtility, -1, 10)) {
+          errors.push(`cohort ${c.id} minNetLtvUtility out of range`);
+        }
+        if (c.payerProtectionStrength !== undefined && !isFiniteRange(c.payerProtectionStrength, 0, 10)) {
+          errors.push(`cohort ${c.id} payerProtectionStrength out of range`);
+        }
+        if (c.highToleranceBoost !== undefined && !isFiniteRange(c.highToleranceBoost, 0, 5)) {
+          errors.push(`cohort ${c.id} highToleranceBoost out of range`);
+        }
+        if (c.adDoseWeight !== undefined && !isFiniteRange(c.adDoseWeight, 0, 5)) {
+          errors.push(`cohort ${c.id} adDoseWeight out of range`);
+        }
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, code: 'INVALID_POLICY', errors };
+  }
+  return { ok: true, value: input as unknown as MonetizationPolicy };
+}
+
+export function validatePolicyFetchRequest(input: unknown): ValidationResult<PolicyFetchRequest> {
+  if (!isRecord(input)) {
+    return { ok: false, code: 'INVALID_REQUEST', errors: ['request body must be a JSON object'] };
+  }
+  const topKeyErr = checkAllowedKeys(input, ALLOWED_REQUEST_KEYS, 'client');
+  if (topKeyErr) return topKeyErr;
+
+  const errors: string[] = [];
+  if (input.schemaVersion !== MONETIZATION_SCHEMA_VERSION) errors.push('schemaVersion must be 1');
+  if (typeof input.requestId !== 'string' || !/^[a-zA-Z0-9._:-]{8,128}$/.test(input.requestId)) {
+    errors.push('requestId must be 8..128 safe characters');
+  }
+  if (typeof input.gameId !== 'string' || !SAFE_ID.test(input.gameId)) errors.push('invalid gameId');
+  if (typeof input.installId !== 'string' || !/^[a-zA-Z0-9._:-]{6,128}$/.test(input.installId)) {
+    errors.push('installId must be 6..128 safe characters');
+  }
+  if (typeof input.trigger !== 'string' || !POLICY_TRIGGERS.has(input.trigger)) errors.push('invalid trigger');
+  if (input.currentPolicyRevision !== undefined && (typeof input.currentPolicyRevision !== 'string' || !SAFE_SHORT_CODE.test(input.currentPolicyRevision))) {
+    errors.push('invalid currentPolicyRevision');
+  }
+
+  // Context
+  const ctx = input.context;
+  if (!isRecord(ctx)) {
+    errors.push('context must be an object');
+  } else {
+    const ctxKeyErr = checkAllowedKeys(ctx, ALLOWED_CONTEXT_KEYS, 'context');
+    if (ctxKeyErr) return ctxKeyErr;
+    if (typeof ctx.platform !== 'string' || !PLATFORMS.has(ctx.platform)) errors.push('invalid context.platform');
+    if (ctx.country !== undefined && (typeof ctx.country !== 'string' || !ISO_COUNTRY.test(ctx.country))) {
+      errors.push('context.country must be uppercase ISO-2 code');
+    }
+    if (ctx.acquisitionChannel !== undefined && (typeof ctx.acquisitionChannel !== 'string' || !ACQUISITION_CHANNELS.has(ctx.acquisitionChannel))) {
+      errors.push('invalid context.acquisitionChannel');
+    }
+    if (typeof ctx.audience !== 'string' || !AUDIENCES.has(ctx.audience)) errors.push('invalid context.audience');
+    if (typeof ctx.consentGranted !== 'boolean') errors.push('context.consentGranted must be boolean');
+    if (ctx.appVersion !== undefined && (typeof ctx.appVersion !== 'string' || !SAFE_SHORT_CODE.test(ctx.appVersion))) {
+      errors.push('invalid context.appVersion');
+    }
+  }
+
+  // Signals
+  const sig = input.signals;
+  if (!isRecord(sig)) {
+    errors.push('signals must be an object');
+  } else {
+    const sigKeyErr = checkAllowedKeys(sig, ALLOWED_SIGNAL_KEYS, 'signals');
+    if (sigKeyErr) return sigKeyErr;
+    for (const [k, min, max] of SIGNAL_RANGES) {
+      if (!isFiniteRange(sig[k], min, max)) errors.push(`signals.${k} must be finite in [${min}, ${max}]`);
+    }
+    if (sig.lowCurrencyPressure !== undefined && !isFiniteRange(sig.lowCurrencyPressure, 0, 1)) {
+      errors.push('signals.lowCurrencyPressure must be in [0, 1]');
+    }
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, code: 'INVALID_REQUEST', errors };
+  }
+  return { ok: true, value: input as unknown as PolicyFetchRequest };
+}
+
+export type GameProfilePreset = 'iaa_hybrid_puzzle' | 'iap_heavy_midcore';
+
+export function createBaselinePolicy(
+  gameId: string,
+  options: {
+    now?: number;
+    ttlMs?: number;
+    audience?: AudienceKind;
+    revision?: string;
+    policyId?: string;
+    source?: PolicySource;
+    reason?: string;
+    mode?: PolicyMode;
+    rewardedFirstLevel?: number;
+    rewardedPlacements?: Record<string, number>;
+    rewardedDailyCap?: { count: number; fromLevel: number };
+  } = {},
+): MonetizationPolicy {
+  const issuedAt = options.now ?? Date.now();
+  const ttlMs = options.ttlMs ?? 6 * 3_600_000;
+  return {
+    schemaVersion: MONETIZATION_SCHEMA_VERSION,
+    policyId: options.policyId ?? `${gameId}:baseline`,
+    revision: options.revision ?? 'v1-baseline',
+    gameId,
+    issuedAt,
+    expiresAt: issuedAt + ttlMs,
+    source: options.source ?? 'baseline',
+    reason: options.reason ?? 'cold_start_baseline',
+    mode: options.mode ?? 'active',
+    rolloutPercent: 100,
+    objective: {
+      iapWeight: 1.0,
+      iaaWeight: 1.0,
+      churnPenalty: 1.4,
+      horizonDays: 7,
+      expectedUserLtvUsd: 0.6,
+    },
+    experiment: {
+      holdoutRate: 0.05,
+      explorationRate: 0.1,
+      minSamples: 5,
+      minConfidence: 0.4,
+      arms: [
+        { id: 'balanced', pacingScale: 1.0, cooldownScale: 1.0, iapBoost: 0 },
+        { id: 'gentle', pacingScale: 0.75, cooldownScale: 1.35, iapBoost: 0.15 },
+        { id: 'assertive', pacingScale: 1.35, cooldownScale: 0.65, iapBoost: -0.05 },
+      ],
+    },
+    guardrails: {
+      audience: options.audience ?? 'general',
+      tutorialLevels: 3,
+      interstitialFirstLevel: 5,
+      sessionWarmupMs: 30_000,
+      minInterstitialCooldownMs: 20_000,
+      maxInterstitialCooldownMs: 300_000,
+      naturalTransitions: ['level_end', 'level_complete', 'level_fail', 'retry', 'quit', 'stage_clear'],
+      noAdsEntitlements: ['no_ads', 'no-ads', 'remove_ads', 'ad_free'],
+      rewardedFirstLevel: options.rewardedFirstLevel ?? 1,
+      rewardedPlacements: options.rewardedPlacements ?? { double: 11 },
+      ...(options.rewardedDailyCap ? { rewardedDailyCap: options.rewardedDailyCap } : {}),
+      maxDailyInterstitials: null,
+      postAdObservationWindowMs: 30_000,
+      abandonGraceMs: 15_000,
+      abandonWindowMs: 45_000,
+    },
+    models: {
+      iapPropensity: {
+        bias: -2.2,
+        weights: {
+          realPurchaseCountLog: 1.6,
+          realSpendUsdLog: 1.2,
+          isPayer: 1.8,
+          daysSinceLastPurchaseNorm: -0.5,
+          shopViewsLog: 0.6,
+          shopClicksLog: 0.9,
+          shopCancelRate: -0.25,
+          sessionCountLog: 0.35,
+          avgSessionDurationMin: 0.15,
+          levelLog: 0.4,
+          lowCurrencyPressure: 0.45,
+          rewardedUptakeRate: -0.15,
+          countryTier1: 0.35,
+          countryTier2: 0.1,
+          countryTier3: -0.2,
+        },
+      },
+      adRevenue: {
+        baseEcpmUsd: 12,
+        minEcpmUsd: 1,
+        maxEcpmUsd: 80,
+        bias: 0,
+        weights: {
+          platformIos: 0.25,
+          platformAndroid: 0.05,
+          platformWeb: -0.35,
+          countryTier1: 0.45,
+          countryTier2: 0.1,
+          countryTier3: -0.35,
+          sessionInterstitialCount: -0.04,
+          rewardedUptakeRate: 0.2,
+          avgSessionDurationMin: 0.05,
+        },
+      },
+      churnRisk: {
+        bias: -2.0,
+        adDoseWeight: 0.28,
+        weights: {
+          failRate: 1.1,
+          quitRate: 1.6,
+          consecutiveFailsNorm: 0.9,
+          postAdQuitRate: 2.2,
+          postAdResumeRate: -0.8,
+          sessionInterstitialCount: 0.14,
+          recentInterstitialDosePerHour: 0.12,
+          sessionCountLog: -0.45,
+          avgSessionDurationMin: -0.1,
+          winRate: -0.6,
+          rewardedUptakeRate: -0.35,
+          isPayer: -0.4,
+        },
+      },
+    },
+    pacing: {
+      baseInterstitialCooldownMs: 90_000,
+      minNetLtvUtility: 0.0,
+      payerProtectionStrength: 0.55,
+      highToleranceBoost: 1.0,
+      rewardedPriorityThreshold: 0.35,
+      iapOfferPriorityWeights: {
+        propensity: 1.4,
+        lowCoins: 0.8,
+        failStreak: 0.6,
+        shopInterest: 0.9,
+        recencyDecay: 0.3,
+      },
+    },
+    reevaluation: {
+      onFirstLaunch: true,
+      onSessionStart: true,
+      levelMilestoneStep: 5,
+      onPurchaseChange: true,
+      onPostAdExitSpike: true,
+      minIntervalMs: 300_000,
+      maxRequestsPerSession: 3,
+      maxRequestsPerDay: 10,
+      ttlMs,
+    },
+  };
+}
+
+/** Two distinct starter game profiles for testing and owner onboarding. */
+export function createProfiledBaselinePolicy(
+  gameId: string,
+  profile: GameProfilePreset,
+  options: Parameters<typeof createBaselinePolicy>[1] = {},
+): MonetizationPolicy {
+  const base = createBaselinePolicy(gameId, options);
+  if (profile === 'iaa_hybrid_puzzle') {
+    return {
+      ...base,
+      policyId: options.policyId ?? `${gameId}:iaa-hybrid-v1`,
+      reason: options.reason ?? 'profile_iaa_hybrid_puzzle',
+      objective: {
+        iapWeight: 0.85,
+        iaaWeight: 1.4,
+        churnPenalty: 1.15,
+        horizonDays: 7,
+        expectedUserLtvUsd: 0.45,
+      },
+      guardrails: {
+        ...base.guardrails,
+        tutorialLevels: 2,
+        interstitialFirstLevel: 3,
+        sessionWarmupMs: 20_000,
+        minInterstitialCooldownMs: 15_000,
+        maxDailyInterstitials: null,
+      },
+      pacing: {
+        ...base.pacing,
+        baseInterstitialCooldownMs: 60_000,
+        payerProtectionStrength: 0.45,
+        highToleranceBoost: 1.5,
+      },
+    };
+  }
+  // iap_heavy_midcore
+  return {
+    ...base,
+    policyId: options.policyId ?? `${gameId}:iap-midcore-v1`,
+    reason: options.reason ?? 'profile_iap_heavy_midcore',
+    objective: {
+      iapWeight: 2.2,
+      iaaWeight: 0.6,
+      churnPenalty: 2.4,
+      horizonDays: 30,
+      expectedUserLtvUsd: 3.5,
+    },
+    guardrails: {
+      ...base.guardrails,
+      tutorialLevels: 5,
+      interstitialFirstLevel: 10,
+      sessionWarmupMs: 60_000,
+      minInterstitialCooldownMs: 45_000,
+      maxDailyInterstitials: null,
+    },
+    pacing: {
+      ...base.pacing,
+      baseInterstitialCooldownMs: 150_000,
+      minNetLtvUtility: 0.002,
+      payerProtectionStrength: 1.6,
+      highToleranceBoost: 0.6,
+      iapOfferPriorityWeights: {
+        propensity: 1.9,
+        lowCoins: 1.0,
+        failStreak: 0.85,
+        shopInterest: 1.3,
+        recencyDecay: 0.4,
+      },
+    },
+  };
+}

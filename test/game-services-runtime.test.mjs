@@ -19,12 +19,14 @@ async function withRuntime(run, mode) {
     await writeFile(join(dir, 'config.mjs'), `export default ${JSON.stringify(config)}`);
     for (const [name, source] of [
       ['confirm', 'skills/game-services/confirm.ts'],
+      ['monetization-schema', 'skills/game-services/monetization/policy-schema.ts'],
       ['store', 'skills/game-services/packages/store/index.ts'],
       ['ads', 'skills/game-services/packages/ads/index.ts'],
     ]) {
       const code = (await readFile(new URL(`../${source}`, import.meta.url), 'utf8'))
         .replaceAll("'./ongame-services/config'", "'./config.mjs'")
-        .replaceAll("'./ongame-services/confirm'", "'./confirm.mjs'");
+        .replaceAll("'./ongame-services/confirm'", "'./confirm.mjs'")
+        .replaceAll("'./ongame-services/monetization-schema'", "'./monetization-schema.mjs'");
       await writeFile(join(dir, `${name}.mjs`), (mode ? `import.meta.env = { MODE: ${JSON.stringify(mode)} };\n` : '') + stripTypeScriptTypes(code));
     }
     const [store, ads, confirm] = await Promise.all(['store', 'ads', 'confirm'].map(name => import(pathToFileURL(join(dir, `${name}.mjs`)))));
