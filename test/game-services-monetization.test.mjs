@@ -613,7 +613,7 @@ test('synthetic causal replay proves closed-loop learning promotes higher-LTV po
         iapPropensity: 0.05, expectedAdRevenueUsd: 0.02, churnRisk: 0.3, adInducedChurnDelta: 0.2,
         netLtvUtility: 0.01, confidence: 1,
       });
-      // Holdout quits 5% after ad; broken active policy quits 45% after ad
+      // Holdout quits 5% after ad; broken active policy quits 50% after ad
       const quit = isHoldout ? u % 20 === 0 : u % 2 === 0;
       badEvents.push({
         eventId: `o_${u}`, type: 'ad_outcome', gameId: 'adaptive-fixture', installId,
