@@ -8,7 +8,7 @@
  * - Settings: generous 70 px full-row tap targets with 96x48 ON/OFF pill switches (112x56 hitArea) for
  *   Music, Sound, and Vibration (when the game has it). Each switch is saved independently; the knob slides
  *   in 0.15 s with an ease-out (measured). Supports lobby mode (optional Support/Privacy) and in-game mode
- *   (glossy Continue + Quit buttons), plus `createStudioSettingsModule` for plug-and-play sound & save wiring.
+ *   (glossy Continue + Quit buttons, or Continue + Retry while the lobby is closed), plus `createStudioSettingsModule` for plug-and-play sound & save wiring.
  * Call update(dt) every frame while a popup is on screen, and resize on every layout change.
  */
 import * as PIXI from 'pixi.js';
@@ -245,7 +245,8 @@ export class StudioToggle extends PIXI.Container {
 }
 
 export type StudioSettingKey = 'music' | 'sound' | 'vibration';
-export type StudioSettingsMode = 'lobby' | 'ingame';
+/** 'ingame-no-lobby' is a level played before the lobby opens: Retry replaces Quit, so nothing leads to Home. */
+export type StudioSettingsMode = 'lobby' | 'ingame' | 'ingame-no-lobby';
 
 export interface StudioSettingsValues {
   music: boolean;
@@ -255,7 +256,8 @@ export interface StudioSettingsValues {
 }
 
 export interface StudioSettingsOptions {
-  /** 'lobby' (default) omits Quit and shows optional Support/Privacy; 'ingame' shows Continue + Quit. */
+  /** 'lobby' (default) omits Quit and shows optional Support/Privacy; 'ingame' shows Continue + Quit;
+   *  'ingame-no-lobby' shows Continue + Retry with Support/Privacy below (there is no lobby to reach them from). */
   mode?: StudioSettingsMode;
   /** Optional version footer string (e.g. 'v1.0.0'). */
   version?: string;
@@ -263,14 +265,16 @@ export interface StudioSettingsOptions {
   curvedHeader?: boolean;
   /** Show built-in crisp vector icons when a game icon is not supplied (default true). */
   showDefaultIcons?: boolean;
-  /** Show a Support button in lobby mode (auto-shown if onSupport is provided). */
+  /** Show a Support button in 'lobby' and 'ingame-no-lobby' modes (auto-shown if onSupport is provided). */
   showSupport?: boolean;
-  /** Show a Privacy button in lobby mode (auto-shown if onPrivacy is provided). */
+  /** Show a Privacy button in 'lobby' and 'ingame-no-lobby' modes (auto-shown if onPrivacy is provided). */
   showPrivacy?: boolean;
   /** Optional starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
   theme?: StudioThemeId;
   onContinue?: () => void;
   onQuit?: () => void;
+  /** 'ingame-no-lobby': restart the level at once, with no confirmation and no life spent. */
+  onRetry?: () => void;
   onSupport?: () => void;
   onPrivacy?: () => void;
 }
@@ -303,12 +307,13 @@ function drawDefaultSettingIcon(key: StudioSettingKey, theme?: StudioThemeId): P
 }
 
 /** Cube Land Settings modal: generous 70 px full-row tap targets, 96x48 ON/OFF pill switches,
- *  curved SETTINGS header, built-in icon fallbacks, and lobby vs in-game Continue/Quit actions.
+ *  curved SETTINGS header, built-in icon fallbacks, and Continue/Quit or Continue/Retry in a level.
  *  `onChange(key, on)` fires per switch; music off never mutes sound. */
 export class StudioSettings extends StudioPopup {
   public onChange: (key: StudioSettingKey, on: boolean) => void = () => {};
   public onContinue: () => void;
   public onQuit: () => void;
+  public onRetry: () => void;
   public onSupport: () => void;
   public onPrivacy: () => void;
 
@@ -323,6 +328,7 @@ export class StudioSettings extends StudioPopup {
   private readonly ingameActions = new PIXI.Container();
   private readonly continueBtn: StudioButton;
   private readonly quitBtn: StudioButton;
+  private readonly retryBtn: StudioButton;
   private readonly lobbyActions = new PIXI.Container();
   private readonly supportBtn?: StudioButton;
   private readonly privacyBtn?: StudioButton;
@@ -341,12 +347,9 @@ export class StudioSettings extends StudioPopup {
     const mode: StudioSettingsMode = opts.mode ?? 'lobby';
     const hasSupport = Boolean(opts.showSupport || opts.onSupport);
     const hasPrivacy = Boolean(opts.showPrivacy || opts.onPrivacy);
-    const hasLobbyActions = hasSupport || hasPrivacy;
-    const actionsH = mode === 'ingame' || hasLobbyActions ? ACTIONS_H : 0;
-    const footerH = opts.version ? FOOTER_H : 0;
 
     super(STUDIO_COPY.settings, {
-      contentHeight: keys.length * ROW_H + actionsH + footerH,
+      contentHeight: 0, // set by layoutForMode() once the rows and buttons exist
       curvedTitle: opts.curvedHeader !== false,
       theme: opts.theme,
     });
@@ -354,6 +357,7 @@ export class StudioSettings extends StudioPopup {
     this.mode = mode;
     this.onContinue = opts.onContinue ?? (() => this.close());
     this.onQuit = opts.onQuit ?? (() => {});
+    this.onRetry = opts.onRetry ?? (() => {});
     this.onSupport = opts.onSupport ?? (() => {});
     this.onPrivacy = opts.onPrivacy ?? (() => {});
 
@@ -380,7 +384,9 @@ export class StudioSettings extends StudioPopup {
     this.continueBtn.onPress = () => this.onContinue();
     this.quitBtn = new StudioButton(STUDIO_COPY.quit, 'red', { width: 120, height: 52 }, undefined, { theme: opts.theme });
     this.quitBtn.onPress = () => this.onQuit();
-    this.ingameActions.addChild(this.continueBtn, this.quitBtn);
+    this.retryBtn = new StudioButton(STUDIO_COPY.retry, 'red', { width: 120, height: 52 }, undefined, { theme: opts.theme });
+    this.retryBtn.onPress = () => this.onRetry();
+    this.ingameActions.addChild(this.continueBtn, this.quitBtn, this.retryBtn);
     this.content.addChild(this.ingameActions);
 
     if (hasSupport) {
@@ -399,29 +405,31 @@ export class StudioSettings extends StudioPopup {
       this.footer = studioText(opts.version, 14, spec.popup.footerText, opts.theme);
       this.content.addChild(this.footer);
     }
-    this.syncActionVisibility();
+    this.layoutForMode();
   }
 
-  /** Switches between 'lobby' (no Quit button) and 'ingame' (Continue + Quit buttons). */
+  /** Switches between 'lobby' (no Quit), 'ingame' (Continue + Quit) and 'ingame-no-lobby' (Continue + Retry). */
   public setMode(mode: StudioSettingsMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
-    this.syncActionVisibility();
-    const hasLobbyActions = Boolean(this.supportBtn || this.privacyBtn);
-    const actionsH = this.mode === 'ingame' || hasLobbyActions ? ACTIONS_H : 0;
-    const footerH = this.footer ? FOOTER_H : 0;
-    this.setContentHeight(this.rows.length * ROW_H + actionsH + footerH);
+    this.layoutForMode();
   }
 
   /** Sets a switch without firing onChange, e.g. after loading saved settings. */
   public setValue(key: StudioSettingKey, on: boolean): void { this.rows.find((r) => r.key === key)?.toggle.set(on); }
 
-  private syncActionVisibility(): void {
-    const isIngame = this.mode === 'ingame';
+  /** Shows the mode's buttons, then sizes the panel to the rows that are visible. */
+  private layoutForMode(): void {
+    const isIngame = this.mode !== 'lobby';
     this.ingameActions.visible = isIngame;
     this.continueBtn.setBreathe(isIngame);
-    this.lobbyActions.visible = !isIngame && Boolean(this.supportBtn || this.privacyBtn);
+    this.quitBtn.visible = this.mode === 'ingame';
+    this.retryBtn.visible = this.mode === 'ingame-no-lobby';
+    this.lobbyActions.visible = this.mode !== 'ingame' && Boolean(this.supportBtn || this.privacyBtn);
+    this.setContentHeight(this.rows.length * ROW_H + this.actionRows * ACTIONS_H + (this.footer ? FOOTER_H : 0));
   }
+
+  private get actionRows(): number { return Number(this.ingameActions.visible) + Number(this.lobbyActions.visible); }
 
   public override update(dt: number): void {
     super.update(dt);
@@ -457,9 +465,11 @@ export class StudioSettings extends StudioPopup {
     const innerW = Math.max(120, cw - 16);
     const btnW = Math.max(76, Math.floor((innerW - gap) / 2));
     this.continueBtn.setWidth(btnW);
-    this.quitBtn.setWidth(btnW);
+    for (const b of [this.quitBtn, this.retryBtn]) {
+      b.setWidth(btnW);
+      b.position.set((btnW + gap) / 2, 0);
+    }
     this.continueBtn.position.set(-(btnW + gap) / 2, 0);
-    this.quitBtn.position.set((btnW + gap) / 2, 0);
     this.ingameActions.position.set(0, rowsBottom + ACTIONS_H / 2 + 4);
 
     const lobbyButtons = [this.supportBtn, this.privacyBtn].filter((b): b is StudioButton => Boolean(b));
@@ -472,10 +482,9 @@ export class StudioSettings extends StudioPopup {
       lobbyButtons[0].position.set(-(btnW + gap) / 2, 0);
       lobbyButtons[1].position.set((btnW + gap) / 2, 0);
     }
-    this.lobbyActions.position.set(0, rowsBottom + ACTIONS_H / 2 + 4);
+    this.lobbyActions.position.set(0, rowsBottom + (this.ingameActions.visible ? ACTIONS_H : 0) + ACTIONS_H / 2 + 4);
 
-    const hasActions = this.ingameActions.visible || this.lobbyActions.visible;
-    this.footer?.position.set(0, rowsBottom + (hasActions ? ACTIONS_H : 0) + FOOTER_H / 2 + 4);
+    this.footer?.position.set(0, rowsBottom + this.actionRows * ACTIONS_H + FOOTER_H / 2 + 4);
   }
 
   public override destroy(options?: PIXI.DestroyOptions): void {
@@ -650,7 +659,7 @@ function createUrlAudioDriver(cfg: StudioSettingsSoundsConfig): StudioSettingsAu
 }
 
 /** Plug-and-play Cube Land Settings module: loads saved state, syncs audio/haptics at boot before
- *  the modal opens, persists every toggle immediately, and exposes lobby/in-game mode switching. */
+ *  the modal opens, persists every toggle immediately, and exposes mode switching. */
 export function createStudioSettingsModule(options: StudioSettingsModuleOptions = {}): StudioSettingsModule {
   const store = options.store ?? localStorageStudioSettingsStore(options.storageKey);
   const saved = store.load();

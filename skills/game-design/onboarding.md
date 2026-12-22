@@ -8,8 +8,13 @@ levels back to back, tuned to the game. Teach by doing: a cue, the player's acti
 No main menu, shop, offer, ad, reward popup or unrelated feature interrupts this sequence. Keep celebrations
 inside play and advance automatically. Noninteractive loading and the required onGame launch credit may precede
 the first game screen. They never require a Play button. For a game without numbered levels, define equivalent
-guided rounds; explain the length instead of inventing four puzzle levels. Returning players may use the menu;
-an unfinished tutorial resumes its guided progress.
+guided rounds; explain the length instead of inventing four puzzle levels. An unfinished tutorial
+resumes its guided progress.
+
+**The lobby opens later than the tutorial ends.** After the guided levels, keep going from level to level with no
+menu until the lobby-open level (default: closed through level 9). A returning player before it launches
+straight into their current level; after it, into the lobby. Settings shows `Retry`, not `Quit`, until then.
+Full rule: `ui-ux-standards.md` section 7. Lobby features such as the shop unlock no earlier than the lobby.
 
 **Optional features start locked and open at measured play-time milestones.** Record scripted seconds per level,
 including the early levels that finish in seconds. Use a named player script and input profile on the built game.

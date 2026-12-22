@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Early levels are gameplay only (`skills/game-design`, `skills/studio-ui-kit`, `skills/soft-launch-end-card`, `skills/phases/polish`, `commands/make-game`):**
+  - No lobby through level 9: launch opens the current level and each win goes to the next. `STUDIO_DIRECT_NEXT_UNTIL_LEVEL` and `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL` move from 3 to 9; pass `directNextUntilLevel: 3` to keep the old flow. New `isStudioLobbyOpen(level)`.
+  - `StudioSettings` gains the `'ingame-no-lobby'` mode: `Continue` + `Retry` (`onRetry`), with Support and Privacy below. The Fail card takes `level` and hides the × and the life text while the lobby is closed.
+  - `ui-ux-standards.md` gains section 7 (early levels) and section 8 (level-by-level pacing: boosters, mechanics, hard levels, rating prompt, ads, offers, rewards).
+  - The UI kit asks for a rating after levels 16, 21 and 26 instead of after level 2.
+
 - **Universal cross-game UI/UX standards and genre playbooks (`skills/game-design`, `skills/strategy`, `skills/studio-ui-kit`, `skills/soft-launch-end-card`, `commands/make-game`):**
   - Added `skills/game-design/ui-ux-standards.md` covering universal UI/UX defaults (rescue deals, energetic win pre-celebration + coin flight, `onGame Curve` typography, clean ribbons without baked text, centered HUD/Settings/buttons, and level-gated tap-safe pop-out boosters) with `Applies when` / `Why (game goal)` framing, linked from `game-rules.md`, `studio-ui-kit`, `soft-launch-end-card`, and `commands/make-game.md`.
   - Added `skills/strategy/genres/word-puzzle.md` (clean lemma/plural filtering, World Tour chapters, regional rival economy benchmarks, Adaptive Monetization SDK + Dev tab) and `skills/strategy/genres/time-management-cafe.md` (cohesive character rigging + grounded item sockets, contra-lateral walk sync, standing/seated perspective scale, shared bi-directional lobby/in-game character pool, tap-safe boosters), linked from `principles.md` and `game-rules.md`.

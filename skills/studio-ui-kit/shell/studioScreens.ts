@@ -310,16 +310,23 @@ export class StudioHudFx extends PIXI.Container {
   }
 }
 
-/** Cube Land progression rule: early onboarding levels advance straight to the next level;
- *  after `STUDIO_DIRECT_NEXT_UNTIL_LEVEL`, tapping Claim collects coins and returns to Home. */
+/** Cube Land progression rule: the lobby stays closed through `STUDIO_DIRECT_NEXT_UNTIL_LEVEL`, so each win goes
+ *  straight to the next level. After it, tapping Claim collects coins and returns to Home.
+ *  Cube Land still has no lobby at level 9 (observed); its exact opening level is not known. */
 export type StudioWinFlowMode = 'direct-next' | 'claim-to-home';
-export const STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 3;
+export const STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9;
 
 export function resolveStudioWinFlow(
   level: number,
   directNextUntilLevel = STUDIO_DIRECT_NEXT_UNTIL_LEVEL,
 ): StudioWinFlowMode {
   return level <= directNextUntilLevel ? 'direct-next' : 'claim-to-home';
+}
+
+/** True once the player's current level is past the gameplay-only levels. Ask it at launch (lobby or straight into
+ *  the level), when Settings opens in a level, and before any other route to Home. */
+export function isStudioLobbyOpen(level: number, directNextUntilLevel = STUDIO_DIRECT_NEXT_UNTIL_LEVEL): boolean {
+  return resolveStudioWinFlow(level, directNextUntilLevel) === 'claim-to-home';
 }
 
 export function studioWinCtaLabel(flow: StudioWinFlowMode): string {
@@ -353,11 +360,12 @@ export interface StudioResultOptions {
   /** Win: earned stars. Wins always award 3 stars by default; pass 0 only for a starless mode. */
   stars?: 0 | 1 | 2 | 3;
   reward?: number;
-  /** Win: completed level number; drives early direct-next (1..3) -> Claim-to-Home (4+) CTA & flowMode. */
+  /** The level just played. Win: picks direct-next or Claim-to-Home. Fail: while the lobby is
+   *  closed, hides the × and "You will lose a life"; Give Up restarts the level. */
   level?: number;
-  /** Win: last level that advances directly to next level before Claim-to-Home begins (default 3). */
+  /** Last level played with the lobby closed (default `STUDIO_DIRECT_NEXT_UNTIL_LEVEL`). */
   directNextUntilLevel?: number;
-  /** Win: explicit override for 'direct-next' vs 'claim-to-home' flow. */
+  /** Explicit override for 'direct-next' vs 'claim-to-home' flow. */
   flowMode?: StudioWinFlowMode;
   /** Win: balanced coin pile count shown on the win card (default 6, clamped 3..7). */
   coinPileCount?: number;
@@ -417,7 +425,7 @@ interface Confetto { s: PIXI.Sprite; vx: number; vy: number; spin: number; life:
  *    transitions cleanly to the win card (never cramming "Amazing!" into the card header).
  *  - Wins always award 3 bright earned stars (with animated StudioRewardSparkle glints), a balanced coin pile
  *    with real animated sparkles, and optional coin-to-HUD flight with pitir-pitir SFX + HUD pill punch/glow.
- *  - Early levels (1..3) use direct-next ("Continue"); later levels switch to Cube Land Claim-to-Home ("Claim").
+ *  - While the lobby is closed, wins use direct-next ("Continue"); later levels switch to Cube Land Claim-to-Home ("Claim").
  *  - Fail defaults to a Mosaic Pop broken-heart visual with extra-moves offer + Give Up + close button. */
 export class StudioResultCard extends PIXI.Container {
   public onContinue: () => void = () => {};
@@ -751,10 +759,13 @@ export class StudioResultCard extends PIXI.Container {
     const spec = resolveStudioTheme(this.options.theme);
     this.lossArt = this.slots.loss ?? drawStudioBrokenHeartIcon(96, spec.id);
     this.body.addChild(this.lossArt);
-    if (this.options.lives !== false) this.body.addChild(studioText(STUDIO_COPY.loseLife, 22, undefined, spec.id));
+    const { level, flowMode, directNextUntilLevel } = this.options;
+    const lobbyClosed = flowMode ? flowMode === 'direct-next' : level !== undefined && !isStudioLobbyOpen(level, directNextUntilLevel);
+    if (this.options.lives !== false && !lobbyClosed) this.body.addChild(studioText(STUDIO_COPY.loseLife, 22, undefined, spec.id));
     const offer = this.options.continueOffer;
     if (offer) this.button(`${offer.label}  ${offer.price}`, 'green', () => this.onBuyMoves(), this.slots.coin);
     this.button(STUDIO_COPY.giveUp, 'red', () => this.onGiveUp());
+    if (lobbyClosed) return;
     this.close = studioCloseButton(20, () => this.onClose(), spec.id);
     this.cardLayer.addChild(this.close);
   }

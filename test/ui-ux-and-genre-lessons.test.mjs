@@ -10,7 +10,7 @@ const read = (rel) => {
   return cache.get(rel);
 };
 
-test('universal UI/UX standards cover all six areas with scope and goal, and are linked from build entrypoints', () => {
+test('universal UI/UX standards cover all eight areas with scope and goal, and are linked from build entrypoints', () => {
   const uiUx = read('skills/game-design/ui-ux-standards.md');
   const sections = [
     '## 1. Rescue / Out-of-moves menu',
@@ -19,6 +19,8 @@ test('universal UI/UX standards cover all six areas with scope and goal, and are
     '## 4. Ribbons & Banners',
     '## 5. Buttons & HUD',
     '## 6. Boosters',
+    '## 7. Early levels: gameplay only, no lobby',
+    '## 8. Level-by-level pacing',
   ];
   for (let i = 0; i < sections.length; i += 1) {
     const start = uiUx.indexOf(sections[i]);
@@ -47,6 +49,21 @@ test('universal UI/UX standards cover all six areas with scope and goal, and are
   assert.ok(read('commands/make-game.md').includes('skills/game-design/ui-ux-standards.md'), 'make-game.md links ui-ux-standards.md');
   assert.ok(read('skills/studio-ui-kit/SKILL.md').includes('skills/game-design/ui-ux-standards.md'), 'studio-ui-kit links ui-ux-standards.md');
   assert.ok(read('skills/soft-launch-end-card/SKILL.md').includes('skills/game-design/ui-ux-standards.md'), 'soft-launch-end-card links ui-ux-standards.md');
+});
+
+test('every build entrypoint teaches the same lobby-open level as the kit and end-card code', () => {
+  const until = (rel) => Number(/DIRECT_NEXT_UNTIL_LEVEL = (\d+);/.exec(read(rel))[1]);
+  const last = until('skills/studio-ui-kit/shell/studioScreens.ts');
+  assert.equal(until('skills/soft-launch-end-card/shell/endCardChoreography.ts'), last);
+  for (const rel of [
+    'commands/make-game.md', 'skills/game-design/ui-ux-standards.md', 'skills/game-design/onboarding.md',
+    'skills/game-design/game-rules.md', 'skills/phases/polish/SKILL.md', 'skills/studio-ui-kit/SKILL.md',
+    'skills/soft-launch-end-card/SKILL.md',
+  ]) {
+    assert.match(read(rel), new RegExp(`through level ${last}|levels 1–${last}`), `${rel} names the level`);
+    if (!rel.includes('end-card')) assert.ok(read(rel).includes('Retry'), `${rel} teaches Retry`);
+    assert.doesNotMatch(read(rel), /1–3\)|level 4 onward|level 4\+/, `${rel} keeps no old threshold`);
+  }
 });
 
 test('word-puzzle and time-management-cafe genre playbooks are linked and carry their key lessons', () => {

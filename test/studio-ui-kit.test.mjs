@@ -121,7 +121,7 @@ test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets,
   assert.match(popups, /row\.hit\.hitArea = new PIXI\.Rectangle\(-half, -ROW_H \/ 2, cw, ROW_H\)/);
 
   // Lobby vs in-game modes and plug-and-play module factory
-  assert.match(popups, /export type StudioSettingsMode = 'lobby' \| 'ingame';/);
+  assert.match(popups, /export type StudioSettingsMode = 'lobby' \| 'ingame' \| 'ingame-no-lobby';/);
   assert.match(popups, /public setMode\(mode: StudioSettingsMode\): void/);
   assert.match(popups, /export function localStorageStudioSettingsStore/);
   assert.match(popups, /export function createStudioSettingsModule/);
@@ -129,7 +129,7 @@ test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets,
   assert.match(popups, /setSoundEnabled\(values\.sound\)/);
 
   // Copy keys and skill documentation
-  for (const key of ["quit: 'Quit'", "support: 'Support'", "privacy: 'Privacy'"]) {
+  for (const key of ["quit: 'Quit'", "retry: 'Retry'", "support: 'Support'", "privacy: 'Privacy'"]) {
     assert.ok(theme.includes(key), `studioKitTheme.ts missing ${key}`);
   }
   assert.ok(skill.includes('createStudioSettingsModule'), 'studio-ui-kit SKILL.md should document createStudioSettingsModule');
@@ -240,7 +240,7 @@ async function loadKitRuntime(dir) {
     join(lib, 'BottomNav.mjs'),
     'import { Container } from "./pixi.mjs";\nexport class BottomNav extends Container {}\n',
   );
-  for (const name of ['studioKitTheme', 'studioCelebration', 'studioNavSkin', 'studioScreens']) {
+  for (const name of ['studioKitTheme', 'studioCelebration', 'studioNavSkin', 'studioScreens', 'studioPopups']) {
     const js = nodeModule
       .stripTypeScriptTypes(read(`skills/studio-ui-kit/shell/${name}.ts`))
       .replace(/from 'pixi\.js'/g, "from './pixi.mjs'")
@@ -251,7 +251,8 @@ async function loadKitRuntime(dir) {
   const celeb = await import(pathToFileURL(join(lib, 'studioCelebration.mjs')).href);
   const navSkin = await import(pathToFileURL(join(lib, 'studioNavSkin.mjs')).href);
   const screens = await import(pathToFileURL(join(lib, 'studioScreens.mjs')).href);
-  return { theme, celeb, navSkin, screens };
+  const popups = await import(pathToFileURL(join(lib, 'studioPopups.mjs')).href);
+  return { theme, celeb, navSkin, screens, popups };
 }
 
 test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and run', async () => {
@@ -323,16 +324,16 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
 test('studio-ui-kit defaults: separate Amazing interstitial, always 3 stars, StudioCoinFly, Claim-to-Home, broken-heart fail, and Dev tab', async () => {
   const { theme, celeb, navSkin, screens } = await loadKitRuntime('kit-ux-defaults');
 
-  // Early direct-next (levels 1..3) -> Claim-to-Home (level 4+)
-  assert.equal(screens.STUDIO_DIRECT_NEXT_UNTIL_LEVEL, 3);
+  // Early direct-next (levels 1..9) -> Claim-to-Home (level 10+)
+  assert.equal(screens.STUDIO_DIRECT_NEXT_UNTIL_LEVEL, 9);
   assert.equal(screens.resolveStudioWinFlow(1), 'direct-next');
-  assert.equal(screens.resolveStudioWinFlow(3), 'direct-next');
-  assert.equal(screens.resolveStudioWinFlow(4), 'claim-to-home');
+  assert.equal(screens.resolveStudioWinFlow(9), 'direct-next');
+  assert.equal(screens.resolveStudioWinFlow(10), 'claim-to-home');
   assert.equal(screens.studioWinCtaLabel('direct-next'), theme.STUDIO_COPY.continue);
   assert.equal(screens.studioWinCtaLabel('claim-to-home'), theme.STUDIO_COPY.claim);
 
   // Separate Amazing! interstitial plays before end-card layer opens
-  const win = new screens.StudioResultCard('win', {}, { level: 4, reward: 60, stars: 1 });
+  const win = new screens.StudioResultCard('win', {}, { level: 10, reward: 60, stars: 1 });
   win.resize(390, 844);
   const shout = win.children.find((c) => c.label === 'studio-celebration-shout');
   const cardLayer = win.children.find((c) => c.label === 'studio-result-card-layer');
@@ -386,6 +387,48 @@ test('studio-ui-kit defaults: separate Amazing interstitial, always 3 stars, Stu
   const devTabs = navSkin.studioBottomTabs(baseTabs, { id: navSkin.STUDIO_DEV_TAB.id }, true);
   assert.deepEqual(storeTabs.map((t) => t.id), ['shop', 'home', 'settings']);
   assert.deepEqual(devTabs.map((t) => t.id), ['shop', 'home', 'settings', 'dev']);
+});
+
+test('while the lobby is closed, Settings offers Retry instead of Quit and the Fail card has no way out to Home', async () => {
+  const { screens, popups } = await loadKitRuntime('kit-no-lobby');
+  assert.equal(screens.isStudioLobbyOpen(9), false);
+  assert.equal(screens.isStudioLobbyOpen(10), true);
+  assert.equal(screens.isStudioLobbyOpen(5, 4), true, 'a game can set its own level');
+
+  const taps = [];
+  const s = new popups.StudioSettings({ music: true, sound: true, vibration: true }, {}, {
+    mode: 'ingame-no-lobby', version: 'v1',
+    onRetry: () => taps.push('retry'), onQuit: () => taps.push('quit'), onSupport: () => taps.push('support'),
+  });
+  const heights = {};
+  for (const mode of ['ingame-no-lobby', 'ingame', 'lobby']) {
+    s.setMode(mode);
+    s.resize(360, 640);
+    heights[mode] = s.contentH;
+    assert.equal(s.retryBtn.visible, mode === 'ingame-no-lobby', `Retry in ${mode}`);
+    assert.equal(s.quitBtn.visible, mode === 'ingame', `Quit in ${mode}`);
+    assert.equal(s.ingameActions.visible, mode !== 'lobby');
+    assert.equal(s.lobbyActions.visible, mode !== 'ingame', `Support in ${mode}`);
+    assert.ok(s.footer.y < heights[mode], `footer inside the panel in ${mode}`);
+  }
+  assert.equal(heights['ingame-no-lobby'] - heights.ingame, 66, 'Support gets its own row under Retry');
+  assert.equal(heights.ingame, heights.lobby);
+  s.setMode('ingame-no-lobby');
+  assert.ok(s.lobbyActions.y > s.ingameActions.y, 'Support never overlaps Continue + Retry');
+  s.retryBtn.onPress();
+  assert.deepEqual(taps, ['retry']);
+  s.destroy();
+
+  const failCard = (options) => {
+    const card = new screens.StudioResultCard('fail', {}, options);
+    card.resize(360, 640);
+    return card;
+  };
+  const early = failCard({ level: 9 }), late = failCard({ level: 10 }), noLevel = failCard({});
+  assert.equal(early.close, undefined, 'no close button before the lobby opens');
+  assert.ok(late.close && noLevel.close, 'close button stays once the lobby is open, or with no level given');
+  assert.equal(late.body.children.length - early.body.children.length, 1, 'the life warning is gone too');
+  assert.equal(noLevel.body.children.length, late.body.children.length);
 });
 
 test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels', () => {

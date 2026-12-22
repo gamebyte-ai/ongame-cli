@@ -46,7 +46,7 @@ export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 180
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
   loading: 'Loading...', play: 'PLAY', level: 'LEVEL', win: 'Perfect!', fail: 'Out of Moves',
-  continue: 'Continue', claim: 'Claim', quit: 'Quit', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
+  continue: 'Continue', claim: 'Claim', quit: 'Quit', retry: 'Retry', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
   settings: 'Settings', music: 'Music', sound: 'Sound', vibration: 'Vibration', on: 'ON', off: 'OFF', livesFull: 'Full',
   support: 'Support', privacy: 'Privacy',
 });
