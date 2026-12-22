@@ -1071,13 +1071,14 @@ export function createAdaptiveMonetization(
     // Only the learned group may refuse an ad on the player's own numbers: explore ads are what the loop learns from.
     const allowedByModel = treatment !== 'exploit' || estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
     const own = scaleStarter(factor);
-    // The rule that keeps interstitials off for this player now: No Ads or one of the player's starter numbers.
-    const ruleBlock: GuardrailBlockReason | undefined = hasNoAds()
+    // The rule that keeps rewarded ads off for this player now: No Ads or the player's ad-free levels.
+    const rewardedBlock: GuardrailBlockReason | undefined = hasNoAds()
       ? 'no_ads'
-      : withinStarterLevels(state, own.adFreeLevels)
-        ? 'starter_ad_free'
-        : interstitialFree(state, own) ? 'starter_interstitial' : undefined;
-    return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock };
+      : withinStarterLevels(state, own.adFreeLevels) ? 'starter_ad_free' : undefined;
+    // The rule that keeps interstitials off: the same, or the player's starter numbers for interstitials.
+    const ruleBlock: GuardrailBlockReason | undefined =
+      rewardedBlock ?? (interstitialFree(state, own) ? 'starter_interstitial' : undefined);
+    return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock, rewardedBlock };
   }
 
   type PlayerContext = ReturnType<typeof playerContext>;
@@ -1194,24 +1195,21 @@ export function createAdaptiveMonetization(
     return policy.guardrails.rewardedPlacements[placement] ?? policy.guardrails.rewardedFirstLevel;
   }
 
-  /** Level and daily-limit check for the rewarded button. It records nothing, so the game may poll it.
-   * `watchedToday` is the number of rewarded ads the player finished today.
-   * No Ads never blocks a rewarded ad: the player chooses to watch it. */
+  /** No Ads, level and daily-limit check for the rewarded button. It records nothing, so the game may poll it.
+   * `watchedToday` is the number of rewarded ads the player finished today. */
   function rewardedUnlocked(placement = '', watchedToday = 0): boolean {
     const state = loadState();
-    const { live, own } = playerContext(state);
-    if (withinStarterLevels(state, own.adFreeLevels)) return false;
+    const { live, rewardedBlock } = playerContext(state);
+    if (rewardedBlock) return false;
     const cap = live.guardrails.rewardedDailyCap;
     if (cap && state.level >= cap.fromLevel && watchedToday >= cap.count) return false;
     return state.level >= rewardedMinLevel(live, placement);
   }
 
   function evaluateRewarded(placement: string): MonetizationDecision {
-    const { state, policy, assigned, live, estimates, treatment, arm, propensity, own, ck, decisionId } = prepareDecisionContext();
+    const { state, policy, assigned, live, estimates, treatment, arm, propensity, rewardedBlock, ck, decisionId } = prepareDecisionContext();
     const blockUnder = (rules: MonetizationPolicy): GuardrailBlockReason | undefined =>
-      withinStarterLevels(state, own.adFreeLevels)
-        ? 'starter_ad_free'
-        : state.level < rewardedMinLevel(rules, placement) ? 'min_level' : undefined;
+      rewardedBlock ?? (state.level < rewardedMinLevel(rules, placement) ? 'min_level' : undefined);
     // As for an interstitial: `allow` is the policy's answer, `guardrailBlocked` the rule in force for the player.
     const guardrailBlocked = blockUnder(live);
     return {
@@ -1871,7 +1869,9 @@ export function createAdaptiveMonetization(
         dailyCap: ctx.live.guardrails.maxDailyInterstitials,
       },
       rewarded: {
-        /** Off while the player's `adFreeLevels` rule holds. */
+        /** Set while No Ads or the player's `adFreeLevels` rule keeps rewarded ads off. */
+        ...(ctx.rewardedBlock ? { blockedBy: ctx.rewardedBlock } : {}),
+        /** Whether the player's `adFreeLevels` rule holds. */
         blockedByStarter: withinStarterLevels(state, ctx.own.adFreeLevels),
         firstLevel: ctx.live.guardrails.rewardedFirstLevel,
       },

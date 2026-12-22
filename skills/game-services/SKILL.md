@@ -81,7 +81,7 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   In `adaptive` mode a player's starter numbers are the game's numbers times a factor from 0.25 to 4: higher for
   a player ads may drive away or a likely payer, lower for a player who tolerates ads. `starterLimits` (`min` and
   `max`, each with the same 4 numbers) bounds what one player gets.
-  A No Ads owner sees no interstitial; rewarded ads stay available. `monetization.setDeviceId(id)` adds a device
+  A No Ads owner sees no interstitial and no rewarded ad: `rewardedReady` is false and `showRewarded` resolves false. `monetization.setDeviceId(id)` adds a device
   id to the events beside the install id; the package reads no id from the device itself. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
   placement not in `placements` uses `firstLevel`.
 
@@ -99,6 +99,7 @@ Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the 
 | Banner | None. |
 
 - The x2 button says **"Watch ad: x2"** and doubles only that level's coin reward. Hide it while no ad is ready.
+- Hide each rewarded button while `rewardedReady(placement)` is false.
 - The fake package does not open interstitial modals without a real `globalThis.ongameAds` adapter; when a real adapter is attached, `src/ads.ts` enforces the adaptive policy and hard guardrails automatically.
 - `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.
   Config `wallet`: `currencies` and `items` (`id`, `start`), optional `lives` (`max`, `refillMs`); omit lives

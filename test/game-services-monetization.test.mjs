@@ -753,7 +753,7 @@ test('adaptive mode moves the starter rules per player inside the game limits, a
   assert.deepEqual(control.starter.player, control.starter.game);
 });
 
-test('a No Ads purchase in the store stops interstitials at once, keeps rewarded ads and marks the events', async () => {
+test('a No Ads purchase in the store stops interstitials and rewarded ads at once, and the events still go out marked', async () => {
   const { ads, store } = mods;
   let nowMs = 1_700_000_000_000;
   let interstitials = 0;
@@ -779,20 +779,33 @@ test('a No Ads purchase in the store stops interstitials at once, keeps rewarded
     runtime.setLevel(20);
     nowMs += 60_000;
     await runtime.showInterstitial('level_complete');
-    assert.equal(interstitials, 1);
+    // Before the purchase both kinds of ad show.
+    assert.equal(runtime.rewardedReady('double'), true);
+    assert.equal(await runtime.showRewarded('double'), true);
+    assert.deepEqual([interstitials, rewarded], [1, 1]);
 
     assert.equal(await shop.buy('remove_ads'), 'bought');
     nowMs += 600_000;
     await runtime.showInterstitial('level_complete');
-    assert.equal(interstitials, 1);
+    // No rewarded ad either: the button is not ready, and a call shows nothing and grants nothing.
+    assert.deepEqual([runtime.rewardedReady('double'), runtime.monetization.rewardedUnlocked('double')], [false, false]);
+    assert.equal(await runtime.showRewarded('double'), false);
+    assert.deepEqual([interstitials, rewarded], [1, 1]);
+    const decision = runtime.evaluateRewarded('double');
+    assert.deepEqual([decision.allow, decision.guardrailBlocked], [false, 'no_ads']);
     const view = runtime.monetization.getRulesView();
-    assert.deepEqual([view.noAds, view.interstitial.blockedBy, view.shop.noAdsOffersHidden], [true, 'no_ads', true]);
-    // Rewarded ads stay: the player chooses them.
-    assert.equal(await runtime.showRewarded('double'), true);
-    assert.equal(rewarded, 1);
+    assert.deepEqual(
+      [view.noAds, view.interstitial.blockedBy, view.rewarded.blockedBy, view.shop.noAdsOffersHidden],
+      [true, 'no_ads', 'no_ads', true],
+    );
 
-    const decisions = runtime.monetization.getFeedbackQueue().filter((e) => e.type === 'monetization_decision' && e.format === 'interstitial');
+    // What the owner does still goes out, marked as a No Ads owner's.
+    runtime.monetization.recordSessionStart();
+    const queue = runtime.monetization.getFeedbackQueue();
+    const decisions = queue.filter((e) => e.type === 'monetization_decision' && e.format === 'interstitial');
     assert.deepEqual([decisions[0].noAds, decisions.at(-1).noAds, decisions.at(-1).guardrailBlocked], [false, true, 'no_ads']);
+    const snapshots = queue.filter((e) => e.type === 'player_signals');
+    assert.deepEqual([snapshots.length, snapshots[0].noAds, snapshots.at(-1).noAds], [2, false, true]);
   } finally {
     globalThis.ongamePurchases = registry;
   }

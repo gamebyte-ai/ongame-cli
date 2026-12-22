@@ -59,7 +59,7 @@ When `install.mjs` installs `ads`, it writes:
 
 ## 4. Security & Privacy Boundaries
 
-- **No Ads always wins:** the built-in ids, the owner's `noAdsEntitlements` and the policy's ids are combined. A remote policy can add ids but never remove one.
+- **No Ads always wins:** an owner gets no interstitial and no rewarded ad. The built-in ids, the owner's `noAdsEntitlements` and the policy's ids are combined. A remote policy can add ids but never remove one.
 - **Client request allowlist:** Reject unknown keys and explicitly block prompt/model/URL injection fields (`prompt`, `systemPrompt`, `model`, `provider`, `url`, `endpoint`, `messages`, `tools`, `apiKey`, `gameObjective`).
 - **No consent gate in the SDK:** the ads package asks for no consent of its own. The game's terms and the stores' permission prompts cover it. A batch that fails to send stays queued.
 - **Owner bounds and expiry hold offline:** The phone's own baseline is tightened to `ownerBounds`. A fetched policy that expires mid-session gives way to that baseline. A policy shipped as `initialPolicy` is the baseline and does not age.

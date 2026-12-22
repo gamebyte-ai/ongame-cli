@@ -94,8 +94,8 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
 
 ## 4. No Ads
 
-A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monetization.noAdsEntitlements` sees no interstitial.
-Rewarded ads stay available. The player's events still go out, marked `noAds: true`.
+A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monetization.noAdsEntitlements` sees no interstitial and no rewarded ad.
+`rewardedReady` is false and `showRewarded` resolves false, so hide the rewarded buttons. The player's events still go out, marked `noAds: true`.
 
 - With the installed store, the ads package asks the store what the player owns. Nothing to wire.
 - With another store, call `monetization.setNoAds(true)` at each start while the player owns No Ads. The package does not save it.
@@ -131,6 +131,7 @@ Use it for a developer panel.
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |
 | `starter.game`, `starter.player`, `starter.factor`, `starter.limits` | The game's 4 numbers, this player's 4 numbers, the factor between them and the bounds |
 | `interstitial` | `cooldownMs`, `allowedByModel`, `shownToday`, `shownTotal`, `dailyCap`, and `blockedBy` while No Ads or a starter rule keeps interstitials off: `no_ads`, `starter_ad_free` or `starter_interstitial` |
+| `rewarded.blockedBy` | Set while No Ads or the `adFreeLevels` rule keeps rewarded ads off: `no_ads` or `starter_ad_free` |
 | `rewarded.blockedByStarter`, `shop.noAdsOffersHidden` | Whether a starter rule holds right now |
 | `estimates` | The numbers the rules computed for this player |
 | `log` | The last 30 changes of this player's rules, oldest first |
@@ -140,5 +141,5 @@ Use it for a developer panel.
 - Type-check and build the game.
 - Start a new save. `getRulesView().interstitial.blockedBy` is `starter_ad_free` or `starter_interstitial` while a starter rule holds.
 - Pass the starter level and play time. `blockedBy` is gone.
-- Buy No Ads in the test store. `getRulesView().noAds` is `true` and `blockedBy` is `no_ads`.
+- Buy No Ads in the test store. `getRulesView().noAds` is `true`, and `interstitial.blockedBy` and `rewarded.blockedBy` are `no_ads`.
 - `flushFeedback()` returns events that carry `installId`, and `deviceId` once you set it.
