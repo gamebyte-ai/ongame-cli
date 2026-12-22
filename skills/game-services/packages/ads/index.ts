@@ -303,6 +303,7 @@ interface StoredMonetizationState {
   lastAttribution: AttributionSnapshot | null;
   armAssignment: ArmAssignment | null;
   emittedReturnDays: number[];
+  /** Every purchase of this install. Never trimmed: a replayed purchase must not count again. */
   claimedTransactionIds: string[];
   emittedEventIds: string[];
   rulesLog: RulesChange[];
@@ -310,7 +311,7 @@ interface StoredMonetizationState {
 
 const OVERLAY_DISMISS_GRACE_MS = 1_500;
 const MAX_HISTORY = 10;
-const MAX_DEDUP_IDS = 500;
+const MAX_EVENT_IDS = 500;
 const MAX_FEEDBACK_QUEUE = 500;
 const MAX_RULES_LOG = 30;
 /** A longer gap between two SDK calls is a break, not play. A chosen value, not measured. */
@@ -425,11 +426,10 @@ export function createAdaptiveMonetization(
     return base;
   };
 
-  let gameRulesMemo: MonetizationPolicy | null = null;
-  /** The game's own rules, built once: what the comparison group and every player under a shadow policy keep. */
-  const gameRules = (): MonetizationPolicy => (gameRulesMemo ??= baselinePolicy());
+  /** The game's own rules: what the comparison group and every player under a shadow policy keep. */
+  const gameRules = baselinePolicy();
 
-  let activePolicy: MonetizationPolicy = baselinePolicy();
+  let activePolicy = gameRules;
 
   function resolveStorage() {
     if (options.storage !== undefined) return options.storage;
@@ -550,12 +550,8 @@ export function createAdaptiveMonetization(
       state.policyHistory = state.policyHistory.slice(-MAX_HISTORY);
     }
     if (state.rulesLog.length > MAX_RULES_LOG) state.rulesLog = state.rulesLog.slice(-MAX_RULES_LOG);
-    if (state.claimedTransactionIds.length > MAX_DEDUP_IDS) {
-      state.claimedTransactionIds = state.claimedTransactionIds.slice(-MAX_DEDUP_IDS);
-      claimedTxSet = new Set(state.claimedTransactionIds);
-    }
-    if (state.emittedEventIds.length > MAX_DEDUP_IDS) {
-      state.emittedEventIds = state.emittedEventIds.slice(-MAX_DEDUP_IDS);
+    if (state.emittedEventIds.length > MAX_EVENT_IDS) {
+      state.emittedEventIds = state.emittedEventIds.slice(-MAX_EVENT_IDS);
       emittedEventSet = new Set(state.emittedEventIds);
     }
     const st = resolveStorage();
@@ -979,18 +975,14 @@ export function createAdaptiveMonetization(
       }
     }
     const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
-    const exploreProb = clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9);
-    // The logged chance is the chance of getting this arm by either path, because learning pools players by arm.
-    // Every arm can come from explore; the best arm also comes from exploit.
-    const chanceOf = (arm: PolicyArm): number => round4(Math.max(
-      0.001,
-      nonHoldoutMass * (exploreProb / arms.length + (arm === bestArm ? 1 - exploreProb : 0)),
-    ));
-    if (arms.length > 1 && random() < exploreProb) {
+    const exploreProb = arms.length > 1 ? clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9) : 0;
+    // The logged chance is that of this draw of this arm. The 2 draws of one arm are 2 treatments:
+    // only `exploit` refuses an ad.
+    if (random() < exploreProb) {
       const arm = arms[Math.floor(random() * arms.length)];
-      return { treatment: 'explore', arm, propensity: chanceOf(arm) };
+      return { treatment: 'explore', arm, propensity: round4(Math.max(0.001, (nonHoldoutMass * exploreProb) / arms.length)) };
     }
-    return { treatment: 'exploit', arm: bestArm, propensity: chanceOf(bestArm) };
+    return { treatment: 'exploit', arm: bestArm, propensity: round4(nonHoldoutMass * (1 - exploreProb)) };
   }
 
   /** How careful the policy is with one player: above 1 when ads may drive them away or they are a likely payer,
@@ -1030,8 +1022,8 @@ export function createAdaptiveMonetization(
     }
   }
 
-  /** Factor on the game's starter numbers for one player. Standard mode, a shadow policy, the comparison group and
-   * a policy with no starter part keep the game's numbers. */
+  /** Factor on the game's starter numbers for one player. A shadow policy, the comparison group (all of standard
+   * mode) and a policy with no starter part keep the game's numbers. */
   function starterFactor(
     state: StoredMonetizationState,
     policy: MonetizationPolicy,
@@ -1039,7 +1031,7 @@ export function createAdaptiveMonetization(
     arm: PolicyArm,
     estimates: MonetizationEstimates,
   ): number {
-    if (mode === 'standard' || policy.mode !== 'active' || treatment === 'holdout' || !policy.starter) return 1;
+    if (policy.mode !== 'active' || treatment === 'holdout' || !policy.starter) return 1;
     // The factor holds for one level of one session, so a rule cannot switch back and forth while the player is in it.
     const key = `${policy.revision}|${arm.id}|${state.level}|${sessionStartedAt}`;
     if (starterFactorMemo?.key !== key) {
@@ -1059,12 +1051,12 @@ export function createAdaptiveMonetization(
     const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
     // The rules the policy gives this player. The comparison group keeps the game's own rules, so a policy
     // cannot move the side it is measured against.
-    const assigned = treatment === 'holdout' ? gameRules() : policy;
+    const assigned = treatment === 'holdout' ? gameRules : policy;
     // The rules in force. A shadow policy only watches: every player keeps the game's own rules under it.
-    const live = policy.mode === 'active' ? assigned : gameRules();
+    const live = policy.mode === 'active' ? assigned : gameRules;
     const factor = starterFactor(state, policy, treatment, arm, estimates);
     // Only the policy's own rules pace by player. The game's rules keep their plain gap.
-    const policyCooldownMs = assigned === policy
+    const policyCooldownMs = treatment !== 'holdout'
       ? computeDynamicCooldownMs(policy, arm, estimates)
       : assigned.pacing.baseInterstitialCooldownMs;
     const cooldownMs = live === assigned ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
@@ -1498,6 +1490,10 @@ export function createAdaptiveMonetization(
     // Infer silent post-ad exit from previous session via persisted heartbeat & next launch
     if (state.pendingExposure && t - state.pendingExposure.lastHeartbeatAt >= activePolicy.guardrails.abandonWindowMs) {
       resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
+    } else if (state.pendingExposure && state.pendingExposure.backgroundedAt !== null) {
+      // The phone ended the game in the background, and the player is back soon enough to count as a resume.
+      state.pendingExposure.backgroundedAt = null;
+      state.pendingExposure.cameBack = true;
     }
 
     if (state.lastSessionStartAt !== null && t > state.lastSessionStartAt) {
@@ -1556,12 +1552,11 @@ export function createAdaptiveMonetization(
 
   function onAppBackground(): void {
     const t = now();
-    // Critical: distinguish ad overlay focus loss from genuine player exit!
-    if (adOverlayActive || (adOverlayClosedAt !== null && t - adOverlayClosedAt <= OVERLAY_DISMISS_GRACE_MS)) {
-      return;
-    }
     const state = loadState();
-    if (state.pendingExposure && t - state.pendingExposure.overlayClosedAt <= activePolicy.guardrails.postAdObservationWindowMs) {
+    // Critical: distinguish ad overlay focus loss from genuine player exit!
+    const causedByAd = adOverlayActive || (adOverlayClosedAt !== null && t - adOverlayClosedAt <= OVERLAY_DISMISS_GRACE_MS);
+    if (!causedByAd && state.pendingExposure &&
+      t - state.pendingExposure.overlayClosedAt <= activePolicy.guardrails.postAdObservationWindowMs) {
       state.pendingExposure.backgroundedAt = t;
     }
     // Saved every time: the phone may end the game in the background, and the play time must survive.
@@ -1570,12 +1565,12 @@ export function createAdaptiveMonetization(
   }
 
   function onAppResume(): void {
-    if (adOverlayActive) return;
-    const state = loadState();
     const t = now();
-    // Time in the background is not play time.
+    // Time in the background is not play time, during an ad too.
     inBackground = false;
     playClockAt = t;
+    if (adOverlayActive) return;
+    const state = loadState();
     // A guess, not measured: phones may keep the app in memory overnight, so a resume can be a return.
     if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);
     if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null) return;

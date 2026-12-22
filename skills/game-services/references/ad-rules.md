@@ -30,7 +30,7 @@ An example. Choose the game's own numbers.
 - A level rule holds while the player's level is at or below its number.
 - Interstitials start once the level rule and the play-time rule have both passed.
 - Play time is the time between calls to the package. A gap over 10 minutes does not count.
-  Time between `onAppBackground` and `onAppResume` does not count either, even when a timer still sends heartbeats.
+  Time between `onAppBackground` and `onAppResume` does not count either, during an ad too, even when a timer still sends heartbeats.
 
 | `mode` | Who decides |
 |---|---|

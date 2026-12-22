@@ -926,29 +926,33 @@ test('the comparison group keeps the game\'s own rules under a policy in use', a
   );
 });
 
-test('players on the same arm log the same chance, whichever draw gave it', () => {
+test('each draw of an arm logs its own chance, because only the learned draw refuses an ad', () => {
   const { ads, schema } = mods;
   const nowMs = 1_700_000_000_000;
   const rand = seededRandom(5);
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
-  const policy = { ...base, revision: 'rev-groups', experiment: { ...base.experiment, holdoutRate: 0.3, explorationRate: 0.3 } };
+  // A bar no estimate reaches: the learned draw refuses every ad, and the explore draw of the same arm does not.
+  const policy = {
+    ...base, revision: 'rev-pairs',
+    experiment: { ...base.experiment, holdoutRate: 0.3, explorationRate: 0.3 },
+    pacing: { ...base.pacing, minNetLtvUtility: 0.01 },
+  };
   const chances = new Map();
-  const draws = new Set();
-  // New players are alike, so one arm is the best for all of them.
+  const allowed = new Map();
   for (let p = 0; p < 300; p += 1) {
     const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs, random: rand });
     assert.equal(engine.applyRemotePolicy(policy, { immediate: true }).ok, true);
     const d = engine.evaluateInterstitial('level_complete');
-    const group = d.treatment === 'holdout' ? 'holdout' : d.armId;
-    chances.set(group, (chances.get(group) ?? new Set()).add(d.propensity));
-    draws.add(`${d.treatment}:${d.armId}`);
+    const pair = `${d.treatment}:${d.armId}`;
+    chances.set(pair, (chances.get(pair) ?? new Set()).add(d.propensity));
+    allowed.set(pair, engine.getRulesView().interstitial.allowedByModel);
   }
-  const best = [...draws].find((d) => d.startsWith('exploit:')).slice('exploit:'.length);
-  assert.ok(draws.has(`explore:${best}`), `no explore draw of ${best}: ${[...draws].join(' ')}`);
-  // The comparison group and the 3 arms each log one chance, and the 4 chances add up to 1.
-  const logged = [...chances.values()].map((set) => [...set]);
-  assert.deepEqual(logged.map((values) => values.length), [1, 1, 1, 1], JSON.stringify([...chances.keys()].map((k, i) => [k, logged[i]])));
-  assert.equal(Math.round(logged.flat().reduce((sum, chance) => sum + chance, 0) * 1000), 1000);
+  const best = [...chances.keys()].find((pair) => pair.startsWith('exploit:')).slice('exploit:'.length);
+  assert.deepEqual([allowed.get(`exploit:${best}`), allowed.get(`explore:${best}`)], [false, true]);
+  // The comparison group, 3 explore draws and the learned draw: each logs one chance, and the 5 add up to 1.
+  assert.deepEqual([...chances.values()].map((set) => set.size), [1, 1, 1, 1, 1], [...chances.keys()].join(' '));
+  assert.deepEqual([...chances.get(`explore:${best}`), ...chances.get(`exploit:${best}`)], [0.1, 0.4]);
+  assert.equal(Math.round([...chances.values()].flatMap((set) => [...set]).reduce((sum, chance) => sum + chance, 0) * 1000), 1000);
 });
 
 test('a player who comes back from a short background and stays is not left as a quit', async () => {
@@ -1185,4 +1189,72 @@ test('a session that ends long after an ad is not called a quit at the next laun
   assert.deepEqual(await outcomeAfter(() => {}), ['resumed_action']);
   // A player who left the game 5 s after the ad and never came back is still a quit.
   assert.deepEqual(await outcomeAfter((m) => { nowMs += 5_000; m.onAppBackground(); }), ['inferred_post_ad_quit']);
+});
+
+test('a purchase counts once, also when it is replayed after 500 later ones and a restart', () => {
+  const { ads } = mods;
+  const storage = memoryStorage();
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => 1_700_000_000_000 });
+  const buy = (engine, n) => engine.recordPurchase({
+    transactionId: `tx-${n}`, sku: 'coins_small', productKind: 'consumable', revenueUsd: 1, revenueSource: 'real',
+  }).deduplicated;
+  const engine = start();
+  for (let n = 0; n <= 500; n += 1) assert.equal(buy(engine, n), false);
+  assert.deepEqual([buy(engine, 0), buy(start(), 0), buy(start(), 501)], [true, true, false]);
+});
+
+test('time away from the game during an ad adds no play time', () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs, random: seededRandom(3) });
+  const heartbeats = (minutes) => {
+    for (let i = 0; i < minutes * 4; i += 1) {
+      nowMs += 15_000;
+      engine.recordHeartbeat();
+    }
+  };
+  const playTime = () => engine.getRulesView().playTimeMin;
+  engine.recordSessionStart();
+  heartbeats(1);
+  // The player leaves while the ad is open and comes back to the ad.
+  engine.beginAdOverlay();
+  engine.onAppBackground();
+  heartbeats(3);
+  engine.onAppResume();
+  engine.endAdOverlay();
+  heartbeats(1);
+  assert.equal(playTime(), 2);
+  // The ad closes while the player is away.
+  engine.beginAdOverlay();
+  engine.onAppBackground();
+  heartbeats(3);
+  engine.endAdOverlay();
+  heartbeats(3);
+  engine.onAppResume();
+  heartbeats(1);
+  assert.equal(playTime(), 3);
+});
+
+test('a player who starts the game again soon after an ad and stays is not left without a result', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const start = () => {
+    const runtime = ads.createFakeAds(baseConfig, { storage, now: () => nowMs, random: () => 0.5, adBridge: adBridgeWith(async () => true) });
+    runtime.monetization.recordSessionStart();
+    return runtime;
+  };
+  const first = start();
+  first.setLevel(10);
+  nowMs += 60_000;
+  await first.showInterstitial('level_complete');
+  nowMs += 5_000;
+  first.monetization.onAppBackground();
+  // The phone ends the game in the background. The player opens it 10 s later and stays.
+  nowMs += 10_000;
+  const second = start();
+  nowMs += 60_000;
+  second.monetization.recordHeartbeat();
+  const outcome = second.monetization.getFeedbackQueue().find((e) => e.type === 'ad_outcome');
+  assert.deepEqual([outcome?.outcome, outcome?.inferredBy], ['brief_background_resumed', 'resume']);
 });
