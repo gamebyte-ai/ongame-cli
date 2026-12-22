@@ -108,7 +108,7 @@ The id takes 6 to 128 letters, digits, `.`, `_`, `:` or `-`. The call returns `f
 - `const events = await monetization.flushFeedback()` returns the waiting events and empties the queue.
   Send them to your server after each level and when the app goes to the background.
   The queue lives in memory and keeps the newest 500 events. Events not flushed before the page closes are lost.
-  Keep a batch your server did not accept and send it again. The learning counts an `eventId` once.
+  Keep a batch your server did not accept and send it again. Each event carries an `eventId`, so your server can count it once.
 - For `adaptive` mode set `monetization.policyEndpoint` to a relative or `https:` address.
   The package asks it for rules at the first start, at each session start, at level milestones, after a `real` purchase
   and after a player left on an ad. The rules cap how often it asks. The game never waits for the answer.
@@ -132,25 +132,7 @@ Use it for a developer panel.
 | `estimates` | The numbers the rules computed for this player |
 | `log` | The last 30 changes of this player's rules, oldest first |
 
-## 8. Server side, for `adaptive` mode
-
-The helpers are in `skills/game-services/monetization/`. They run on your server, never in the game.
-
-1. `createPolicyEndpoint({ verifyAuth, ownerBoundsByGame, synthesizePolicy, modelBudget })` in `policy-endpoint.ts`.
-   `verifyAuth(token, request)` is required and returns `{ ok }`. Installed games send no token, so it gets `null`.
-   Pass each request to `handleRequest({ body, authorization })` and return its `status` and `body`.
-   Give every `synthesizePolicy` answer its own revision name. The endpoint drops an answer under a used name.
-2. Store every event the games send.
-3. On a schedule, call `proposePolicyUpdate(currentPolicy, events, { now, ownerBounds })` from `learning-loop.ts`.
-   - `promote`: `endpoint.publishPolicy(proposal.candidatePolicy, { actor, reason })`. Check its `ok`.
-     It refuses an expired policy and a revision name used before, `v1-baseline` included.
-     A phone that reports a name is told nothing changed, so changed rules need a new name.
-   - `rollback`: `endpoint.rollbackPolicy(gameId, { actor, reason })`.
-     It returns to the newest earlier rules your limits still allow, or to the starting rules.
-   - `hold`: change nothing.
-4. `ownerBoundsByGame` holds the limits no learned rules may pass. Set them per game.
-
-## 9. Check your work
+## 8. Check your work
 
 - Type-check and build the game.
 - Start a new save. `getRulesView().interstitial.blockedBy` is `starter_ad_free` or `starter_interstitial` while a starter rule holds.
