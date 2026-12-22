@@ -79,7 +79,14 @@ function validateLiveops(liveops) {
 }
 
 const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
-const isRelativeOrHttpsUrl = v => typeof v === 'string' && !/^(?!https:)[a-z]+:/i.test(v);
+// Read the way fetch reads it, so "//host", " http://host" and "/\host" count as the address they lead to.
+const URL_BASE = 'https://game.invalid';
+const isRelativeOrHttpsUrl = v => {
+  if (typeof v !== 'string') return false;
+  let url;
+  try { url = new URL(v, URL_BASE); } catch { return false; }
+  return url.protocol === 'https:' && (url.origin === URL_BASE || /^https:\/\//i.test(v));
+};
 
 function validatePlayerProfile(profile) {
   if (!isPlainObject(profile)) throw Error('playerProfile must be an object');

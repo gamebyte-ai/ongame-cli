@@ -189,9 +189,14 @@ export function evaluateMonetizationFeedback(
 ): PolicyEvaluationReport {
   const rollbackThreshold = clamp(options.rollbackThreshold ?? 0.08, 0.01, 0.5);
   const now = options.now ?? Date.now();
-  // Another policy's results say nothing about this one. Late events may carry no revision.
-  const ofThisPolicy = (evt: MonetizationFeedbackEvent): boolean =>
-    !('policyRevision' in evt) || evt.policyRevision === undefined || evt.policyRevision === policy.revision;
+  // Another policy's results say nothing about this one. Two policies of one game can share a
+  // revision name, so the id counts too. Late events may carry neither.
+  const ofThisPolicy = (evt: MonetizationFeedbackEvent): boolean => {
+    const id = ('policyId' in evt ? evt.policyId : undefined)
+      ?? ('attributedPolicyId' in evt ? evt.attributedPolicyId : undefined);
+    const revision = 'policyRevision' in evt ? evt.policyRevision : undefined;
+    return (id === undefined || id === policy.policyId) && (revision === undefined || revision === policy.revision);
+  };
   const seen = new Set<string>();
   const gameEvents: MonetizationFeedbackEvent[] = [];
   /** The latest moment each player can have installed: the oldest sign of them, under any policy. */

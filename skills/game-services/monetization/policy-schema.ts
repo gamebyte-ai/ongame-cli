@@ -1154,7 +1154,11 @@ export function createBoundedBaselinePolicy(
   return base;
 }
 
-/** Two distinct starter game profiles for testing and owner onboarding. */
+/**
+ * Two distinct starter game profiles for testing and owner onboarding.
+ * Each has its own revision name. A phone on its built-in rules reports `v1-baseline`,
+ * and the server answers "nothing changed" to a phone that reports the published name.
+ */
 export function createProfiledBaselinePolicy(
   gameId: string,
   profile: GameProfilePreset,
@@ -1165,6 +1169,7 @@ export function createProfiledBaselinePolicy(
     return {
       ...base,
       policyId: options.policyId ?? `${gameId}:iaa-hybrid-v1`,
+      revision: options.revision ?? 'v1-iaa-hybrid',
       reason: options.reason ?? 'profile_iaa_hybrid_puzzle',
       objective: {
         iapWeight: 0.85,
@@ -1191,6 +1196,7 @@ export function createProfiledBaselinePolicy(
   return {
     ...base,
     policyId: options.policyId ?? `${gameId}:iap-midcore-v1`,
+    revision: options.revision ?? 'v1-iap-midcore',
     reason: options.reason ?? 'profile_iap_heavy_midcore',
     objective: {
       iapWeight: 2.2,

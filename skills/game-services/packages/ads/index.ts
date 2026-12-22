@@ -738,6 +738,8 @@ export function createAdaptiveMonetization(
       return { ok: false, errors: ['policy expired'] };
     }
     if (state.bucket >= check.value.rolloutPercent) {
+      // The server moved on to this policy, so one that was still waiting is no longer wanted.
+      discardPendingPolicy();
       return { ok: true };
     }
     if (optionsApply.immediate) {

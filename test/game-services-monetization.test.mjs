@@ -650,10 +650,14 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
       () => install(root, { ...cfg, monetization: { ...cfg.monetization, apiKey: 'secret-leak' } }, ['ads']),
       /unsupported monetization field: apiKey/,
     );
-    assert.throws(
-      () => install(root, { ...cfg, monetization: { ...cfg.monetization, policyEndpoint: 'http://insecure.invalid/p' } }, ['ads']),
-      /relative or https url/,
-    );
+    // fetch reads "//host", a leading space and "/\host" as another address, so the installer does too.
+    for (const policyEndpoint of ['http://insecure.invalid/p', '//insecure.invalid/p', ' http://insecure.invalid/p', '/\\insecure.invalid/p']) {
+      assert.throws(
+        () => install(root, { ...cfg, monetization: { ...cfg.monetization, policyEndpoint } }, ['ads']),
+        /relative or https url/,
+        policyEndpoint,
+      );
+    }
     // The children mode is gone, and starter rules take whole levels inside their limits
     assert.throws(
       () => install(root, { ...cfg, monetization: { ...cfg.monetization, audience: 'children' } }, ['ads']),
@@ -1090,8 +1094,34 @@ test('a second server rollback never returns to a policy that already failed', (
 test('the learning loop ignores results of other policies', () => {
   const { schema, learning } = mods;
   const policy = schema.createBaselinePolicy('adaptive-fixture', { now: 1_700_000_000_000 });
-  const events = cohortEvents({ ...policy, revision: 'rev-old' }, [{ armId: 'balanced', treatment: 'holdout', users: 30 }]);
-  assert.equal(learning.evaluateMonetizationFeedback(policy, events).uniqueUsers, 0);
+  const group = [{ armId: 'balanced', treatment: 'holdout', users: 30 }];
+  const users = (stamp) => learning.evaluateMonetizationFeedback(policy, cohortEvents({ ...policy, ...stamp }, group)).uniqueUsers;
+  assert.equal(users({}), 30);
+  assert.equal(users({ revision: 'rev-old' }), 0);
+  // Two policies of one game can share a revision name. The id tells them apart.
+  assert.equal(users({ policyId: 'adaptive-fixture:other' }), 0);
+  // A day-1 return names its policy in `attributedPolicyId`.
+  const returned = (attributedPolicyId) => learning.evaluateMonetizationFeedback(policy, [{
+    eventId: 'ret-1', type: 'return_observation', gameId: policy.gameId, installId: 'p1', at: policy.issuedAt,
+    dayBucket: 1, returned: true, attributedPolicyId, policyRevision: policy.revision,
+  }]).deduplicatedEvents;
+  assert.deepEqual([returned(policy.policyId), returned('adaptive-fixture:other')], [1, 0]);
+});
+
+test('a published starter profile reaches a phone that still runs on its built-in rules', async () => {
+  const { ads, schema, endpoint } = mods;
+  const nowMs = 1_700_000_000_000;
+  for (const profile of ['iaa_hybrid_puzzle', 'iap_heavy_midcore']) {
+    const ep = endpoint.createPolicyEndpoint({ now: () => nowMs, verifyAuth: () => ({ ok: true }) });
+    const published = schema.createProfiledBaselinePolicy('adaptive-fixture', profile, { now: nowMs });
+    assert.equal(ep.publishPolicy(published, { actor: 'owner', reason: 'test' }).ok, true);
+    const phone = ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(), now: () => nowMs,
+      policyFetcher: async (request) => (await ep.handleRequest({ body: request, authorization: 'Bearer session' })).body,
+    });
+    await phone.requestPolicySync('session_start', { force: true });
+    assert.equal(phone.getPolicyState().pending?.policyId, published.policyId, profile);
+  }
 });
 
 test('standard mode gives every player the game\'s own starter rules and the plain ad gap', async () => {
@@ -1604,6 +1634,27 @@ test('a waiting policy the server took back is never put into use', async () => 
   await engine.requestPolicySync('session_start', { force: true });
   assert.equal(engine.getPolicyState().pending.revision, 'rev-withdrawn');
   // The server went back to the policy in use before this phone made its next decision.
+  await engine.requestPolicySync('session_start', { force: true });
+  assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, 'rev-kept');
+  // The next start of the game does not load it either.
+  assert.equal(start().getPolicyState().active.revision, 'rev-kept');
+});
+
+test('a waiting policy is dropped when the server replaces it with one this player is left out of', async () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const answers = [
+    { status: 'ok', policy: { ...base, revision: 'rev-replaced' } },
+    { status: 'ok', policy: { ...base, revision: 'rev-for-few', rolloutPercent: 10 } },
+  ];
+  // random 0.5 puts this phone outside the first 10 percent.
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, random: () => 0.5, policyFetcher: async () => answers.shift() });
+  const engine = start();
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-kept' }, { immediate: true }).ok, true);
+  await engine.requestPolicySync('session_start', { force: true });
+  assert.equal(engine.getPolicyState().pending.revision, 'rev-replaced');
   await engine.requestPolicySync('session_start', { force: true });
   assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, 'rev-kept');
   // The next start of the game does not load it either.
