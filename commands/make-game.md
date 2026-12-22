@@ -303,7 +303,7 @@ new game and in a change to a finished one:
   end card (`v_332x520b`) includes Juicy Sort climbing-rocket/willow fireworks, always 3 bright stars on win (never 1
   or 2 dimmed stars), a balanced 6-coin multi-bounce pile with randomized animated sparkle glints (never static
   painted sparkles), live coin counter tally, pooled coin-to-HUD-pill flight with rapid pitir-pitir collect SFX +
-  punchy pill scale/glow impact, and early direct-next (`Continue`, levels 1–9) -> `Claim`-to-Home (level 10+) flow.
+  punchy pill scale/glow impact, and early direct-next (`Continue`, levels 1–11) -> `Claim`-to-Home (level 12+) flow.
   Run `node <pluginRoot>/skills/soft-launch-end-card/apply.mjs {gameDir}` for every soft-launch gamelabs web game.
 - the in-game DEV testing panel — `skills/dev-panel/SKILL.md`: draggable DEV tab with level jump, win/lose, speed
   slider, resources, game-specific hooks and two-tap save wipe, enabled in dev and web preview builds and stripped from
@@ -426,9 +426,9 @@ interstitial as its own animated screen BEFORE the end card (never crammed into 
 band. Always award 3 bright stars on win with crisp cleanly cut high-res star assets (never 1 or 2 dimmed stars), show
 a balanced 6-coin pile with real animated sparkles (never static painted sparkles), and fly collected coins to the
 top-left HUD coin pill with sparkles, rapid pitir-pitir `coin-hit-hud` SFX, light haptics, and punchy scale + radial
-glow impact on the pill. Show no lobby at all through level 9: launch opens the
+glow impact on the pill. Show no lobby at all through level 11: launch opens the
 current level, each win goes directly to the next (`Continue`), and in-level Settings shows `Retry`, never `Quit`.
-From level 10, `Claim` collects coins and returns to Home (`skills/game-design/ui-ux-standards.md` sections 7 and 8). Use a broken-heart visual on Fail/Lose screens. Freeze
+From level 12, `Claim` collects coins and returns to Home (`skills/game-design/ui-ux-standards.md` sections 7 and 8). Use a broken-heart visual on Fail/Lose screens. Freeze
 the win celebration at its peak and look at the frame before calling it done. When `knowledge_get` is available,
 `pattern:celebration-and-reward-art` has the layers and checks.
 Light rays behind the end card fade from bright at the centre to transparent at the edge: fill them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code. Every earned star and coin on the end card sparkles at random with

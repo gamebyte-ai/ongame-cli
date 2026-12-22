@@ -312,9 +312,9 @@ export class StudioHudFx extends PIXI.Container {
 
 /** Cube Land progression rule: the lobby stays closed through `STUDIO_DIRECT_NEXT_UNTIL_LEVEL`, so each win goes
  *  straight to the next level. After it, tapping Claim collects coins and returns to Home.
- *  Cube Land still has no lobby at level 9 (observed); its exact opening level is not known. */
+ *  11 is Cube Land's own number: its `MainMenuLevel` is 12, the first level with a lobby (read from the 0.6.9 build). */
 export type StudioWinFlowMode = 'direct-next' | 'claim-to-home';
-export const STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9;
+export const STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 11;
 
 export function resolveStudioWinFlow(
   level: number,

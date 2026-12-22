@@ -143,8 +143,8 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "3924dac1d24c0d11a02ebccee714a80d1095baf1747db5e1b0b4f50e3a22381b",
-      "bytes": 59154,
+      "sha256": "2ff5644f7590951995bc62bc412e144682b2f5ebe3c44c0c0eab07dccd4ba895",
+      "bytes": 59155,
       "lines": 589
     },
     "phases/research": {
@@ -178,8 +178,8 @@
       "lines": 104
     },
     "soft-launch-end-card": {
-      "sha256": "39d68c0161b4e9fa42c20ec2bd8da0a448900244e8f83dc6493c657d502aee5a",
-      "bytes": 14155,
+      "sha256": "e56d938e7a63788d51c45a933672d21f002530b2025730299e5e9a82f7c542fa",
+      "bytes": 14157,
       "lines": 173
     },
     "store-build": {
@@ -213,8 +213,8 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "9b06a2ccdf704ad769be22d4827e56ba28ce7d347e9e854f144b7d70379b5722",
-      "bytes": 20556,
+      "sha256": "e0a93f5307c9897b20ebd1f212073928b4e26a64381ad550c0bd3498929f08ae",
+      "bytes": 20560,
       "lines": 257
     },
     "terrain": {

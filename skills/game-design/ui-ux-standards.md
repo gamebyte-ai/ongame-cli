@@ -113,14 +113,14 @@ the same visual or UX fixes across games.
   leave, and a lobby full of locked features says nothing to them yet.
 - **One switch decides everything.** Keep one lobby-open level in config and ask one function for it:
   `isStudioLobbyOpen(currentLevel)` in `src/shell/studioScreens.ts`. Never test the level separately on each screen.
-  The default keeps the lobby closed through level 9 (`STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9`): *observed*, Cube Land
-  still has no lobby at level 9. Its exact opening level is not known, so 9 is a floor. Opening ours at level 10
-  is our choice, not a Cube Land value. A game that tunes it keeps its number in one config constant and passes that constant as
+  The default keeps the lobby closed through level 11 (`STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 11`), as Cube Land does:
+  its code holds one number, `MainMenuLevel = 12` (read from the 0.6.9 build), and opens the lobby when the
+  player's current level reaches it. A game that tunes it keeps its number in one config constant and passes that constant as
   `directNextUntilLevel` to every `isStudioLobbyOpen` call, the Win and Fail cards and the end card.
 
-- The table is *observed* in Cube Land, except the music row and the level numbers, which are our choice.
+- The table is *observed* in Cube Land, except the music row, which is our choice.
 
-| moment | lobby closed (levels 1–9) | lobby open (level 10+) |
+| moment | lobby closed (levels 1–11) | lobby open (level 12+) |
 |---|---|---|
 | App launch, first or returning | Straight into the current level | Lobby |
 | Win button | `Continue`: next level | `Claim`: coins to the HUD, then the lobby |
@@ -148,6 +148,7 @@ the same visual or UX fixes across games.
 
 | what | when |
 |---|---|
+| Lobby | From level 12 (section 7) |
 | In-level boosters | One each at 4, 6, 8, 10 and 12 |
 | Pre-level boosters | 20 and 25 |
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |

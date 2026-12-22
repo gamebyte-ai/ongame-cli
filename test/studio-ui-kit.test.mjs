@@ -324,16 +324,16 @@ test('Bead Bay starter theme and Juicy Sort celebration VFX install cleanly and 
 test('studio-ui-kit defaults: separate Amazing interstitial, always 3 stars, StudioCoinFly, Claim-to-Home, broken-heart fail, and Dev tab', async () => {
   const { theme, celeb, navSkin, screens } = await loadKitRuntime('kit-ux-defaults');
 
-  // Early direct-next (levels 1..9) -> Claim-to-Home (level 10+)
-  assert.equal(screens.STUDIO_DIRECT_NEXT_UNTIL_LEVEL, 9);
+  // Early direct-next (levels 1..11) -> Claim-to-Home (level 12+)
+  assert.equal(screens.STUDIO_DIRECT_NEXT_UNTIL_LEVEL, 11);
   assert.equal(screens.resolveStudioWinFlow(1), 'direct-next');
-  assert.equal(screens.resolveStudioWinFlow(9), 'direct-next');
-  assert.equal(screens.resolveStudioWinFlow(10), 'claim-to-home');
+  assert.equal(screens.resolveStudioWinFlow(11), 'direct-next');
+  assert.equal(screens.resolveStudioWinFlow(12), 'claim-to-home');
   assert.equal(screens.studioWinCtaLabel('direct-next'), theme.STUDIO_COPY.continue);
   assert.equal(screens.studioWinCtaLabel('claim-to-home'), theme.STUDIO_COPY.claim);
 
   // Separate Amazing! interstitial plays before end-card layer opens
-  const win = new screens.StudioResultCard('win', {}, { level: 10, reward: 60, stars: 1 });
+  const win = new screens.StudioResultCard('win', {}, { level: 12, reward: 60, stars: 1 });
   win.resize(390, 844);
   const shout = win.children.find((c) => c.label === 'studio-celebration-shout');
   const cardLayer = win.children.find((c) => c.label === 'studio-result-card-layer');
@@ -391,8 +391,8 @@ test('studio-ui-kit defaults: separate Amazing interstitial, always 3 stars, Stu
 
 test('while the lobby is closed, Settings offers Retry instead of Quit and the Fail card has no way out to Home', async () => {
   const { screens, popups } = await loadKitRuntime('kit-no-lobby');
-  assert.equal(screens.isStudioLobbyOpen(9), false);
-  assert.equal(screens.isStudioLobbyOpen(10), true);
+  assert.equal(screens.isStudioLobbyOpen(11), false);
+  assert.equal(screens.isStudioLobbyOpen(12), true);
   assert.equal(screens.isStudioLobbyOpen(5, 4), true, 'a game can set its own level');
 
   const taps = [];
@@ -424,7 +424,7 @@ test('while the lobby is closed, Settings offers Retry instead of Quit and the F
     card.resize(360, 640);
     return card;
   };
-  const early = failCard({ level: 9 }), late = failCard({ level: 10 }), noLevel = failCard({});
+  const early = failCard({ level: 11 }), late = failCard({ level: 12 }), noLevel = failCard({});
   assert.equal(early.close, undefined, 'no close button before the lobby opens');
   assert.ok(late.close && noLevel.close, 'close button stays once the lobby is open, or with no level given');
   assert.equal(late.body.children.length - early.body.children.length, 1, 'the life warning is gone too');

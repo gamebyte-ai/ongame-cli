@@ -505,10 +505,10 @@ test('Juicy Sort climbing-rocket fireworks, standalone Phase 1 Amazing! intersti
   assert.equal(mod.pickSoftLaunchPraise(2), 'Awesome!');
   assert.equal(choreo.COIN_STACK_LAYOUT.length, 6, 'balanced 6-coin pile');
   assert.equal(choreo.resolveSoftLaunchWinFlow(1), 'direct-next');
-  assert.equal(choreo.resolveSoftLaunchWinFlow(9), 'direct-next');
-  assert.equal(choreo.resolveSoftLaunchWinFlow(10), 'claim-to-home');
+  assert.equal(choreo.resolveSoftLaunchWinFlow(11), 'direct-next');
+  assert.equal(choreo.resolveSoftLaunchWinFlow(12), 'claim-to-home');
   assert.equal(choreo.defaultSoftLaunchCtaLabel(2), 'Continue');
-  assert.equal(choreo.defaultSoftLaunchCtaLabel(10), 'Claim');
+  assert.equal(choreo.defaultSoftLaunchCtaLabel(12), 'Claim');
 
   const sfxCues = [];
   const hudImpacts = [];

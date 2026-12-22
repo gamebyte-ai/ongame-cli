@@ -162,7 +162,7 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
     hit area), full-row `70 px` tap targets, curved `"Settings"` header, overhanging raspberry close button,
     no Credits button, action buttons cleanly inset inside the Settings panel (never overflowing during
     breathing or on narrow phones), lobby, in-game (`Continue` + `Quit`) and pre-lobby in-game (`Continue` +
-    `Retry`, levels 1–9; `skills/game-design/ui-ux-standards.md` section 7) modes, and safe localStorage
+    `Retry`, levels 1–11; `skills/game-design/ui-ux-standards.md` section 7) modes, and safe localStorage
     persistence. Never merge Music and SFX into one mute switch (see `skills/game-design/sound.md`).
 - Call `knowledge_get({ key: "pattern:gamelabs-settings" })` and `knowledge_get({ key: "pattern:shell-contract" })`
   for the audio-boot and single-writer rules. If empty, continue with your own judgment.
@@ -269,7 +269,7 @@ improvise a half-version), and continue.
     static painted sparkles), and live coin counter tally; fly coins to the top-left HUD coin pill with trailing
     sparkles, rapid pitir-pitir `coin-hit-hud` SFX, light haptics, and punchy scale + radial glow impact on the pill
     on each hit; advance early levels (1–9, lobby closed) directly to the next level (`Continue`), then switch to
-    `Claim` (collect coins and return to Home) from level 10 onward.
+    `Claim` (collect coins and return to Home) from level 12 onward.
 - **Win and lose are ONE screen with two moods.** Build the card on `template:ui-popup`. Call `knowledge_get({ key: "pattern:shell-contract" })` for the result-card rules. Lose/Fail screens use a crisp broken-heart visual (Mosaic Pop style) instead of celebratory art. If it returns empty, continue with your own judgment.
 - `GameOverView extends PopupView` (`HudLayer.Popup`): scrim + framed panel, final score with a count-up,
   high-score comparison (`StorageService`), celebration on a confirmed win; a loss has distinct non-celebratory feedback.

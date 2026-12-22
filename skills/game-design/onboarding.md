@@ -12,7 +12,7 @@ guided rounds; explain the length instead of inventing four puzzle levels. An un
 resumes its guided progress.
 
 **The lobby opens later than the tutorial ends.** After the guided levels, keep going from level to level with no
-menu until the lobby-open level (default: closed through level 9). A returning player before it launches
+menu until the lobby-open level (default: closed through level 11). A returning player before it launches
 straight into their current level; after it, into the lobby. Settings shows `Retry`, not `Quit`, until then.
 Full rule: `ui-ux-standards.md` section 7. Lobby features such as the shop unlock no earlier than the lobby.
 
