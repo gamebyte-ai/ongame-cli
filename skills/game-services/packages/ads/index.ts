@@ -586,6 +586,11 @@ export function createAdaptiveMonetization(
       countPlayTime(state) < own.interstitialFreeMinutes * 60_000;
   }
 
+  /** An owner has nothing to buy, and a starter rule keeps the offer back for a new player. */
+  function noAdsOffersHidden(state: StoredMonetizationState, own: StarterPolicy): boolean {
+    return hasNoAds() || withinStarterLevels(state, own.noAdsOfferFreeLevels);
+  }
+
   /** The game's starter numbers times one player's factor, inside the game's limits. A rule the game turned off stays off. */
   function scaleStarter(factor: number): StarterPolicy {
     if (factor === 1) return starter;
@@ -1171,8 +1176,7 @@ export function createAdaptiveMonetization(
     const w = policy.pacing.iapOfferPriorityWeights;
     const t = now();
     const sellsNoAds = (o: IapOfferCandidate): boolean => o.category === 'no_ads' || o.includesNoAds === true;
-    // An owner has nothing to buy, and a starter rule keeps the offer back for a new player.
-    const hideNoAds = hasNoAds() || withinStarterLevels(state, own.noAdsOfferFreeLevels);
+    const hideNoAds = noAdsOffersHidden(state, own);
 
     return offers
       .filter((o) => !(hideNoAds && sellsNoAds(o)))
@@ -1785,7 +1789,7 @@ export function createAdaptiveMonetization(
       },
       shop: {
         /** No Ads offers and bundles are hidden for an owner and while the player's `noAdsOfferFreeLevels` rule holds. */
-        noAdsOffersHidden: hasNoAds() || withinStarterLevels(state, ctx.own.noAdsOfferFreeLevels),
+        noAdsOffersHidden: noAdsOffersHidden(state, ctx.own),
       },
       estimates: ctx.estimates,
       log: [...state.rulesLog],
