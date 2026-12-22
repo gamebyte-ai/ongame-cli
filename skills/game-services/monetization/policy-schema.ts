@@ -55,9 +55,13 @@ export const MAX_MODEL_WEIGHT = 6;
 export const MIN_TECHNICAL_COOLDOWN_MS = 5_000;
 /** Upper limit of every starter rule number (levels or minutes). */
 export const MAX_STARTER_VALUE = 100_000;
+/** Limits of the factor a learned policy may put on one player's starter numbers. */
+export const MIN_STARTER_SCALE = 0.25;
+export const MAX_STARTER_SCALE = 4;
 
 export type PlatformKind = 'web' | 'ios' | 'android' | 'unity';
-/** `standard` plays the game's starter rules and its fixed ad spacing. `adaptive` adds the learned policy after them. */
+/** `standard` plays the game's starter rules and its fixed ad spacing for every player.
+ * `adaptive` lets the learned policy decide per player; it may also move the starter numbers per player. */
 export type MonetizationMode = 'standard' | 'adaptive';
 export type RevenueSource = 'real' | 'fake';
 export type PolicyMode = 'active' | 'shadow';
@@ -78,6 +82,8 @@ export interface PolicyArm {
   pacingScale: number;
   cooldownScale: number;
   iapBoost: number;
+  /** Factor on the starter numbers of this arm's players. Left out, 1. */
+  starterScale?: number;
 }
 
 export interface PolicyObjective {
@@ -96,8 +102,9 @@ export interface PolicyExperiment {
   arms: PolicyArm[];
 }
 
-/** A game's own starter rules, set in its config as `monetization.starter`. The client enforces them in both modes;
- * no policy can shorten them. A level rule holds while the player's level is at or below its number. 0 turns a rule off.
+/** A game's own starter rules, set in its config as `monetization.starter`. Standard mode plays these numbers for
+ * every player. Adaptive mode lets the learned policy move them per player (`MonetizationPolicy.starter`).
+ * A level rule holds while the player's level is at or below its number. 0 turns a rule off.
  */
 export interface StarterPolicy {
   /** No ad of any kind, rewarded included. */
@@ -116,6 +123,20 @@ export const DEFAULT_STARTER_POLICY: Readonly<StarterPolicy> = {
   interstitialFreeLevels: 4,
   interstitialFreeMinutes: 0,
 };
+
+/** Adaptive mode: how the learned policy moves a game's starter numbers for one player.
+ * A player's numbers are the game's numbers times a factor inside [MIN_STARTER_SCALE, MAX_STARTER_SCALE].
+ */
+export interface StarterAdaptation {
+  /** Factor for a player with average behaviour. 1 keeps the game's numbers. The learning loop moves it. */
+  scale: number;
+  /** How far a player's own behaviour moves their factor: up when ads may drive them away or they are a likely
+   * payer, down when they tolerate ads. 0 gives every player the same numbers. */
+  playerWeight: number;
+}
+
+/** Decisions a starter rule blocked. The rule is part of the player's arm, so these still count for that arm. */
+export const STARTER_BLOCK_REASONS: ReadonlySet<string> = new Set(['starter_ad_free', 'starter_interstitial']);
 
 export interface PolicyGuardrails {
   sessionWarmupMs: number;
@@ -210,6 +231,8 @@ export interface MonetizationPolicy {
   models: PolicyModels;
   pacing: PolicyPacing;
   reevaluation: PolicyReevaluation;
+  /** Left out, every player keeps the game's starter numbers. */
+  starter?: StarterAdaptation;
   cohorts?: CohortPolicyOverride[];
 }
 
@@ -584,13 +607,15 @@ function isIntRange(value: unknown, min: number, max: number): value is number {
 }
 
 /** Fills a game's starter rules with the defaults. A missing or invalid number keeps its default. */
-export function resolveStarterPolicy(input: Partial<StarterPolicy> = {}): StarterPolicy {
-  const out: StarterPolicy = { ...DEFAULT_STARTER_POLICY };
+export function resolveStarterPolicy(
+  input: Partial<StarterPolicy> = {},
+  defaults: Readonly<StarterPolicy> = DEFAULT_STARTER_POLICY,
+): StarterPolicy {
+  const out: StarterPolicy = { ...defaults };
   for (const key of Object.keys(out) as (keyof StarterPolicy)[]) {
     const value = input[key];
-    if (key === 'interstitialFreeMinutes' ? isFiniteRange(value, 0, MAX_STARTER_VALUE) : isIntRange(value, 0, MAX_STARTER_VALUE)) {
-      out[key] = value;
-    }
+    const valid = key === 'interstitialFreeMinutes' ? isFiniteRange : isIntRange;
+    if (valid(value, 0, MAX_STARTER_VALUE)) out[key] = value;
   }
   return out;
 }
@@ -727,6 +752,7 @@ export function validateMonetizationPolicy(
         if (!isFiniteRange(arm.pacingScale, 0.25, 4)) errors.push(`arm ${arm.id} pacingScale out of range`);
         if (!isFiniteRange(arm.cooldownScale, 0.25, 4)) errors.push(`arm ${arm.id} cooldownScale out of range`);
         if (!isFiniteRange(arm.iapBoost, -1, 2)) errors.push(`arm ${arm.id} iapBoost out of range`);
+        if (arm.starterScale !== undefined && !isFiniteRange(arm.starterScale, 0.5, 2)) errors.push(`arm ${arm.id} starterScale out of range`);
       }
     }
   }
@@ -847,6 +873,19 @@ export function validateMonetizationPolicy(
       errors.push('reevaluation.maxRequestsPerDay must be integer in [1, 100]');
     }
     if (!isFiniteRange(re.ttlMs, 60_000, 604_800_000)) errors.push('reevaluation.ttlMs out of range');
+  }
+
+  // Optional per-player starter numbers
+  const st = input.starter;
+  if (st !== undefined) {
+    if (!isRecord(st)) {
+      errors.push('starter must be an object');
+    } else {
+      if (!isFiniteRange(st.scale, MIN_STARTER_SCALE, MAX_STARTER_SCALE)) {
+        errors.push(`starter.scale must be in [${MIN_STARTER_SCALE}, ${MAX_STARTER_SCALE}]`);
+      }
+      if (!isFiniteRange(st.playerWeight, 0, 2)) errors.push('starter.playerWeight must be in [0, 2]');
+    }
   }
 
   // Optional cohort overrides
@@ -994,8 +1033,8 @@ export function createBaselinePolicy(
       minConfidence: 0.4,
       arms: [
         { id: 'balanced', pacingScale: 1.0, cooldownScale: 1.0, iapBoost: 0 },
-        { id: 'gentle', pacingScale: 0.75, cooldownScale: 1.35, iapBoost: 0.15 },
-        { id: 'assertive', pacingScale: 1.35, cooldownScale: 0.65, iapBoost: -0.05 },
+        { id: 'gentle', pacingScale: 0.75, cooldownScale: 1.35, iapBoost: 0.15, starterScale: 1.25 },
+        { id: 'assertive', pacingScale: 1.35, cooldownScale: 0.65, iapBoost: -0.05, starterScale: 0.75 },
       ],
     },
     guardrails: {
@@ -1094,6 +1133,7 @@ export function createBaselinePolicy(
       maxRequestsPerDay: 10,
       ttlMs,
     },
+    starter: { scale: 1, playerWeight: 1 },
   };
 }
 

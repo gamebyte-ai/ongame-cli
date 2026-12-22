@@ -55,3 +55,6 @@ export function createFakePurchases(settings: StoreConfig, options: {
 }
 
 export const { purchasesReady, products, buy, owns, restorePurchases, onPurchaseCompleted } = createFakePurchases(config);
+
+// The ads package asks this registry who owns No Ads. A purchases bridge that registered first stays.
+(globalThis as { ongamePurchases?: { owns: (entitlement: string) => boolean } }).ongamePurchases ??= { owns };

@@ -6,6 +6,9 @@
  * - Enforces cold-start sample floors, bounded parameter updates, schema validation, and automatic rollback checks.
  */
 import {
+  MAX_STARTER_SCALE,
+  MIN_STARTER_SCALE,
+  STARTER_BLOCK_REASONS,
   clamp,
   isPostAdQuitOutcome,
   createBoundedBaselinePolicy,
@@ -238,9 +241,11 @@ export function evaluateMonetizationFeedback(
     return firstRollup.get(evt.installId);
   }
 
-  // Pass 1: only decisions no guardrail blocked put a player in an arm
+  // Pass 1: a decision puts a player in an arm unless a guardrail blocked it.
+  // A starter rule is part of the arm, so a player it still holds back counts for that arm too.
   for (const evt of events) {
-    if (evt.type !== 'monetization_decision' || evt.guardrailBlocked) continue;
+    if (evt.type !== 'monetization_decision') continue;
+    if (evt.guardrailBlocked && !STARTER_BLOCK_REASONS.has(evt.guardrailBlocked)) continue;
     armByDecision.set(evt.decisionId, evt);
     ensureUser(evt.installId, evt);
     if (evt.treatment === 'holdout') continue;
@@ -513,6 +518,16 @@ export function proposePolicyUpdate(
   const payerStep = iapShare > 0.35 ? 0.15 * lr : -0.05 * lr;
   const updatedPayerProtection = round4(clamp(currentPolicy.pacing.payerProtectionStrength + payerStep, 0, 2));
 
+  // Move every player's starter numbers toward the winning arm's: a winner that waits longer lengthens them.
+  const updatedStarter = currentPolicy.starter && {
+    ...currentPolicy.starter,
+    scale: round4(clamp(
+      currentPolicy.starter.scale * (1 + ((winningArm.starterScale ?? 1) - 1) * lr),
+      MIN_STARTER_SCALE,
+      MAX_STARTER_SCALE,
+    )),
+  };
+
   const nextRevision = options.nextRevision ?? `${currentPolicy.revision}-learn-${t.toString(36)}`;
   const rawCandidate: MonetizationPolicy = {
     ...currentPolicy,
@@ -540,6 +555,7 @@ export function proposePolicyUpdate(
         adDoseWeight: round4(targetDoseWeight),
       },
     },
+    ...(updatedStarter ? { starter: updatedStarter } : {}),
   };
 
   const check = validateMonetizationPolicy(rawCandidate, bounds);
