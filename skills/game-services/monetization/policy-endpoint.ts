@@ -6,6 +6,7 @@
  * - Any synthesized or published policy candidate is validated against OwnerGuardrailBounds before serving.
  */
 import {
+  BASELINE_REVISION,
   MONETIZATION_SCHEMA_VERSION,
   createBoundedBaselinePolicy,
   dayBucket,
@@ -17,6 +18,7 @@ import {
   type OwnerGuardrailBounds,
   type PolicyFetchRequest,
   type PolicyFetchResponse,
+  type ValidationResult,
 } from './policy-schema';
 
 export interface PolicyEndpointAuthResult {
@@ -128,15 +130,36 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     return base;
   }
 
+  /**
+   * A revision names one set of rules for good: a phone that reports it is answered "not modified".
+   * The built-in name counts as taken, because every new phone reports it.
+   */
+  function revisionTaken(gameId: string, revision: string): boolean {
+    return revision === BASELINE_REVISION ||
+      revision === activeByGame.get(gameId)?.revision ||
+      (historyByGame.get(gameId) ?? []).some((p) => p.revision === revision);
+  }
+
+  /** A valid policy that phones accept, under a revision name that is still free. */
+  function checkServable(candidate: unknown, gameId: string, t: number): ValidationResult<MonetizationPolicy> {
+    const check = validateMonetizationPolicy(candidate, boundsFor(gameId));
+    if (!check.ok) return check;
+    // Phones refuse a policy that has already expired.
+    const error = check.value.expiresAt <= t ? 'policy expired'
+      : revisionTaken(gameId, check.value.revision) ? 'revision already used' : null;
+    return error ? { ok: false, code: 'INVALID_POLICY', errors: [error] } : check;
+  }
+
   function publishPolicy(
     candidate: unknown,
     meta: { actor: string; reason: string },
   ): { ok: true; policy: MonetizationPolicy } | { ok: false; errors: string[] } {
+    const t = now();
     const gameId = isRecord(candidate) && typeof candidate.gameId === 'string' ? candidate.gameId : 'unknown';
-    const check = validateMonetizationPolicy(candidate, boundsFor(gameId));
+    const check = checkServable(candidate, gameId, t);
     if (!check.ok) {
       recordAudit({
-        at: now(),
+        at: t,
         action: 'reject',
         gameId,
         revision: 'invalid',
@@ -154,7 +177,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     historyByGame.set(check.value.gameId, hist.slice(-25));
     setActivePolicy(check.value);
     recordAudit({
-      at: now(),
+      at: t,
       action: 'publish',
       gameId: check.value.gameId,
       revision: check.value.revision,
@@ -245,16 +268,16 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     try {
       const candidate = await options.synthesizePolicy?.(req, current);
       if (candidate === null || candidate === undefined) return null;
-      const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId));
-      // Phones refuse a policy that has already expired, so it is never served or shared.
-      const usable = check.ok && check.value.expiresAt > t ? check.value : null;
+      // An expired answer, or one under a name that already means other rules, is never served or shared.
+      const check = checkServable(candidate, req.gameId, t);
+      const usable = check.ok ? check.value : null;
       recordAudit({
         at: t,
         action: usable ? 'synthesize' : 'reject',
         gameId: req.gameId,
         revision: usable ? usable.revision : 'synthesizer_invalid',
         actor: 'synthesizer',
-        reason: usable ? `trigger:${req.trigger}:${cohortKey}` : check.ok ? 'policy expired' : check.errors.join('; '),
+        reason: check.ok ? `trigger:${req.trigger}:${cohortKey}` : check.errors.join('; '),
       });
       return usable;
     } catch {

@@ -26,6 +26,9 @@ function memoryStorage() {
   };
 }
 
+/** A policy fetcher that gives the next prepared answer, addressed to the request that asked. */
+const fetcherOf = (answers) => async (request) => ({ schemaVersion: 1, requestId: request.requestId, ...answers.shift() });
+
 function seededRandom(seed = 42) {
   let s = seed >>> 0;
   return () => {
@@ -134,6 +137,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
   const { schema, ads } = mods;
   let nowMs = 10_000_000;
   let fetchCalls = 0;
+  let sentRequestId;
   let resolveRemote;
   const remotePromise = new Promise((r) => { resolveRemote = r; });
 
@@ -159,6 +163,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
       platform: 'ios',
       policyFetcher: async (req) => {
         fetchCalls += 1;
+        sentRequestId = req.requestId;
         assert.equal(req.trigger, 'first_launch');
         return remotePromise;
       },
@@ -180,7 +185,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
   // Now remote policy arrives; staged as pending, promoted automatically at next natural transition
   resolveRemote({
     schemaVersion: schema.MONETIZATION_SCHEMA_VERSION,
-    requestId: 'req_00000x',
+    requestId: sentRequestId,
     status: 'ok',
     policy: remotePolicy,
     cacheUntil: nowMs + 3_600_000,
@@ -1628,7 +1633,7 @@ test('a waiting policy the server took back is never put into use', async () => 
   const storage = memoryStorage();
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
   const answers = [{ status: 'ok', policy: { ...base, revision: 'rev-withdrawn' } }, { status: 'not_modified' }];
-  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, policyFetcher: async () => answers.shift() });
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, policyFetcher: fetcherOf(answers) });
   const engine = start();
   assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-kept' }, { immediate: true }).ok, true);
   await engine.requestPolicySync('session_start', { force: true });
@@ -1650,7 +1655,7 @@ test('a waiting policy is dropped when the server replaces it with one this play
     { status: 'ok', policy: { ...base, revision: 'rev-for-few', rolloutPercent: 10 } },
   ];
   // random 0.5 puts this phone outside the first 10 percent.
-  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, random: () => 0.5, policyFetcher: async () => answers.shift() });
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, random: () => 0.5, policyFetcher: fetcherOf(answers) });
   const engine = start();
   assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-kept' }, { immediate: true }).ok, true);
   await engine.requestPolicySync('session_start', { force: true });
@@ -1698,4 +1703,75 @@ test('a rollback to a policy that has expired returns to the game\'s own rules a
   nowMs += 120_000;
   const rolled = engine.rollbackPolicy();
   assert.deepEqual([rolled.revision === 'rev-short', rolled.reason], [false, 'rollback_to_baseline']);
+});
+
+test('a policy that has expired or reuses a revision is not published, and the policy in use stays', () => {
+  const { schema, endpoint } = mods;
+  const nowMs = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('game-live', { now: nowMs });
+  const faster = { ...base.pacing, baseInterstitialCooldownMs: base.pacing.baseInterstitialCooldownMs - 30_000 };
+  const publish = (ep, policy) => ep.publishPolicy(policy, { actor: 'owner', reason: 'test' });
+  // Every new phone reports the built-in name, so new rules under it would reach none of them.
+  assert.deepEqual(publish(endpoint.createPolicyEndpoint({ now: () => nowMs }), { ...base, pacing: faster }).errors, ['revision already used']);
+  const ep = endpoint.createPolicyEndpoint({ now: () => nowMs });
+  assert.equal(publish(ep, { ...base, revision: 'rev-live' }).ok, true);
+  const expired = { ...base, revision: 'rev-dead', issuedAt: nowMs - 7_200_000, expiresAt: nowMs - 3_600_000 };
+  assert.deepEqual(publish(ep, expired).errors, ['policy expired']);
+  // A phone that reports rev-live is answered "not modified", so changed rules need a new name.
+  assert.deepEqual(publish(ep, { ...base, revision: 'rev-live', pacing: faster }).errors, ['revision already used']);
+  const live = ep.getActivePolicy('game-live');
+  assert.deepEqual([live.revision, live.pacing], ['rev-live', base.pacing]);
+});
+
+test('a model answer under the name of the policy in use is not served', async () => {
+  const { schema, endpoint } = mods;
+  const nowMs = 1_700_000_000_000;
+  const ep = endpoint.createPolicyEndpoint({
+    now: () => nowMs,
+    verifyAuth: () => ({ ok: true }),
+    synthesizePolicy: async (_request, current) => ({
+      ...current,
+      pacing: { ...current.pacing, baseInterstitialCooldownMs: current.pacing.baseInterstitialCooldownMs - 30_000 },
+    }),
+  });
+  const base = schema.createBaselinePolicy('game-live', { now: nowMs });
+  const res = await ep.handleRequest({ body: policyRequest(1), authorization: 'Bearer session' });
+  assert.deepEqual([res.status, res.body.policy.revision, res.body.policy.pacing], [200, base.revision, base.pacing]);
+});
+
+test('a waiting policy that outlives a restart keeps the policy before it for a rollback', async () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const answers = [{ status: 'ok', policy: { ...base, revision: 'rev-b' } }];
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, policyFetcher: fetcherOf(answers) });
+  const engine = start();
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-a' }, { immediate: true }).ok, true);
+  await engine.requestPolicySync('session_start', { force: true });
+  assert.equal(engine.getPolicyState().pending.revision, 'rev-b');
+  // The game closes before the next decision. The next start puts rev-b into use.
+  const restarted = start();
+  assert.equal(restarted.getPolicyState().active.revision, 'rev-b');
+  assert.equal(restarted.rollbackPolicy().revision, 'rev-a');
+});
+
+test('an answer to another request or in another format changes nothing', async () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const stray = { schemaVersion: 1, requestId: 'req_of_another_phone' };
+  const answers = [
+    (request) => ({ schemaVersion: 1, requestId: request.requestId, status: 'ok', policy: { ...base, revision: 'rev-mine' } }),
+    () => ({ ...stray, status: 'not_modified' }),
+    () => ({ ...stray, status: 'ok', policy: { ...base, revision: 'rev-stray' } }),
+    (request) => ({ schemaVersion: 2, requestId: request.requestId, status: 'not_modified' }),
+  ];
+  const engine = ads.createAdaptiveMonetization(baseConfig, {
+    storage: memoryStorage(), now: () => nowMs, policyFetcher: async (request) => answers.shift()(request),
+  });
+  for (let i = 0; i < 4; i += 1) {
+    await engine.requestPolicySync('session_start', { force: true });
+    assert.equal(engine.getPolicyState().pending.revision, 'rev-mine');
+  }
 });

@@ -139,9 +139,12 @@ The helpers are in `skills/game-services/monetization/`. They run on your server
 1. `createPolicyEndpoint({ verifyAuth, ownerBoundsByGame, synthesizePolicy, modelBudget })` in `policy-endpoint.ts`.
    `verifyAuth(token, request)` is required and returns `{ ok }`. Installed games send no token, so it gets `null`.
    Pass each request to `handleRequest({ body, authorization })` and return its `status` and `body`.
+   Give every `synthesizePolicy` answer its own revision name. The endpoint drops an answer under a used name.
 2. Store every event the games send.
 3. On a schedule, call `proposePolicyUpdate(currentPolicy, events, { now, ownerBounds })` from `learning-loop.ts`.
    - `promote`: `endpoint.publishPolicy(proposal.candidatePolicy, { actor, reason })`. Check its `ok`.
+     It refuses an expired policy and a revision name used before, `v1-baseline` included.
+     A phone that reports a name is told nothing changed, so changed rules need a new name.
    - `rollback`: `endpoint.rollbackPolicy(gameId, { actor, reason })`.
      It returns to the newest earlier rules your limits still allow, or to the starting rules.
    - `hold`: change nothing.

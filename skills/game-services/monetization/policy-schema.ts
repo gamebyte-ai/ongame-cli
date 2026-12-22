@@ -989,6 +989,9 @@ export function validatePolicyFetchRequest(input: unknown): ValidationResult<Pol
   return { ok: true, value: input as unknown as PolicyFetchRequest };
 }
 
+/** The revision name of the rules built into every game. A phone that has no other policy reports it. */
+export const BASELINE_REVISION = 'v1-baseline';
+
 export type GameProfilePreset = 'iaa_hybrid_puzzle' | 'iap_heavy_midcore';
 
 export function createBaselinePolicy(
@@ -1011,7 +1014,7 @@ export function createBaselinePolicy(
   return {
     schemaVersion: MONETIZATION_SCHEMA_VERSION,
     policyId: options.policyId ?? `${gameId}:baseline`,
-    revision: options.revision ?? 'v1-baseline',
+    revision: options.revision ?? BASELINE_REVISION,
     gameId,
     issuedAt,
     expiresAt: issuedAt + ttlMs,

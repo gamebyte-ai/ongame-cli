@@ -296,6 +296,8 @@ interface StoredMonetizationState {
   policySyncCountToday: number;
   lastPolicySyncAt: number | null;
   cachedPolicy: MonetizationPolicy | null;
+  /** A fetched policy that waits for the next decision. It is saved apart from the policy in use. */
+  pendingPolicy: MonetizationPolicy | null;
   policyHistory: MonetizationPolicy[];
   pendingExposure: PendingExposure | null;
   lastAttribution: AttributionSnapshot | null;
@@ -479,6 +481,7 @@ export function createAdaptiveMonetization(
       policySyncCountToday: 0,
       lastPolicySyncAt: null,
       cachedPolicy: null,
+      pendingPolicy: null,
       policyHistory: [],
       pendingExposure: null,
       lastAttribution: null,
@@ -562,17 +565,19 @@ export function createAdaptiveMonetization(
     }
   }
 
-  // Hydrate cached valid policy on startup (non-blocking). Standard mode never plays a learned policy.
-  {
+  // Hydrate the saved policies on startup (non-blocking). Standard mode never plays a learned policy.
+  if (mode === 'adaptive') {
     const st = loadState();
-    if (mode === 'adaptive' && st.cachedPolicy) {
-      const check = validateMonetizationPolicy(st.cachedPolicy, ownerBounds);
-      if (check.ok && check.value.expiresAt > now() && st.bucket < check.value.rolloutPercent) {
-        activePolicy = check.value;
-      }
-    }
-    if (options.deviceId) setDeviceId(options.deviceId);
+    const usable = (saved: MonetizationPolicy | null): MonetizationPolicy | null => {
+      const check = saved ? validateMonetizationPolicy(saved, ownerBounds) : null;
+      return check?.ok && check.value.expiresAt > now() && st.bucket < check.value.rolloutPercent ? check.value : null;
+    };
+    activePolicy = usable(st.cachedPolicy) ?? activePolicy;
+    // A policy that still waited when the game closed goes into use now, and the one before it into the history.
+    const waiting = usable(st.pendingPolicy);
+    if (waiting) activatePolicy(st, waiting);
   }
+  if (options.deviceId) setDeviceId(options.deviceId);
 
   /** The game passes the device's id once it has one. It is kept for later sessions. */
   function setDeviceId(id: string): boolean {
@@ -699,29 +704,29 @@ export function createAdaptiveMonetization(
     activePolicy = candidate;
     // A policy put into use replaces one that was still waiting.
     pendingPolicy = null;
+    state.pendingPolicy = null;
     cohortPolicyCache = null;
     state.cachedPolicy = candidate;
     saveState(state);
   }
 
   function promotePendingPolicyIfReady(state: StoredMonetizationState): boolean {
-    if (!pendingPolicy) return false;
     const candidate = pendingPolicy;
-    pendingPolicy = null;
-    if (candidate.expiresAt <= now() || state.bucket >= candidate.rolloutPercent) return false;
+    if (!candidate) return false;
+    if (candidate.expiresAt <= now() || state.bucket >= candidate.rolloutPercent) {
+      discardPendingPolicy();
+      return false;
+    }
     activatePolicy(state, candidate);
     return true;
   }
-
-  /** What the saved state held before a policy was set to wait. */
-  let cachedBeforePending: MonetizationPolicy | null = null;
 
   /** Drops a policy that was still waiting, in memory and in the saved state, so the next start cannot load it. */
   function discardPendingPolicy(): void {
     if (!pendingPolicy) return;
     pendingPolicy = null;
     const state = loadState();
-    state.cachedPolicy = cachedBeforePending;
+    state.pendingPolicy = null;
     saveState(state);
   }
 
@@ -745,9 +750,8 @@ export function createAdaptiveMonetization(
     if (optionsApply.immediate) {
       activatePolicy(state, check.value);
     } else {
-      if (!pendingPolicy) cachedBeforePending = state.cachedPolicy;
       pendingPolicy = check.value;
-      state.cachedPolicy = check.value;
+      state.pendingPolicy = check.value;
       saveState(state);
     }
     return { ok: true };
@@ -766,6 +770,7 @@ export function createAdaptiveMonetization(
     activePolicy = next;
     cohortPolicyCache = null;
     pendingPolicy = null;
+    state.pendingPolicy = null;
     state.cachedPolicy = next;
     saveState(state);
     return activePolicy;
@@ -1454,12 +1459,14 @@ export function createAdaptiveMonetization(
           if (!res.ok) return null;
           response = (await res.json()) as PolicyFetchResponse;
         }
-        if (!response) return null;
-        if (!response.policy) {
+        // An answer to another request, or in another format, changes nothing.
+        if (response?.requestId !== request.requestId || response.schemaVersion !== MONETIZATION_SCHEMA_VERSION) return null;
+        if (response.status === 'not_modified') {
           // The server confirmed the policy in use, so it took back the one still waiting.
-          if (response.status === 'not_modified') discardPendingPolicy();
+          discardPendingPolicy();
           return null;
         }
+        if (response.status !== 'ok' || !response.policy) return null;
         const applied = applyRemotePolicy(response.policy, { immediate: false });
         return applied.ok ? response.policy : null;
       } catch {
