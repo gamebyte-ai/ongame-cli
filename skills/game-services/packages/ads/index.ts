@@ -1059,7 +1059,7 @@ export function createAdaptiveMonetization(
     const policyCooldownMs = treatment !== 'holdout'
       ? computeDynamicCooldownMs(policy, arm, estimates)
       : assigned.pacing.baseInterstitialCooldownMs;
-    const cooldownMs = live === assigned ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
+    const cooldownMs = policy.mode === 'active' ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
     // Only the learned group may refuse an ad on the player's own numbers: explore ads are what the loop learns from.
     const allowedByModel = treatment !== 'exploit' || estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
     const own = scaleStarter(factor);
@@ -1488,7 +1488,9 @@ export function createAdaptiveMonetization(
     adOverlayClosedAt = null;
 
     // Infer silent post-ad exit from previous session via persisted heartbeat & next launch
-    if (state.pendingExposure && t - state.pendingExposure.lastHeartbeatAt >= activePolicy.guardrails.abandonWindowMs) {
+    // The absence starts when the player left, because a timer may send heartbeats from the background.
+    if (state.pendingExposure &&
+      t - (state.pendingExposure.backgroundedAt ?? state.pendingExposure.lastHeartbeatAt) >= activePolicy.guardrails.abandonWindowMs) {
       resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
     } else if (state.pendingExposure && state.pendingExposure.backgroundedAt !== null) {
       // The phone ended the game in the background, and the player is back soon enough to count as a resume.

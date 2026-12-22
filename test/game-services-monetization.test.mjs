@@ -1235,26 +1235,46 @@ test('time away from the game during an ad adds no play time', () => {
   assert.equal(playTime(), 3);
 });
 
-test('a player who starts the game again soon after an ad and stays is not left without a result', async () => {
+test('a player who starts the game again after an ad is a return when quick and a quit when slow', async () => {
   const { ads } = mods;
   let nowMs = 1_700_000_000_000;
-  const storage = memoryStorage();
-  const start = () => {
-    const runtime = ads.createFakeAds(baseConfig, { storage, now: () => nowMs, random: () => 0.5, adBridge: adBridgeWith(async () => true) });
-    runtime.monetization.recordSessionStart();
-    return runtime;
+  const outcomesAfterRestart = async (heartbeatsWhileAway) => {
+    const storage = memoryStorage();
+    const start = () => {
+      const runtime = ads.createFakeAds(baseConfig, { storage, now: () => nowMs, random: () => 0.5, adBridge: adBridgeWith(async () => true) });
+      runtime.monetization.recordSessionStart();
+      return runtime;
+    };
+    const first = start();
+    first.setLevel(10);
+    nowMs += 60_000;
+    await first.showInterstitial('level_complete');
+    nowMs += 5_000;
+    first.monetization.onAppBackground();
+    for (let i = 0; i < heartbeatsWhileAway; i += 1) {
+      nowMs += 15_000;
+      first.monetization.recordHeartbeat();
+    }
+    // The phone ends the game in the background. The player opens it 10 s later and stays.
+    nowMs += 10_000;
+    const second = start();
+    nowMs += 60_000;
+    second.monetization.recordHeartbeat();
+    return second.monetization.getFeedbackQueue().filter((e) => e.type === 'ad_outcome').map((e) => e.outcome);
   };
-  const first = start();
-  first.setLevel(10);
-  nowMs += 60_000;
-  await first.showInterstitial('level_complete');
-  nowMs += 5_000;
-  first.monetization.onAppBackground();
-  // The phone ends the game in the background. The player opens it 10 s later and stays.
-  nowMs += 10_000;
-  const second = start();
-  nowMs += 60_000;
-  second.monetization.recordHeartbeat();
-  const outcome = second.monetization.getFeedbackQueue().find((e) => e.type === 'ad_outcome');
-  assert.deepEqual([outcome?.outcome, outcome?.inferredBy], ['brief_background_resumed', 'resume']);
+  assert.deepEqual(await outcomesAfterRestart(0), ['brief_background_resumed']);
+  // A timer in the background does not make a long absence short.
+  assert.deepEqual(await outcomesAfterRestart(4), ['inferred_post_ad_quit']);
+});
+
+test('a policy shipped with the game that only watches keeps the plain ad gap', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const gap = (mode) => ads.createAdaptiveMonetization(
+    { ...baseConfig, monetization: { initialPolicy: { ...base, revision: 'rev-shipped', mode } } },
+    { storage: memoryStorage(), now: () => nowMs, random: () => 0.5 },
+  ).getRulesView().interstitial.cooldownMs;
+  assert.equal(gap('shadow'), base.pacing.baseInterstitialCooldownMs);
+  assert.notEqual(gap('active'), base.pacing.baseInterstitialCooldownMs);
 });
