@@ -396,6 +396,8 @@ export function createAdaptiveMonetization(
 
   let sessionStartedAt = now();
   let playClockAt = sessionStartedAt;
+  /** True from `onAppBackground` to the return. A timer may still send heartbeats there, and that time is not play time. */
+  let inBackground = false;
   let sessionInterstitialCount = 0;
   let sessionPolicyRequests = 0;
   let adOverlayActive = false;
@@ -536,7 +538,7 @@ export function createAdaptiveMonetization(
   function countPlayTime(state: StoredMonetizationState): number {
     const t = now();
     const gap = t - playClockAt;
-    if (gap > 0 && gap <= PLAY_TIME_MAX_GAP_MS) state.playTimeMs += gap;
+    if (!inBackground && gap > 0 && gap <= PLAY_TIME_MAX_GAP_MS) state.playTimeMs += gap;
     playClockAt = t;
     return state.playTimeMs;
   }
@@ -761,8 +763,9 @@ export function createAdaptiveMonetization(
     const state = loadState();
     // Standard mode runs the game's own rules only. A policy saved before the game switched to it stays unused.
     const history = mode === 'standard' ? [] : state.policyHistory;
+    // No `findLast` or `at`: a game may build with the ES2020 library, which has neither.
     const target = targetRevision
-      ? history.findLast((p) => p.revision === targetRevision)
+      ? history.filter((p) => p.revision === targetRevision).pop()
       : history.pop();
     // A game update may have tightened the owner's limits since the entry was saved, and the entry may have expired.
     const check = target && target.expiresAt > now() ? validateMonetizationPolicy(target, ownerBounds) : null;
@@ -1102,7 +1105,7 @@ export function createAdaptiveMonetization(
     // The gap counts in whole seconds, so a move of a few milliseconds adds no line.
     const rules = (l: RulesChange): string =>
       [l.policyRevision, l.treatment, l.armId, Math.round(l.cooldownMs / 1000), l.starterFactor, l.allowedByModel, l.blockedBy].join('|');
-    const last = state.rulesLog.at(-1);
+    const last = state.rulesLog[state.rulesLog.length - 1];
     if (!last || rules(last) !== rules(line)) state.rulesLog.push(line);
   }
 
@@ -1486,6 +1489,7 @@ export function createAdaptiveMonetization(
     const t = now();
     sessionStartedAt = t;
     playClockAt = t;
+    inBackground = false;
     sessionInterstitialCount = 0;
     sessionPolicyRequests = 0;
     adOverlayActive = false;
@@ -1562,6 +1566,7 @@ export function createAdaptiveMonetization(
     }
     // Saved every time: the phone may end the game in the background, and the play time must survive.
     saveState(state);
+    inBackground = true;
   }
 
   function onAppResume(): void {
@@ -1569,6 +1574,7 @@ export function createAdaptiveMonetization(
     const state = loadState();
     const t = now();
     // Time in the background is not play time.
+    inBackground = false;
     playClockAt = t;
     // A guess, not measured: phones may keep the app in memory overnight, so a resume can be a return.
     if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);

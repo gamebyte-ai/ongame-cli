@@ -180,3 +180,12 @@ test('a held installer lock refuses a second writer without changing its journal
   assert.equal(checked, true);
   assert.equal(install(root, settings).changed, false);
 }));
+
+test('no installed source calls a common method newer than ES2020, so a game built on that library still compiles', () => {
+  const dir = new URL('../skills/game-services/', import.meta.url);
+  const sources = readdirSync(dir, { recursive: true }).filter(path => path.endsWith('.ts'));
+  assert.ok(sources.includes(join('packages', 'ads', 'index.ts')), sources.join(' '));
+  // The common ES2021 to ES2023 names, not every one: this repository has no compiler to ask.
+  const newer = /\.(?:at|findLast|findLastIndex|replaceAll|toSorted|toReversed|toSpliced)\(|Object\.hasOwn\(|Promise\.any\(/g;
+  assert.deepEqual(sources.flatMap(path => [...readFileSync(new URL(path, dir), 'utf8').matchAll(newer)].map(match => `${path}: ${match[0]}`)), []);
+});

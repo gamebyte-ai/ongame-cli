@@ -972,6 +972,35 @@ test('a player who comes back from a short background and stays is not left as a
   assert.deepEqual([outcome?.outcome, outcome?.inferredBy], ['brief_background_resumed', 'resume']);
 });
 
+test('heartbeats that keep running in the background add no play time', () => {
+  const { ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const starter = { interstitialFreeLevels: 1, interstitialFreeMinutes: 5 };
+  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { mode: 'standard', starter } }, {
+    storage: memoryStorage(), now: () => nowMs, random: seededRandom(3),
+  });
+  engine.recordSessionStart();
+  engine.setLevel(7);
+  const heartbeats = (minutes) => {
+    for (let i = 0; i < minutes * 4; i += 1) {
+      nowMs += 15_000;
+      engine.recordHeartbeat();
+    }
+  };
+  const rules = () => {
+    const view = engine.getRulesView();
+    return [view.playTimeMin, view.interstitial.blockedBy];
+  };
+  heartbeats(1);
+  // A hidden browser tab may keep its timers running.
+  engine.onAppBackground();
+  heartbeats(10);
+  engine.onAppResume();
+  assert.deepEqual(rules(), [1, 'starter_interstitial']);
+  heartbeats(4);
+  assert.deepEqual(rules(), [5, undefined]);
+});
+
 test('a policy\'s daily limit on rewarded ads stops the next one', async () => {
   const { ads, schema } = mods;
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });

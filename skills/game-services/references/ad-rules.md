@@ -30,6 +30,7 @@ An example. Choose the game's own numbers.
 - A level rule holds while the player's level is at or below its number.
 - Interstitials start once the level rule and the play-time rule have both passed.
 - Play time is the time between calls to the package. A gap over 10 minutes does not count.
+  Time between `onAppBackground` and `onAppResume` does not count either, even when a timer still sends heartbeats.
 
 | `mode` | Who decides |
 |---|---|
@@ -85,6 +86,8 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
   Set `category: 'no_ads'` on a No Ads product and `includesNoAds: true` on a bundle that contains it.
 - `productKind` is `consumable` or `entitlement`. `revenueSource` is `fake` for a test purchase and `real` for a paid one.
   Only `real` revenue reaches the learning. A `transactionId` counts once.
+- `rewardedReady` asks the rules and the ad adapter. For the rules alone, call
+  `monetization.rewardedUnlocked(placement, watchedToday)`. It records nothing, so a game may poll it.
 - `recordAction` and `recordHeartbeat` tell the rules that the player kept playing after an ad.
   By default, 45 s without either after an ad reads as "left after the ad" at the next start.
 - `src/player-profile.ts` has calls with the same names. They are separate. A game that uses both makes both calls.
