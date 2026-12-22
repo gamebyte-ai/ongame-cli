@@ -12,6 +12,7 @@
 import config from './ongame-services/config';
 import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-services/confirm';
 import {
+  BUILT_IN_NO_ADS_ENTITLEMENTS,
   DAY_MS,
   MONETIZATION_SCHEMA_VERSION,
   clamp,
@@ -65,6 +66,8 @@ export interface AdsMonetizationConfig {
   policyAuthToken?: string;
   initialPolicy?: MonetizationPolicy;
   ownerBounds?: OwnerGuardrailBounds;
+  /** Extra entitlement ids that remove ads, on top of the built-in ones. */
+  noAdsEntitlements?: string[];
 }
 
 export interface AdsConfig {
@@ -186,17 +189,20 @@ export interface AdaptiveMonetizationOptions {
   acquisitionChannel?: AcquisitionChannel;
 }
 
-interface AttributionSnapshot {
+interface ArmAssignment {
   policyId: string;
-  decisionId: string;
+  policyRevision: string;
   treatment: TreatmentArmKind;
   armId: string;
   propensity: number;
 }
 
+interface AttributionSnapshot extends ArmAssignment {
+  decisionId: string;
+}
+
 interface PendingExposure extends AttributionSnapshot {
   exposureId: string;
-  policyRevision: string;
   placement: string;
   sinceLastAdMs: number | null;
   revenueSource: RevenueSource;
@@ -246,6 +252,7 @@ interface StoredMonetizationState {
   policyHistory: MonetizationPolicy[];
   pendingExposure: PendingExposure | null;
   lastAttribution: AttributionSnapshot | null;
+  armAssignment: ArmAssignment | null;
   emittedReturnDays: number[];
   claimedTransactionIds: string[];
   emittedEventIds: string[];
@@ -255,6 +262,9 @@ const OVERLAY_DISMISS_GRACE_MS = 1_500;
 const MAX_HISTORY = 10;
 const MAX_DEDUP_IDS = 500;
 const MAX_FEEDBACK_QUEUE = 500;
+/** Interstitials an engaged player sees per day. The churn model predicts churn over the whole policy
+ * horizon, so one ad carries only its share of that cost: 1 / (horizonDays * this). */
+const EXPECTED_ADS_PER_DAY = 5;
 
 const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
 
@@ -420,6 +430,7 @@ export function createAdaptiveMonetization(
       policyHistory: [],
       pendingExposure: null,
       lastAttribution: null,
+      armAssignment: null,
       emittedReturnDays: [],
       claimedTransactionIds: [],
       emittedEventIds: [],
@@ -507,10 +518,15 @@ export function createAdaptiveMonetization(
     return audience === 'children' || effectiveConsent() === 'denied';
   }
 
+  /** Built-in, owner and policy ids together: a policy can add an id but never remove one. */
+  function noAdsEntitlementIds(): string[] {
+    return [...BUILT_IN_NO_ADS_ENTITLEMENTS, ...(monCfg.noAdsEntitlements ?? []), ...activePolicy.guardrails.noAdsEntitlements];
+  }
+
   function hasNoAds(): boolean {
     if (noAdsOverride === true) return true;
     const owns = options.owns ?? defaultOwnsReader;
-    return activePolicy.guardrails.noAdsEntitlements.some((ent) => {
+    return noAdsEntitlementIds().some((ent) => {
       try {
         return owns(ent) === true;
       } catch {
@@ -730,6 +746,20 @@ export function createAdaptiveMonetization(
     return { features, sampleCount };
   }
 
+  /** What showing one more interstitial costs. Only real payers carry the direct purchase-loss cost;
+   * likely payers are protected by a longer cooldown instead. */
+  function perAdCosts(
+    policy: MonetizationPolicy,
+    features: FeatureVector,
+    risk: Pick<MonetizationEstimates, 'adInducedChurnDelta' | 'iapPropensity'>,
+  ): { churnUsd: number; payerUsd: number } {
+    const { expectedUserLtvUsd, churnPenalty, horizonDays, iapWeight } = policy.objective;
+    return {
+      churnUsd: (risk.adInducedChurnDelta * expectedUserLtvUsd * churnPenalty) / (horizonDays * EXPECTED_ADS_PER_DAY),
+      payerUsd: features.isPayer * risk.iapPropensity * policy.pacing.payerProtectionStrength * iapWeight * 0.025,
+    };
+  }
+
   function scoreEstimates(policy: MonetizationPolicy, features: FeatureVector, sampleCount: number): MonetizationEstimates {
     const iapPropensity = sigmoid(policy.models.iapPropensity.bias + dotProduct(policy.models.iapPropensity.weights, features));
     const ecpmScale = Math.exp(clamp(policy.models.adRevenue.bias + dotProduct(policy.models.adRevenue.weights, features), -3, 3));
@@ -743,9 +773,8 @@ export function createAdaptiveMonetization(
     const adInducedChurnDelta = Math.max(0, churnWithAd - churnRisk);
 
     const confidence = clamp(sampleCount / policy.experiment.minSamples, 0, 1);
-    const churnCostUsd = adInducedChurnDelta * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty;
-    const payerCostUsd = iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight * 0.025;
-    const netLtvUtility = policy.objective.iaaWeight * expectedAdRevenueUsd - churnCostUsd - payerCostUsd;
+    const costs = perAdCosts(policy, features, { adInducedChurnDelta, iapPropensity });
+    const netLtvUtility = policy.objective.iaaWeight * expectedAdRevenueUsd - costs.churnUsd - costs.payerUsd;
 
     return {
       iapPropensity: round4(iapPropensity),
@@ -757,16 +786,42 @@ export function createAdaptiveMonetization(
     };
   }
 
+  /** Draws the player's arm once per policy revision; every later decision under it reuses that arm. */
   function selectArm(
     policy: MonetizationPolicy,
     state: StoredMonetizationState,
+    features: FeatureVector,
+    estimates: MonetizationEstimates,
+  ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
+    const arms = policy.experiment.arms;
+    if (privacyRestricted()) {
+      return { treatment: 'holdout', arm: arms[0], propensity: 1 };
+    }
+    const kept = state.armAssignment;
+    const keptArm = kept?.policyId === policy.policyId && kept.policyRevision === policy.revision
+      ? arms.find((a) => a.id === kept.armId)
+      : undefined;
+    if (kept && keptArm) return { treatment: kept.treatment, arm: keptArm, propensity: kept.propensity };
+
+    const drawn = drawArm(policy, state, features, estimates);
+    state.armAssignment = {
+      policyId: policy.policyId,
+      policyRevision: policy.revision,
+      treatment: drawn.treatment,
+      armId: drawn.arm.id,
+      propensity: drawn.propensity,
+    };
+    return drawn;
+  }
+
+  function drawArm(
+    policy: MonetizationPolicy,
+    state: StoredMonetizationState,
+    features: FeatureVector,
     estimates: MonetizationEstimates,
   ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
     const arms = policy.experiment.arms;
     const baselineArm = arms[0];
-    if (privacyRestricted()) {
-      return { treatment: 'holdout', arm: baselineArm, propensity: 1 };
-    }
     const holdoutCutoff = Math.round(policy.experiment.holdoutRate * 10_000);
     if (holdoutCutoff > 0 && state.holdoutBucket < holdoutCutoff) {
       return {
@@ -786,13 +841,14 @@ export function createAdaptiveMonetization(
       };
     }
     // Exploit: pick arm maximizing expected adjusted net LTV utility
+    const costs = perAdCosts(policy, features, estimates);
     let bestArm = baselineArm;
     let bestScore = -Infinity;
     for (const arm of arms) {
-      const scaledIaa = estimates.expectedAdRevenueUsd * policy.objective.iaaWeight * arm.pacingScale;
-      const scaledChurn = estimates.adInducedChurnDelta * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty * Math.pow(arm.pacingScale, 1.35);
-      const scaledPayer = estimates.iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight * 0.025 * Math.max(0.2, arm.pacingScale - arm.iapBoost * 0.5);
-      const score = scaledIaa - scaledChurn - scaledPayer;
+      const score =
+        estimates.expectedAdRevenueUsd * policy.objective.iaaWeight * arm.pacingScale -
+        costs.churnUsd * Math.pow(arm.pacingScale, 1.35) -
+        costs.payerUsd * Math.max(0.2, arm.pacingScale - arm.iapBoost * 0.5);
       if (score > bestScore) {
         bestScore = score;
         bestArm = arm;
@@ -839,7 +895,7 @@ export function createAdaptiveMonetization(
     const policy = resolveCohortPolicy(state);
     const { features, sampleCount } = extractFeatures(state);
     const estimates = scoreEstimates(policy, features, sampleCount);
-    const { treatment, arm, propensity } = selectArm(policy, state, estimates);
+    const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
     const ck = cohortKey(state);
     const decisionId = makeId('dec', now, random, ++seq);
     return { state, policy, estimates, treatment, arm, propensity, ck, decisionId };
@@ -865,9 +921,13 @@ export function createAdaptiveMonetization(
       guardrailBlocked = 'cooldown';
     }
 
-    const dynamicAllow = !guardrailBlocked && (treatment === 'holdout'
+    // Explore players skip the utility check: without their ads the loop could never learn that ads are fine.
+    const dynamicAllow = !guardrailBlocked && (treatment === 'explore' || (treatment === 'holdout'
       ? (state.lastInterstitialAt === null || t - state.lastInterstitialAt >= policy.pacing.baseInterstitialCooldownMs)
-      : estimates.netLtvUtility >= policy.pacing.minNetLtvUtility);
+      : estimates.netLtvUtility >= policy.pacing.minNetLtvUtility));
+    if (!guardrailBlocked) {
+      state.lastAttribution = { policyId: policy.policyId, policyRevision: policy.revision, decisionId, treatment, armId: arm.id, propensity };
+    }
 
     const decision: MonetizationDecision = {
       decisionId,
@@ -1028,6 +1088,8 @@ export function createAdaptiveMonetization(
     return true;
   }
 
+  /** A return day counts only when the player opened the game inside that 24-hour window after install.
+   * A window that passed without a visit is reported as `returned: false`. */
   function checkDelayedReturnMilestones(state: StoredMonetizationState, t: number): void {
     const daysSinceInstall = Math.floor((t - state.installAt) / DAY_MS);
     const buckets: (1 | 3 | 7 | 30)[] = [1, 3, 7, 30];
@@ -1042,10 +1104,11 @@ export function createAdaptiveMonetization(
           type: 'return_observation',
           ...eventMeta(state, t),
           dayBucket: dayBucketValue,
-          returned: true,
+          returned: daysSinceInstall === dayBucketValue,
           ...(attr
             ? {
                 attributedPolicyId: attr.policyId,
+                policyRevision: attr.policyRevision,
                 attributedDecisionId: attr.decisionId,
                 attributedTreatment: attr.treatment,
                 attributedArmId: attr.armId,
@@ -1233,8 +1296,14 @@ export function createAdaptiveMonetization(
 
   function onAppResume(): void {
     const state = loadState();
-    if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null || adOverlayActive) return;
     const t = now();
+    // Phones often keep the app warm overnight, so coming back to it is a return too.
+    if (!adOverlayActive && state.sessionsCount > 0) {
+      const reported = state.emittedReturnDays.length;
+      checkDelayedReturnMilestones(state, t);
+      if (state.emittedReturnDays.length !== reported) saveState(state);
+    }
+    if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null || adOverlayActive) return;
     const awayMs = t - state.pendingExposure.backgroundedAt;
     if (awayMs >= activePolicy.guardrails.abandonWindowMs) {
       resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
@@ -1322,7 +1391,7 @@ export function createAdaptiveMonetization(
       state.realSpendUsd += safeRev;
       state.lastRealPurchaseAt = t;
     }
-    if (purchase.entitlement && activePolicy.guardrails.noAdsEntitlements.includes(purchase.entitlement)) {
+    if (purchase.entitlement && noAdsEntitlementIds().includes(purchase.entitlement)) {
       noAdsOverride = true;
     }
     const attr = state.lastAttribution;
@@ -1339,6 +1408,7 @@ export function createAdaptiveMonetization(
       ...(attr
         ? {
             policyId: attr.policyId,
+            policyRevision: attr.policyRevision,
             decisionId: attr.decisionId,
             treatment: attr.treatment,
             armId: attr.armId,
@@ -1391,6 +1461,7 @@ export function createAdaptiveMonetization(
     const exposureId = makeId('exp', now, random, ++seq);
     const attr: AttributionSnapshot = {
       policyId: params.decision.policyId,
+      policyRevision: params.decision.policyRevision,
       decisionId: params.decision.decisionId,
       treatment: params.decision.treatment,
       armId: params.decision.armId,
@@ -1403,11 +1474,9 @@ export function createAdaptiveMonetization(
       state.totalInterstitials += 1;
       sessionInterstitialCount += 1;
       state.lastInterstitialAt = t;
-      state.lastAttribution = attr;
       state.pendingExposure = {
         ...attr,
         exposureId,
-        policyRevision: params.decision.policyRevision,
         placement: params.placement,
         sinceLastAdMs,
         revenueSource,
@@ -1426,7 +1495,6 @@ export function createAdaptiveMonetization(
       ...eventMeta(state, t),
       ...attr,
       exposureId,
-      policyRevision: params.decision.policyRevision,
       format: params.format,
       placement: params.placement,
       revenueSource,

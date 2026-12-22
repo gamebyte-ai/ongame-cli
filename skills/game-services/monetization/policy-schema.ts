@@ -359,6 +359,7 @@ export interface PurchaseFeedbackEvent extends FeedbackEventBase {
   treatment?: TreatmentArmKind;
   armId?: string;
   propensity?: number;
+  policyRevision?: string;
 }
 
 export interface ReturnObservationFeedbackEvent extends FeedbackEventBase {
@@ -366,6 +367,7 @@ export interface ReturnObservationFeedbackEvent extends FeedbackEventBase {
   dayBucket: 1 | 3 | 7 | 30;
   returned: boolean;
   attributedPolicyId?: string;
+  policyRevision?: string;
   attributedDecisionId?: string;
   attributedTreatment?: TreatmentArmKind;
   attributedArmId?: string;
@@ -477,6 +479,9 @@ const TIER1_COUNTRIES: ReadonlySet<string> = new Set(['US', 'CA', 'GB', 'AU', 'N
 const TIER2_COUNTRIES: ReadonlySet<string> = new Set(['FR', 'NL', 'SE', 'DK', 'FI', 'IE', 'AT', 'SG', 'ES', 'IT', 'TW', 'AE', 'SA', 'IL', 'PL']);
 
 export const DAY_MS = 86_400_000;
+
+/** Owning any of these always removes ads. A policy or the owner may add ids, never remove these. */
+export const BUILT_IN_NO_ADS_ENTITLEMENTS: readonly string[] = ['no_ads', 'no-ads', 'remove_ads', 'ad_free'];
 
 export function dayBucket(ts: number): number {
   return Math.floor(ts / DAY_MS);
@@ -960,7 +965,7 @@ export function createBaselinePolicy(
       minInterstitialCooldownMs: 20_000,
       maxInterstitialCooldownMs: 300_000,
       naturalTransitions: ['level_end', 'level_complete', 'level_fail', 'retry', 'quit', 'stage_clear'],
-      noAdsEntitlements: ['no_ads', 'no-ads', 'remove_ads', 'ad_free'],
+      noAdsEntitlements: [...BUILT_IN_NO_ADS_ENTITLEMENTS],
       rewardedFirstLevel: options.rewardedFirstLevel ?? 1,
       rewardedPlacements: options.rewardedPlacements ?? { double: 11 },
       ...(options.rewardedDailyCap ? { rewardedDailyCap: options.rewardedDailyCap } : {}),
@@ -1052,6 +1057,24 @@ export function createBaselinePolicy(
       ttlMs,
     },
   };
+}
+
+/** The baseline policy, tightened until it passes the owner's own bounds. */
+export function createBoundedBaselinePolicy(
+  gameId: string,
+  bounds: OwnerGuardrailBounds = {},
+  options: Parameters<typeof createBaselinePolicy>[1] = {},
+): MonetizationPolicy {
+  const base = createBaselinePolicy(gameId, options);
+  const { guardrails: g, pacing, experiment } = base;
+  g.tutorialLevels = Math.max(g.tutorialLevels, bounds.minTutorialLevels ?? 0);
+  g.minInterstitialCooldownMs = Math.max(g.minInterstitialCooldownMs, bounds.minInterstitialCooldownMs ?? 0);
+  g.maxInterstitialCooldownMs = Math.max(g.maxInterstitialCooldownMs, g.minInterstitialCooldownMs);
+  pacing.baseInterstitialCooldownMs = Math.max(pacing.baseInterstitialCooldownMs, g.minInterstitialCooldownMs);
+  g.maxDailyInterstitials = bounds.maxDailyInterstitialsCap ?? g.maxDailyInterstitials;
+  experiment.holdoutRate = Math.min(experiment.holdoutRate, bounds.maxHoldoutRate ?? 1);
+  experiment.explorationRate = Math.min(experiment.explorationRate, bounds.maxExplorationRate ?? 1);
+  return base;
 }
 
 /** Two distinct starter game profiles for testing and owner onboarding. */

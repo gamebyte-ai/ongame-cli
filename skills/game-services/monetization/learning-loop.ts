@@ -8,11 +8,14 @@
 import {
   clamp,
   isPostAdQuitOutcome,
+  createBoundedBaselinePolicy,
   round4,
   validateMonetizationPolicy,
   type MonetizationFeedbackEvent,
   type MonetizationPolicy,
   type OwnerGuardrailBounds,
+  type PurchaseFeedbackEvent,
+  type ReturnObservationFeedbackEvent,
   type TreatmentArmKind,
 } from './policy-schema';
 
@@ -35,6 +38,8 @@ export interface ArmEvaluation {
   d7Retention: number;
   ipsLtvPerUserUsd: number;
   ipsNetUtilityUsd: number;
+  /** 0..1 that this arm beats the holdout group on net utility per user. */
+  confidence: number;
 }
 
 export interface PolicyEvaluationReport {
@@ -81,6 +86,44 @@ interface UserRollup {
   returnedD7: boolean;
 }
 
+interface ArmRef {
+  armId: string;
+  treatment: TreatmentArmKind;
+  propensity: number;
+}
+
+/** One user's net utility and its inverse-propensity weight. */
+interface UtilitySample {
+  weight: number;
+  utility: number;
+}
+
+/** Below this many users a group's mean is luck, whatever `minSamples` a policy sets. */
+const MIN_GROUP_USERS = 20;
+
+/** Weighted mean and squared standard error. */
+function meanAndVariance(samples: readonly UtilitySample[]): { mean: number; variance: number } {
+  const total = samples.reduce((sum, s) => sum + s.weight, 0);
+  if (total === 0) return { mean: 0, variance: 0 };
+  const mean = samples.reduce((sum, s) => sum + s.weight * s.utility, 0) / total;
+  const variance = samples.reduce((sum, s) => sum + (s.weight * (s.utility - mean)) ** 2, 0) / total ** 2;
+  return { mean, variance };
+}
+
+/** Confidence 0..1 that `arm` beats `holdout` (normal approximation). 0 means no better than the holdout. */
+function confidenceOverHoldout(arm: readonly UtilitySample[], holdout: readonly UtilitySample[]): number {
+  const a = meanAndVariance(arm);
+  const h = meanAndVariance(holdout);
+  const diff = a.mean - h.mean;
+  if (diff <= 0) return 0;
+  const se = Math.sqrt(a.variance + h.variance);
+  if (se === 0) return 1;
+  // Abramowitz-Stegun 7.1.27: erf(x) for x >= 0
+  const x = diff / se / Math.SQRT2;
+  const d = 1 + x * (0.278393 + x * (0.230389 + x * (0.000972 + x * 0.078108)));
+  return 1 - 1 / d ** 4;
+}
+
 interface ArmAccum {
   treatments: Set<TreatmentArmKind>;
   decisions: number;
@@ -95,6 +138,7 @@ interface ArmAccum {
   d7: number;
   wSum: number;
   wRevSum: number;
+  samples: UtilitySample[];
 }
 
 interface GroupAccum {
@@ -127,6 +171,8 @@ export function evaluateMonetizationFeedback(
   let realAdRevenueTotal = 0;
 
   const users = new Map<string, UserRollup>();
+  const firstRollup = new Map<string, UserRollup>();
+  const armByDecision = new Map<string, ArmRef>();
   const armMap = new Map<string, ArmAccum>();
 
   function getArm(armId: string): ArmAccum {
@@ -146,19 +192,21 @@ export function evaluateMonetizationFeedback(
         d7: 0,
         wSum: 0,
         wRevSum: 0,
+        samples: [],
       };
       armMap.set(armId, acc);
     }
     return acc;
   }
 
-  function ensureUser(installId: string, armId: string, treatment: TreatmentArmKind, propensity: number): UserRollup {
-    let u = users.get(installId);
+  function ensureUser(installId: string, arm: ArmRef): UserRollup {
+    const key = `${installId}|${arm.treatment}|${arm.armId}`;
+    let u = users.get(key);
     if (!u) {
       u = {
-        armId,
-        treatment,
-        propensity: clamp(propensity, MIN_PROPENSITY_FLOOR, 1),
+        armId: arm.armId,
+        treatment: arm.treatment,
+        propensity: clamp(arm.propensity, MIN_PROPENSITY_FLOOR, 1),
         realAdRevenueUsd: 0,
         realIapRevenueUsd: 0,
         postAdObservations: 0,
@@ -166,77 +214,94 @@ export function evaluateMonetizationFeedback(
         returnedD1: false,
         returnedD7: false,
       };
-      users.set(installId, u);
+      users.set(key, u);
+      if (!firstRollup.has(installId)) firstRollup.set(installId, u);
     }
     return u;
   }
 
-  // Pass 1: decisions establish primary arm/treatment/propensity assignment per user
-  for (const evt of events) {
-    if (evt.type === 'monetization_decision') {
-      ensureUser(evt.installId, evt.armId, evt.treatment, evt.propensity);
-      const arm = getArm(evt.armId);
-      arm.decisions += 1;
-      arm.treatments.add(evt.treatment);
+  /** Purchases and returns belong to the decision they name, or else to the player's own arm. */
+  function rollupForLateEvent(evt: PurchaseFeedbackEvent | ReturnObservationFeedbackEvent): UserRollup | undefined {
+    const [decisionId, armId, treatment, propensity] = evt.type === 'purchase_event'
+      ? [evt.decisionId, evt.armId, evt.treatment, evt.propensity]
+      : [evt.attributedDecisionId, evt.attributedArmId, evt.attributedTreatment, evt.attributedPropensity];
+    const decided = decisionId !== undefined ? armByDecision.get(decisionId) : undefined;
+    if (decided) return ensureUser(evt.installId, decided);
+    if (armId !== undefined && treatment !== undefined && propensity !== undefined) {
+      return ensureUser(evt.installId, { armId, treatment, propensity });
     }
+    return firstRollup.get(evt.installId);
   }
 
-  // Pass 2: exposures, impressions, outcomes, purchases, and delayed returns
+  // Pass 1: only decisions no guardrail blocked put a player in an arm
   for (const evt of events) {
+    if (evt.type !== 'monetization_decision' || evt.guardrailBlocked) continue;
+    armByDecision.set(evt.decisionId, evt);
+    ensureUser(evt.installId, evt);
+    if (evt.treatment === 'holdout') continue;
+    const arm = getArm(evt.armId);
+    arm.decisions += 1;
+    arm.treatments.add(evt.treatment);
+  }
+
+  // Pass 2: credit every later event to the arm of its own decision
+  for (const evt of events) {
+    if (evt.type === 'monetization_decision') continue;
+    if ((evt.type === 'ad_impression' || evt.type === 'purchase_event') && evt.revenueSource !== 'real') {
+      fakeRevenueIgnoredUsd += Math.max(0, evt.revenueUsd);
+      continue;
+    }
+    if (evt.type === 'purchase_event' || evt.type === 'return_observation') {
+      const u = rollupForLateEvent(evt);
+      if (!u) continue;
+      if (evt.type === 'purchase_event') u.realIapRevenueUsd += Math.max(0, evt.revenueUsd);
+      else if (evt.returned && evt.dayBucket === 1) u.returnedD1 = true;
+      else if (evt.returned && evt.dayBucket === 7) u.returnedD7 = true;
+      continue;
+    }
+    const u = ensureUser(evt.installId, armByDecision.get(evt.decisionId) ?? evt);
+    const arm = u.treatment === 'holdout' ? null : getArm(u.armId);
     if (evt.type === 'ad_exposure') {
-      ensureUser(evt.installId, evt.armId, evt.treatment, evt.propensity);
-      if (evt.shown) getArm(evt.armId).exposures += 1;
+      if (evt.shown && arm) arm.exposures += 1;
     } else if (evt.type === 'ad_impression') {
-      const u = ensureUser(evt.installId, evt.armId, evt.treatment, evt.propensity);
       const rev = Math.max(0, evt.revenueUsd);
-      if (evt.revenueSource === 'real') {
-        u.realAdRevenueUsd += rev;
-        realAdRevenueTotal += rev;
-        realImpressionsTotal += 1;
-        getArm(u.armId).realImpressions += 1;
-      } else {
-        fakeRevenueIgnoredUsd += rev;
-      }
-    } else if (evt.type === 'ad_outcome') {
-      const u = ensureUser(evt.installId, evt.armId, evt.treatment, evt.propensity);
+      u.realAdRevenueUsd += rev;
+      realAdRevenueTotal += rev;
+      realImpressionsTotal += 1;
+      if (arm) arm.realImpressions += 1;
+    } else {
       u.postAdObservations += 1;
-      if (isPostAdQuitOutcome(evt.outcome)) {
-        u.postAdQuits += 1;
-      }
-    } else if (evt.type === 'purchase_event') {
-      const existing = users.get(evt.installId);
-      const u = ensureUser(
-        evt.installId,
-        evt.armId ?? existing?.armId ?? 'baseline',
-        evt.treatment ?? existing?.treatment ?? 'exploit',
-        evt.propensity ?? existing?.propensity ?? 1,
-      );
-      const rev = Math.max(0, evt.revenueUsd);
-      if (evt.revenueSource === 'real') u.realIapRevenueUsd += rev;
-      else fakeRevenueIgnoredUsd += rev;
-    } else if (evt.type === 'return_observation') {
-      const existing = users.get(evt.installId);
-      const u = ensureUser(
-        evt.installId,
-        evt.attributedArmId ?? existing?.armId ?? 'baseline',
-        evt.attributedTreatment ?? existing?.treatment ?? 'exploit',
-        evt.attributedPropensity ?? existing?.propensity ?? 1,
-      );
-      if (evt.returned) {
-        if (evt.dayBucket === 1) u.returnedD1 = true;
-        if (evt.dayBucket === 7) u.returnedD7 = true;
-      }
+      if (isPostAdQuitOutcome(evt.outcome)) u.postAdQuits += 1;
     }
   }
 
   // Single pass over users to accumulate per-arm Hajek IPS + holdout/active totals
   const holdoutAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: 0 };
+  const holdoutSamples: UtilitySample[] = [];
   const activeAcc: GroupAccum = { users: 0, rev: 0, obs: 0, quits: 0, d1: 0 };
 
   for (const u of users.values()) {
-    const acc = getArm(u.armId);
     const weightedRev = u.realAdRevenueUsd * policy.objective.iaaWeight + u.realIapRevenueUsd * policy.objective.iapWeight;
-    const w = 1 / Math.max(u.propensity, MIN_PROPENSITY_FLOOR);
+    const w = 1 / u.propensity;
+    const quitRate = u.postAdObservations > 0 ? u.postAdQuits / u.postAdObservations : 0;
+    const utility =
+      weightedRev -
+      quitRate * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty +
+      (u.returnedD1 ? policy.objective.expectedUserLtvUsd * 0.2 : 0);
+
+    const grp = u.treatment === 'holdout' ? holdoutAcc : activeAcc;
+    grp.users += 1;
+    grp.rev += u.realAdRevenueUsd + u.realIapRevenueUsd;
+    grp.obs += u.postAdObservations;
+    grp.quits += u.postAdQuits;
+    if (u.returnedD1) grp.d1 += 1;
+    if (u.treatment === 'holdout') {
+      holdoutSamples.push({ weight: w, utility });
+      continue;
+    }
+
+    const acc = getArm(u.armId);
+    acc.samples.push({ weight: w, utility });
     acc.users += 1;
     acc.realAd += u.realAdRevenueUsd;
     acc.realIap += u.realIapRevenueUsd;
@@ -246,13 +311,6 @@ export function evaluateMonetizationFeedback(
     if (u.returnedD7) acc.d7 += 1;
     acc.wSum += w;
     acc.wRevSum += w * weightedRev;
-
-    const grp = u.treatment === 'holdout' ? holdoutAcc : activeAcc;
-    grp.users += 1;
-    grp.rev += u.realAdRevenueUsd + u.realIapRevenueUsd;
-    grp.obs += u.postAdObservations;
-    grp.quits += u.postAdQuits;
-    if (u.returnedD1) grp.d1 += 1;
   }
 
   const arms: ArmEvaluation[] = [];
@@ -262,9 +320,6 @@ export function evaluateMonetizationFeedback(
     const d1Retention = acc.d1 / acc.users;
     const d7Retention = acc.d7 / acc.users;
     const ipsLtvPerUserUsd = acc.wSum > 0 ? acc.wRevSum / acc.wSum : 0;
-    const churnCost = postAdQuitRate * policy.objective.expectedUserLtvUsd * policy.objective.churnPenalty;
-    const retentionBonus = d1Retention * policy.objective.expectedUserLtvUsd * 0.2;
-    const ipsNetUtilityUsd = ipsLtvPerUserUsd - churnCost + retentionBonus;
 
     arms.push({
       armId,
@@ -284,7 +339,8 @@ export function evaluateMonetizationFeedback(
       d1Retention: round4(d1Retention),
       d7Retention: round4(d7Retention),
       ipsLtvPerUserUsd: round4(ipsLtvPerUserUsd),
-      ipsNetUtilityUsd: round4(ipsNetUtilityUsd),
+      ipsNetUtilityUsd: round4(meanAndVariance(acc.samples).mean),
+      confidence: round4(confidenceOverHoldout(acc.samples, holdoutSamples)),
     });
   }
 
@@ -327,7 +383,7 @@ export function evaluateMonetizationFeedback(
     totalEvents: rawEvents.length,
     deduplicatedEvents: events.length,
     fakeRevenueIgnoredUsd: round4(fakeRevenueIgnoredUsd),
-    uniqueUsers: users.size,
+    uniqueUsers: firstRollup.size,
     holdoutUsers: holdoutAcc.users,
     activeUsers: activeAcc.users,
     holdoutLtvPerUserUsd: round4(holdoutStats.ltv),
@@ -341,7 +397,7 @@ export function evaluateMonetizationFeedback(
     d1RetentionDelta,
     observedRealEcpmUsd: realImpressionsTotal > 0 ? round4((realAdRevenueTotal / realImpressionsTotal) * 1000) : null,
     arms,
-    winningArmId: arms[0]?.armId ?? null,
+    winningArmId: arms.find((a) => a.users >= MIN_GROUP_USERS)?.armId ?? null,
     shouldRollback,
     ...(rollbackReason ? { rollbackReason } : {}),
   };
@@ -364,28 +420,32 @@ export function proposePolicyUpdate(
   const t = options.now ?? Date.now();
   const lr = clamp(options.learningRate ?? 0.35, 0.05, 0.8);
   const ttlMs = options.ttlMs ?? 24 * 3_600_000;
+  const bounds: OwnerGuardrailBounds = { gameId: currentPolicy.gameId, ...(options.ownerBounds ?? {}) };
   const evaluation = evaluateMonetizationFeedback(currentPolicy, events, {
     rollbackThreshold: options.rollbackThreshold,
   });
 
   if (evaluation.shouldRollback) {
-    const fallback = options.parentPolicy ?? currentPolicy;
-    const candidate: MonetizationPolicy = {
-      ...fallback,
-      revision: options.nextRevision ?? `${fallback.revision}-rb-${t.toString(36)}`,
+    const reason = evaluation.rollbackReason ?? 'holdout_guardrail_rollback';
+    const reissue = (policy: MonetizationPolicy) => validateMonetizationPolicy({
+      ...policy,
+      revision: options.nextRevision ?? `${policy.revision}-rb-${t.toString(36)}`,
       parentRevision: currentPolicy.revision,
       issuedAt: t,
       expiresAt: t + ttlMs,
       source: 'rollback',
       rolloutPercent: 100,
-      reason: evaluation.rollbackReason ?? 'holdout_guardrail_rollback',
-    };
-    return {
-      action: 'rollback',
-      reason: evaluation.rollbackReason ?? 'holdout_guardrail_rollback',
-      evaluation,
-      candidatePolicy: candidate,
-    };
+      reason,
+    }, bounds);
+    // Never fall back to the policy that just failed. A parent the owner no longer allows is skipped too.
+    const parent = options.parentPolicy ? reissue(options.parentPolicy) : undefined;
+    const check = parent?.ok
+      ? parent
+      : reissue(createBoundedBaselinePolicy(currentPolicy.gameId, bounds, { now: t, audience: currentPolicy.guardrails.audience }));
+    if (!check.ok) {
+      return { action: 'hold', reason: `rollback_validation_failed:${check.errors.join(',')}`, evaluation };
+    }
+    return { action: 'rollback', reason, evaluation, candidatePolicy: check.value };
   }
 
   if (evaluation.uniqueUsers < currentPolicy.experiment.minSamples) {
@@ -396,10 +456,20 @@ export function proposePolicyUpdate(
     };
   }
 
-  const winningEval = evaluation.arms[0];
-  const winningArm = currentPolicy.experiment.arms.find((a) => a.id === winningEval?.armId) ?? currentPolicy.experiment.arms[0];
-  if (!winningEval || !winningArm) {
-    return { action: 'hold', reason: 'no_winning_arm', evaluation };
+  if (evaluation.holdoutUsers < MIN_GROUP_USERS) {
+    return { action: 'hold', reason: `insufficient_holdout_${evaluation.holdoutUsers}_lt_${MIN_GROUP_USERS}`, evaluation };
+  }
+  const winningEval = evaluation.arms.find((a) => a.armId === evaluation.winningArmId);
+  if (!winningEval) {
+    return { action: 'hold', reason: `insufficient_arm_samples_lt_${MIN_GROUP_USERS}`, evaluation };
+  }
+  const winningArm = currentPolicy.experiment.arms.find((a) => a.id === winningEval.armId);
+  if (!winningArm) {
+    return { action: 'hold', reason: 'unknown_winning_arm', evaluation };
+  }
+  const { minConfidence } = currentPolicy.experiment;
+  if (winningEval.confidence === 0 || winningEval.confidence < minConfidence) {
+    return { action: 'hold', reason: `low_confidence_${winningEval.confidence}_lt_${minConfidence}`, evaluation };
   }
 
   // Smoothly shift base cooldown toward winning arm's effective cooldown scale
@@ -465,10 +535,6 @@ export function proposePolicyUpdate(
     },
   };
 
-  const bounds: OwnerGuardrailBounds = {
-    gameId: currentPolicy.gameId,
-    ...(options.ownerBounds ?? {}),
-  };
   const check = validateMonetizationPolicy(rawCandidate, bounds);
   if (!check.ok) {
     return {

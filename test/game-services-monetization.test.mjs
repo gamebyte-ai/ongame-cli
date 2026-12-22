@@ -495,12 +495,12 @@ test('synthetic causal replay proves closed-loop learning promotes higher-LTV po
     assert.equal(tinyProposal.action, 'hold');
     assert.match(tinyProposal.reason, /insufficient_samples/);
 
-    // Simulate 180 players across real mediation + IAP where tolerant cohort rewards faster pacing
+    // Simulate 600 players (180 are too few to prove this lift) across real mediation + IAP where tolerant cohort rewards faster pacing
     // and adaptive arm protects payers while monetizing tolerant non-payers more effectively than fixed holdout.
     const collectedEvents = [];
     let holdoutIdx = 0;
     let activeIdx = 0;
-    for (let p = 0; p < 180; p += 1) {
+    for (let p = 0; p < 600; p += 1) {
       let nowMs = startMs + p * 10_000;
       const storage = memoryStorage();
       const runtime = ads.createFakeAds(
@@ -645,6 +645,7 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
         platform: 'ios',
         policyEndpoint: 'https://api.example.invalid/monetization/policy',
         appVersion: '1.2.0',
+        noAdsEntitlements: ['premium_pass'],
       },
     };
     const res = install(root, cfg, ['ads']);
@@ -653,6 +654,8 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
     assert.match(schemaCopy, /validateMonetizationPolicy/);
     const emittedCfg = await readFile(join(root, 'src/ongame-services/config.ts'), 'utf8');
     assert.match(emittedCfg, /"policyEndpoint": "https:\/\/api\.example\.invalid\/monetization\/policy"/);
+
+    assert.match(emittedCfg, /"premium_pass"/);
 
     // Rejects secrets or raw http URLs in static monetization config
     assert.throws(
@@ -666,4 +669,299 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const noAdsBridge = () => assert.fail('a No Ads buyer saw an ad');
+const adBridgeWith = (showInterstitial) => ({ isReal: true, interstitialReady: () => true, showInterstitial });
+
+/** Plays ordinary 20-level sessions through showInterstitial and counts the ads each player saw. */
+async function simulatePlayers({ policy, country, platform, players = 60, seed = 7, result = () => 'complete', levelMs = 90_000, startMs = 1_700_000_000_000 }) {
+  const rand = seededRandom(seed);
+  const events = [];
+  const ads = { holdout: [], exploit: [], explore: [] };
+  for (let p = 0; p < players; p += 1) {
+    let nowMs = startMs;
+    let shown = 0;
+    const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization: { initialPolicy: policy } }, {
+      storage: memoryStorage(),
+      now: () => nowMs,
+      random: rand,
+      monetization: { getConsent: () => 'granted', country, platform, installId: `${country}-${platform}-${p}` },
+      adBridge: adBridgeWith(async () => {
+        shown += 1;
+        return { shown: true, revenueUsd: 0.01, revenueSource: 'real' };
+      }),
+    });
+    runtime.monetization.recordSessionStart();
+    for (let level = 1; level <= 20; level += 1) {
+      nowMs += levelMs;
+      runtime.setLevel(level);
+      const outcome = result(level);
+      runtime.monetization.recordLevelAttempt({ level, result: outcome });
+      await runtime.showInterstitial(outcome === 'complete' ? 'level_complete' : 'level_fail');
+    }
+    const batch = await runtime.monetization.flushFeedback();
+    ads[batch.find((e) => e.type === 'monetization_decision').treatment].push(shown);
+    events.push(...batch);
+  }
+  const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  return { events, holdout: mean(ads.holdout), exploit: mean(ads.exploit), explore: mean(ads.explore) };
+}
+
+test('ordinary players of every profile see ads, tolerant players see more than struggling ones, and learning keeps ads on', async () => {
+  const { schema, learning } = mods;
+  const now = 1_700_000_000_000;
+  const withGroups = (policy) => ({ ...policy, expiresAt: now + 86_400_000, experiment: { ...policy.experiment, holdoutRate: 0.3, explorationRate: 0.3 } });
+  const def = withGroups(schema.createBaselinePolicy('adaptive-fixture', { now }));
+  const iaa = withGroups(schema.createProfiledBaselinePolicy('adaptive-fixture', 'iaa_hybrid_puzzle', { now }));
+  const iap = withGroups(schema.createProfiledBaselinePolicy('adaptive-fixture', 'iap_heavy_midcore', { now }));
+  const cases = [
+    ['default US ios', def, 'US', 'ios'],
+    ['default US web', def, 'US', 'web'],
+    ['default TR android', def, 'TR', 'android'],
+    ['default IN android', def, 'IN', 'android'],
+    ['iaa_hybrid_puzzle TR android', iaa, 'TR', 'android'],
+    ['iap_heavy_midcore US ios', iap, 'US', 'ios'],
+    ['iap_heavy_midcore TR android', iap, 'TR', 'android'],
+  ];
+  const failures = [];
+  for (const [name, policy, country, platform] of cases) {
+    const r = await simulatePlayers({ policy, country, platform });
+    if (process.env.SHOW_ADS) console.log(name, r.holdout.toFixed(1), r.exploit.toFixed(1), r.explore.toFixed(1));
+    // At least half the ads of the fixed-pacing control group, in both adaptive groups.
+    if (!(r.exploit >= r.holdout / 2 && r.explore >= r.holdout / 2)) {
+      failures.push(`${name}: holdout ${r.holdout}, exploit ${r.exploit}, explore ${r.explore}`);
+    }
+  }
+  assert.deepEqual(failures, []);
+
+  // With 45 s levels the cooldown decides: a winning player gets more ads than the control group, a failing one fewer.
+  const tolerant = await simulatePlayers({ policy: def, country: 'US', platform: 'ios', levelMs: 45_000 });
+  const struggling = await simulatePlayers({ policy: def, country: 'US', platform: 'ios', levelMs: 45_000, result: () => 'fail' });
+  assert.ok(tolerant.exploit > tolerant.holdout, `tolerant ${tolerant.exploit} vs holdout ${tolerant.holdout}`);
+  assert.ok(struggling.exploit < tolerant.exploit, `struggling ${struggling.exploit} vs tolerant ${tolerant.exploit}`);
+
+  // Five learning rounds on the low-eCPM cohort: no round collapses the adaptive group to zero ads.
+  let policy = def;
+  for (let round = 1; round <= 5; round += 1) {
+    const startMs = now + round * 1_000;
+    const r = await simulatePlayers({ policy, country: 'TR', platform: 'android', seed: round, startMs });
+    assert.ok(r.exploit > 0, `round ${round}: adaptive players saw no ads`);
+    const proposal = learning.proposePolicyUpdate(policy, r.events, { now: startMs, ttlMs: 86_400_000 });
+    assert.doesNotMatch(proposal.reason, /real_ltv_regression|validation_failed/, `round ${round}`);
+    policy = proposal.candidatePolicy ?? policy;
+  }
+});
+
+test('a remote policy can add No Ads entitlement ids but never remove the built-in or owner ids', async () => {
+  const { schema, ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const vipOnly = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs, revision: 'rev-vip' });
+  vipOnly.guardrails.noAdsEntitlements = ['vip'];
+  const make = (owned, showInterstitial) => {
+    const runtime = ads.createFakeAds({ ...baseConfig, monetization: { noAdsEntitlements: ['premium_pass'] } }, {
+      storage: memoryStorage(), now: () => nowMs, random: () => 0.5,
+      monetization: { getConsent: () => 'granted', owns: (e) => e === owned },
+      adBridge: adBridgeWith(showInterstitial),
+    });
+    assert.equal(runtime.monetization.applyRemotePolicy(vipOnly, { immediate: true }).ok, true);
+    runtime.setLevel(20);
+    nowMs += 60_000;
+    return runtime;
+  };
+  for (const owned of ['no-ads', 'no_ads', 'remove_ads', 'ad_free', 'premium_pass', 'vip']) {
+    const runtime = make(owned, noAdsBridge);
+    assert.equal(runtime.evaluateInterstitial('level_complete').guardrailBlocked, 'no_ads', owned);
+    await runtime.showInterstitial('level_complete');
+  }
+  // A purchase made under the remote policy counts at once, before the store reports ownership.
+  let shown = 0;
+  const buyer = make('nothing', async () => { shown += 1; return true; });
+  buyer.monetization.recordPurchase({
+    transactionId: 'tx-no-ads', sku: 'remove_ads', productKind: 'entitlement', entitlement: 'no-ads', revenueUsd: 4.99, revenueSource: 'real',
+  });
+  await buyer.showInterstitial('level_complete');
+  assert.equal(shown, 0);
+});
+
+test('a return day counts only when the player opened the game on that day', async () => {
+  const { ads } = mods;
+  const returnsFor = async (openDays) => {
+    let nowMs = 1_700_000_000_000;
+    const installAt = nowMs;
+    const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs, random: () => 0.5, getConsent: () => 'granted' });
+    engine.recordSessionStart();
+    for (const day of openDays) {
+      nowMs = installAt + day * 86_400_000;
+      engine.recordSessionStart();
+    }
+    const events = (await engine.flushFeedback()).filter((e) => e.type === 'return_observation');
+    return events.map((e) => [e.dayBucket, e.returned]);
+  };
+  assert.deepEqual(await returnsFor([10]), [[1, false], [3, false], [7, false]]);
+  assert.deepEqual(await returnsFor([0.9]), []);
+  assert.deepEqual(await returnsFor([1, 1.99, 3.5, 7, 30.2]), [[1, true], [3, true], [7, true], [30, true]]);
+  assert.deepEqual(await returnsFor([2]), [[1, false]]);
+});
+
+test('a player keeps one arm per policy revision, and revenue is credited to the decision that earned it', () => {
+  const { schema, learning, ads } = mods;
+  let nowMs = 1_700_000_000_000;
+  const policy = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const storage = memoryStorage();
+  const rand = seededRandom(11);
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, random: rand, getConsent: () => 'granted' });
+  let engine = start();
+  const seen = new Set();
+  for (let i = 0; i < 200; i += 1) {
+    if (i === 100) engine = start(); // a restart keeps the arm
+    engine.setLevel(i);
+    nowMs += 60_000;
+    const d = engine.evaluateInterstitial('level_complete');
+    seen.add(`${d.treatment}:${d.armId}:${d.propensity}`);
+  }
+  assert.equal(seen.size, 1, [...seen].join(' '));
+
+  const base = { gameId: 'adaptive-fixture', installId: 'u1', at: nowMs, cohortKey: 'ios:t1:nonpayer', policyId: policy.policyId, policyRevision: policy.revision, propensity: 0.5, treatment: 'exploit', placement: 'level_complete' };
+  const decision = (id, armId, extra) => ({ ...base, eventId: id, type: 'monetization_decision', decisionId: id, armId, format: 'interstitial', ...extra });
+  const report = learning.evaluateMonetizationFeedback(policy, [
+    decision('d1', 'baseline', { allow: false, guardrailBlocked: 'tutorial_floor' }),
+    decision('d2', 'iaa_fast', { allow: true }),
+    { ...base, eventId: 'i1', type: 'ad_impression', exposureId: 'x1', decisionId: 'd2', armId: 'iaa_fast', format: 'interstitial', revenueSource: 'real', revenueUsd: 1 },
+    { ...base, eventId: 'p1', type: 'purchase_event', transactionId: 't1', decisionId: 'd2', armId: 'iaa_fast', revenueSource: 'real', revenueUsd: 2 },
+  ]);
+  assert.deepEqual(report.arms.map((a) => [a.armId, a.users, a.totalRealRevenueUsd]), [['iaa_fast', 1, 3]]);
+});
+
+/** One decision per user, with an optional real purchase: enough to drive proposePolicyUpdate. */
+function cohortEvents(policy, groups) {
+  const events = [];
+  for (const { armId, treatment, users, spend = () => 0 } of groups) {
+    for (let u = 0; u < users; u += 1) {
+      const id = `${treatment}-${armId}-${u}`;
+      const base = { gameId: policy.gameId, installId: id, at: policy.issuedAt, cohortKey: 'ios:t1:nonpayer', policyId: policy.policyId, policyRevision: policy.revision, propensity: 0.5, treatment, armId, decisionId: `dec-${id}` };
+      events.push({ ...base, eventId: `d-${id}`, type: 'monetization_decision', format: 'interstitial', placement: 'level_complete', allow: true });
+      if (spend(u) > 0) events.push({ ...base, eventId: `p-${id}`, type: 'purchase_event', transactionId: id, sku: 's', productKind: 'consumable', currency: 'USD', revenueSource: 'real', revenueUsd: spend(u) });
+    }
+  }
+  return events;
+}
+
+test('learning promotes only with enough holdout and arm users and the confidence the policy asks for', () => {
+  const { schema, learning } = mods;
+  const now = 1_700_000_000_000;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now });
+  const propose = (groups, minConfidence = 0.4) => {
+    const policy = { ...base, experiment: { ...base.experiment, minConfidence } };
+    return learning.proposePolicyUpdate(policy, cohortEvents(policy, groups), { now });
+  };
+  const buyer = (u) => (u === 0 ? 5 : 0);
+  // The reviewed case: 5 users, no holdout, one buyer.
+  assert.equal(propose([{ armId: 'assertive', treatment: 'exploit', users: 1, spend: buyer }, { armId: 'balanced', treatment: 'exploit', users: 4 }]).action, 'hold');
+  assert.match(propose([{ armId: 'assertive', treatment: 'exploit', users: 50, spend: buyer }]).reason, /insufficient_holdout/);
+  assert.match(propose([
+    { armId: 'balanced', treatment: 'holdout', users: 50 },
+    { armId: 'assertive', treatment: 'explore', users: 6, spend: buyer },
+  ]).reason, /insufficient_arm_samples/);
+
+  // A small lucky arm never wins over an arm with enough users.
+  const alternating = (hi) => (u) => (u % 2 ? hi : 0);
+  const groups = [
+    { armId: 'balanced', treatment: 'holdout', users: 50, spend: alternating(1) },
+    { armId: 'assertive', treatment: 'exploit', users: 50, spend: alternating(1.2) },
+    { armId: 'gentle', treatment: 'explore', users: 3, spend: () => 50 },
+  ];
+  assert.equal(propose(groups).reason, 'promoted_assertive');
+  // The same lift is too weak when the policy asks for 95% confidence.
+  assert.match(propose(groups, 0.95).reason, /low_confidence/);
+});
+
+test('a rollback without a parent policy returns to a baseline inside the owner bounds', () => {
+  const { schema, learning } = mods;
+  const now = 1_700_000_000_000;
+  const good = schema.createBaselinePolicy('adaptive-fixture', { now });
+  const bad = { ...good, revision: 'rev-bad', pacing: { ...good.pacing, baseInterstitialCooldownMs: 33_333 } };
+  const quitEvents = cohortEvents(bad, [
+    { armId: 'balanced', treatment: 'holdout', users: 30 },
+    { armId: 'assertive', treatment: 'exploit', users: 60 },
+  ]).map((d) => ({ ...d, eventId: `o-${d.eventId}`, type: 'ad_outcome', exposureId: d.eventId, outcome: d.treatment === 'holdout' ? 'resumed_action' : 'inferred_post_ad_quit', revenueSource: 'real' }));
+  const ownerBounds = { gameId: 'adaptive-fixture', minInterstitialCooldownMs: 120_000, minTutorialLevels: 6, maxDailyInterstitialsCap: 8, maxHoldoutRate: 0.02 };
+
+  const plain = learning.proposePolicyUpdate(bad, quitEvents, { now });
+  assert.equal(plain.action, 'rollback');
+  assert.equal(plain.candidatePolicy.pacing.baseInterstitialCooldownMs, good.pacing.baseInterstitialCooldownMs);
+
+  // A children's game stays a children's game after a rollback.
+  const kids = { ...bad, guardrails: { ...bad.guardrails, audience: 'children' } };
+  assert.equal(learning.proposePolicyUpdate(kids, quitEvents, { now }).candidatePolicy.guardrails.audience, 'children');
+
+  // No parent, and a parent the owner no longer allows: both end on a valid bounded baseline.
+  for (const parentPolicy of [undefined, good]) {
+    const bounded = learning.proposePolicyUpdate(bad, quitEvents, { now, ownerBounds, parentPolicy });
+    assert.equal(bounded.action, 'rollback');
+    assert.deepEqual(schema.validateMonetizationPolicy(bounded.candidatePolicy, ownerBounds).errors ?? [], []);
+    assert.equal(bounded.candidatePolicy.pacing.baseInterstitialCooldownMs, 120_000);
+    assert.equal(bounded.candidatePolicy.parentRevision, 'rev-bad');
+  }
+});
+
+test('the policy endpoint refuses requests without auth, shares model calls, and caps them per game', async () => {
+  const { schema, endpoint } = mods;
+  let nowMs = 1_700_000_000_000;
+  const body = (n, extra = {}) => ({
+    schemaVersion: schema.MONETIZATION_SCHEMA_VERSION,
+    requestId: `req_${String(n).padStart(6, '0')}`, gameId: 'game-live', installId: `inst-${String(n).padStart(6, '0')}`, trigger: 'session_start',
+    context: { platform: 'ios', country: 'US', audience: 'general', consentGranted: true, ...extra },
+    signals: {
+      levelsPlayed: 5, sessionsCount: 1, winRate: 0.8, failRate: 0.2, quitRate: 0, retryRate: 0.2, realPurchaseCount: 0, realSpendUsd: 0,
+      shopViews: 0, shopClicks: 0, rewardedOffers: 0, rewardedCompletions: 0, sessionInterstitialCount: 0, postAdQuitRate: 0, avgSessionDurationMs: 0, daysSinceInstall: 0,
+    },
+  });
+  const make = (options = {}) => {
+    const calls = [];
+    const ep = endpoint.createPolicyEndpoint({
+      now: () => nowMs,
+      verifyAuth: (token) => ({ ok: token === 'good' }),
+      synthesizePolicy: async (req, current) => {
+        calls.push(req.requestId);
+        await new Promise((r) => setImmediate(r));
+        return { ...current, revision: `rev-${calls.length}`, source: 'backend-policy' };
+      },
+      ...options,
+    });
+    return { calls, send: (b) => ep.handleRequest({ body: b, authorization: 'Bearer good' }) };
+  };
+
+  // No auth check configured: every request is refused and no model runs.
+  const open = make({ verifyAuth: undefined });
+  assert.equal((await open.send(body(1))).status, 401);
+  assert.equal(open.calls.length, 0);
+
+  // Six concurrent copies of one request, then a later retry: one model call, one answer, one rate-limit hit.
+  const same = make({ rateLimit: { maxRequestsPerMinutePerInstall: 1 } });
+  const copies = await Promise.all(Array.from({ length: 6 }, () => same.send(body(1))));
+  copies.push(await same.send(body(1)));
+  assert.equal(same.calls.length, 1);
+  for (const c of copies) assert.deepEqual([c.status, c.body.policy?.revision], [200, 'rev-1']);
+  assert.equal((await same.send({ ...body(1), requestId: 'req_other1' })).status, 429);
+
+  // 1,000 installs of one cohort share one model call; an hour later the cohort is refreshed once.
+  const cohort = make();
+  await Promise.all(Array.from({ length: 1000 }, (_, i) => cohort.send(body(i))));
+  assert.equal(cohort.calls.length, 1);
+  nowMs += 3_600_001;
+  await cohort.send(body(2000));
+  assert.equal(cohort.calls.length, 2);
+
+  // Many cohorts: the per-game daily budget stops model calls, and players still get the active policy.
+  const capped = make({ modelBudget: { maxCallsPerDayPerGame: 2 } });
+  const answers = [];
+  for (const [i, platform] of ['ios', 'android', 'web', 'unity'].entries()) answers.push(await capped.send(body(i, { platform })));
+  assert.equal(capped.calls.length, 2);
+  assert.deepEqual(answers.map((a) => [a.status, a.body.policy.source]), [
+    [200, 'backend-policy'], [200, 'backend-policy'], [200, 'baseline'], [200, 'baseline'],
+  ]);
+  nowMs += 86_400_000;
+  await capped.send(body(9, { platform: 'web' }));
+  assert.equal(capped.calls.length, 3);
 });

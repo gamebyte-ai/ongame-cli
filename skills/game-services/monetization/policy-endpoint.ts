@@ -8,7 +8,7 @@
  */
 import {
   MONETIZATION_SCHEMA_VERSION,
-  createBaselinePolicy,
+  createBoundedBaselinePolicy,
   dayBucket,
   formatCohortKey,
   isRecord,
@@ -38,10 +38,12 @@ export interface PolicyAuditEntry {
 
 export interface PolicyEndpointOptions {
   now?: () => number;
-  verifyAuth?: (token: string | null, request: PolicyFetchRequest) => Promise<PolicyEndpointAuthResult> | PolicyEndpointAuthResult;
+  /** Required. It must also check that the token may act for `request.gameId`. Without it every request gets 401. */
+  verifyAuth: (token: string | null, request: PolicyFetchRequest) => Promise<PolicyEndpointAuthResult> | PolicyEndpointAuthResult;
   ownerBoundsByGame?: Record<string, OwnerGuardrailBounds>;
   initialPolicies?: MonetizationPolicy[];
-  /** Optional server-side agent/model policy synthesizer. Output is strictly schema-validated before use. */
+  /** Optional server-side agent/model policy synthesizer. Output is strictly schema-validated before use.
+   * One answer serves the whole cohort, so treat `request.signals` as one sample player, not as the target. */
   synthesizePolicy?: (
     request: PolicyFetchRequest,
     currentPolicy: MonetizationPolicy,
@@ -49,6 +51,12 @@ export interface PolicyEndpointOptions {
   rateLimit?: {
     maxRequestsPerMinutePerInstall?: number;
     maxRequestsPerDayPerInstall?: number;
+  };
+  /** Limits model spend. Counts live in this process: divide the cap by the number of server instances. */
+  modelBudget?: {
+    maxCallsPerDayPerGame?: number;
+    /** How long one cohort's synthesized policy is shared before the model runs again. */
+    cohortRefreshMs?: number;
   };
   defaultTtlMs?: number;
 }
@@ -60,12 +68,16 @@ export interface PolicyEndpointHttpResult {
 
 const MINUTE_MS = 60_000;
 const MAX_AUDIT_LOG = 1_000;
+const REPLAY_WINDOW_MS = 5 * MINUTE_MS;
 
-export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
+export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   const now = options.now ?? Date.now;
   const defaultTtlMs = options.defaultTtlMs ?? 6 * 3_600_000;
   const maxPerMin = options.rateLimit?.maxRequestsPerMinutePerInstall ?? 6;
   const maxPerDay = options.rateLimit?.maxRequestsPerDayPerInstall ?? 48;
+
+  const maxModelCallsPerDay = options.modelBudget?.maxCallsPerDayPerGame ?? 100;
+  const cohortRefreshMs = options.modelBudget?.cohortRefreshMs ?? 60 * MINUTE_MS;
 
   const activeByGame = new Map<string, MonetizationPolicy>();
   const privacyBaselineByKey = new Map<string, MonetizationPolicy>();
@@ -73,7 +85,16 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
   const auditLog: PolicyAuditEntry[] = [];
   const minuteHits = new Map<string, number[]>();
   const dayHits = new Map<string, { day: number; count: number }>();
+  const answersByRequest = new Map<string, { until: number; answer: Promise<PolicyEndpointHttpResult> }>();
+  const cohortCacheByGame = new Map<string, Map<string, { until: number; policy: Promise<MonetizationPolicy | null> }>>();
+  const modelCallsByGame = new Map<string, { day: number; count: number }>();
   let lastRateLimitSweep = 0;
+
+  function setActivePolicy(policy: MonetizationPolicy): void {
+    activeByGame.set(policy.gameId, policy);
+    // Policies synthesized from the previous active policy are stale now.
+    cohortCacheByGame.delete(policy.gameId);
+  }
 
   function recordAudit(entry: PolicyAuditEntry): void {
     auditLog.push(entry);
@@ -100,37 +121,14 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
   }
 
   function buildBoundedBaseline(gameId: string, audience: AudienceKind, t: number): MonetizationPolicy {
-    const base = createBaselinePolicy(gameId, { now: t, audience, ttlMs: defaultTtlMs });
-    const bounds = options.ownerBoundsByGame?.[gameId];
-    if (!bounds) return base;
-    if (bounds.minTutorialLevels !== undefined) {
-      base.guardrails.tutorialLevels = Math.max(base.guardrails.tutorialLevels, bounds.minTutorialLevels);
-    }
-    if (bounds.minInterstitialCooldownMs !== undefined) {
-      base.guardrails.minInterstitialCooldownMs = Math.max(
-        base.guardrails.minInterstitialCooldownMs,
-        bounds.minInterstitialCooldownMs,
-      );
-      base.guardrails.maxInterstitialCooldownMs = Math.max(
-        base.guardrails.maxInterstitialCooldownMs,
-        base.guardrails.minInterstitialCooldownMs,
-      );
-      base.pacing.baseInterstitialCooldownMs = Math.max(
-        base.pacing.baseInterstitialCooldownMs,
-        base.guardrails.minInterstitialCooldownMs,
-      );
-    }
-    if (bounds.maxDailyInterstitialsCap != null) {
-      base.guardrails.maxDailyInterstitials = bounds.maxDailyInterstitialsCap;
-    }
-    return base;
+    return createBoundedBaselinePolicy(gameId, options.ownerBoundsByGame?.[gameId], { now: t, audience, ttlMs: defaultTtlMs });
   }
 
   function getOrCreateActivePolicy(gameId: string, t: number): MonetizationPolicy {
     const existing = activeByGame.get(gameId);
     if (existing && existing.expiresAt > t) return existing;
     const base = buildBoundedBaseline(gameId, 'general', t);
-    activeByGame.set(gameId, base);
+    setActivePolicy(base);
     return base;
   }
 
@@ -167,7 +165,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
     }
     hist.push(check.value);
     historyByGame.set(check.value.gameId, hist.slice(-25));
-    activeByGame.set(check.value.gameId, check.value);
+    setActivePolicy(check.value);
     recordAudit({
       at: now(),
       action: 'publish',
@@ -202,7 +200,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
           source: 'rollback',
           reason: meta.reason,
         };
-    activeByGame.set(gameId, rolled);
+    setActivePolicy(rolled);
     recordAudit({
       at: t,
       action: 'rollback',
@@ -225,6 +223,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
     for (const [k, entry] of dayHits) {
       if (entry.day !== today) dayHits.delete(k);
     }
+    for (const [k, entry] of answersByRequest) {
+      if (entry.until <= t) answersByRequest.delete(k);
+    }
   }
 
   function checkRateLimit(key: string, t: number): boolean {
@@ -242,6 +243,60 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
     minuteHits.set(key, recent);
     dayHits.set(key, { day: today, count: countToday + 1 });
     return true;
+  }
+
+  /** Runs the model once and validates its answer. Returns null when the active policy must be used. */
+  async function synthesize(
+    req: PolicyFetchRequest,
+    current: MonetizationPolicy,
+    cohortKey: string,
+    t: number,
+  ): Promise<MonetizationPolicy | null> {
+    try {
+      const candidate = await options.synthesizePolicy?.(req, current);
+      if (candidate === null || candidate === undefined) return null;
+      const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId, req.context.audience));
+      recordAudit({
+        at: t,
+        action: check.ok ? 'synthesize' : 'reject',
+        gameId: req.gameId,
+        revision: check.ok ? check.value.revision : 'synthesizer_invalid',
+        actor: 'synthesizer',
+        reason: check.ok ? `trigger:${req.trigger}:${cohortKey}` : check.errors.join('; '),
+      });
+      return check.ok ? check.value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** One model call per cohort and refresh window, shared by every player in it and capped per game and day. */
+  async function cohortPolicy(
+    req: PolicyFetchRequest,
+    current: MonetizationPolicy,
+    cohortKey: string,
+    t: number,
+  ): Promise<MonetizationPolicy | null> {
+    if (!options.synthesizePolicy) return null;
+    let byCohort = cohortCacheByGame.get(req.gameId);
+    if (!byCohort) cohortCacheByGame.set(req.gameId, (byCohort = new Map()));
+    const cached = byCohort.get(cohortKey);
+    if (cached && cached.until > t) {
+      const shared = await cached.policy;
+      if (!shared || shared.expiresAt > t) return shared;
+    }
+    // Another request may have refreshed the cohort while this one waited.
+    const latest = byCohort.get(cohortKey);
+    if (latest && latest !== cached && latest.until > t) return latest.policy;
+
+    const today = dayBucket(t);
+    const spent = modelCallsByGame.get(req.gameId);
+    const callsToday = spent?.day === today ? spent.count : 0;
+    if (callsToday >= maxModelCallsPerDay) return null;
+    modelCallsByGame.set(req.gameId, { day: today, count: callsToday + 1 });
+    const policy = synthesize(req, current, cohortKey, t);
+    byCohort.set(cohortKey, { until: t + cohortRefreshMs, policy });
+    return policy;
   }
 
   async function handleRequest(input: {
@@ -262,24 +317,32 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
       ? input.authorization.slice('Bearer '.length).trim()
       : input.authorization ?? null;
 
-    if (options.verifyAuth) {
-      const auth = await options.verifyAuth(token, req);
-      if (!auth.ok) {
-        return {
-          status: 401,
-          body: { error: 'unauthorized', details: auth.reason ? [auth.reason] : undefined },
-        };
-      }
+    // Without an auth check every request is refused: an open endpoint would let anyone spend model calls.
+    const auth = options.verifyAuth ? await options.verifyAuth(token, req) : { ok: false, reason: 'auth_not_configured' };
+    if (!auth.ok) {
+      return {
+        status: 401,
+        body: { error: 'unauthorized', details: auth.reason ? [auth.reason] : undefined },
+      };
     }
 
+    // Copies and retries of one request share one answer and one rate-limit hit.
     const rlKey = `${req.gameId}:${req.installId}`;
+    const replayKey = `${rlKey}:${req.requestId}`;
+    const replay = answersByRequest.get(replayKey);
+    if (replay && replay.until > t) return replay.answer;
     if (!checkRateLimit(rlKey, t)) {
       return {
         status: 429,
         body: { error: 'rate_limited' },
       };
     }
+    const answer = answerRequest(req, t);
+    answersByRequest.set(replayKey, { until: t + REPLAY_WINDOW_MS, answer });
+    return answer;
+  }
 
+  async function answerRequest(req: PolicyFetchRequest, t: number): Promise<PolicyEndpointHttpResult> {
     const isPrivacyRestricted = req.context.audience === 'children' || !req.context.consentGranted;
     const cohortKey = formatCohortKey(
       req.context.platform,
@@ -295,37 +358,10 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions = {}) {
     } else {
       policy = getOrCreateActivePolicy(req.gameId, t);
 
-      // Optional server-side agent/model synthesizer (strictly validated; invalid outputs safely ignored)
-      if (options.synthesizePolicy) {
-        try {
-          const candidate = await options.synthesizePolicy(req, policy);
-          if (candidate !== null && candidate !== undefined) {
-            const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId, req.context.audience));
-            if (check.ok) {
-              policy = check.value;
-              recordAudit({
-                at: t,
-                action: 'synthesize',
-                gameId: req.gameId,
-                revision: policy.revision,
-                actor: 'synthesizer',
-                reason: `trigger:${req.trigger}:${cohortKey}`,
-              });
-            } else {
-              recordAudit({
-                at: t,
-                action: 'reject',
-                gameId: req.gameId,
-                revision: 'synthesizer_invalid',
-                actor: 'synthesizer',
-                reason: check.errors.join('; '),
-              });
-            }
-          }
-        } catch {
-          /* fallback cleanly to active validated policy */
-        }
-      }
+      const synthesized = await cohortPolicy(req, policy, cohortKey, t);
+      // A publish or rollback during the model call wins over its answer.
+      const active = getOrCreateActivePolicy(req.gameId, t);
+      policy = active === policy && synthesized ? synthesized : active;
     }
 
     const cacheUntil = Math.min(policy.expiresAt, t + defaultTtlMs);

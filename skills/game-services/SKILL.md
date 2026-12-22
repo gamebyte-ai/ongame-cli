@@ -61,11 +61,15 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
   `rollbackPolicy`). Server-side policy serving and causal learning helpers live in
   `skills/game-services/monetization/` (`policy-schema.ts`, `policy-endpoint.ts`, `learning-loop.ts`).
+  The endpoint needs `verifyAuth` (without it every request gets 401) and caps model calls per game and day
+  (`modelBudget`). The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
+  policy's `minConfidence`. Give it the events of one `policyRevision` at a time.
   Dispose readiness subscriptions when their UI is removed.
   Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
   `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `audience`,
-  `platform`, `policyEndpoint` (relative or `https:`), `appVersion` (never store secrets or API keys in game
-  config). Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
+  `platform`, `policyEndpoint` (relative or `https:`), `appVersion`, `noAdsEntitlements` (your own entitlement
+  ids that remove ads; `no_ads`, `no-ads`, `remove_ads` and `ad_free` always do). Never store secrets or API keys
+  in game config. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
   placement not in `placements` uses `firstLevel`.
 
 ## Cube Land ad rules: the studio standard

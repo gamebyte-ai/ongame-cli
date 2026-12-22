@@ -51,16 +51,23 @@ Server-side modules (`policy-endpoint.ts`, `learning-loop.ts`) live in `skills/g
    - Session cadence & duration, level progression, win/fail/retry/quit (from `player-profile` or direct calls), real purchase RFM, shop views/clicks/cancels, voluntary rewarded uptake, interstitial dose & post-ad outcomes, wallet resource pressure, and permitted coarse country/platform (country feature weights strictly bounded by schema).
 3. **Separate estimates & contextual bandit selection:**
    - `iapPropensity` (logistic), `expectedAdRevenueUsd` (log-linear eCPM), `churnRisk` + `adInducedChurnDelta` (logistic with dose term).
-   - Assign treatment arm (`holdout`, `explore`, or `exploit`) with logged propensity.
+   - Assign one treatment arm (`holdout`, `explore`, or `exploit`) per player and policy revision, with logged propensity. The arm survives restarts and changes only with the policy.
+   - Charge each ad only its share of the predicted churn cost: the model predicts churn over the whole policy horizon, so one ad carries 1 / (`horizonDays` × 5 ads a day). Explore players skip the utility check, so the loop keeps seeing what more ads do.
    - Compute dynamic cooldown & net LTV utility, shrunk by cold-start confidence toward baseline when `sampleCount < minSamples`.
    - Rank IAP offers by propensity, wallet pressure, fail streak, and shop interest.
 4. **Feedback, exit inference & causal learning:**
    - Wrap ad display with `adOverlayActive` tracking so ad-induced focus loss is never misclassified as player quit.
-   - Persist pending post-ad exposure + heartbeat timestamps; infer silent exits on next launch when `now - lastHeartbeatAt > abandonWindowMs`, and emit deduplicated D1/D3/D7/D30 return observations.
+   - Persist pending post-ad exposure + heartbeat timestamps; infer silent exits on next launch when `now - lastHeartbeatAt > abandonWindowMs`, and emit deduplicated D1/D3/D7/D30 return observations. Dn counts only a visit inside the 24 hours that start n days after install; a missed window is reported as `returned: false`.
    - Backend `learning-loop.ts` deduplicates events, ignores `revenueSource: 'fake'`, computes IPS treatment-vs-holdout churn & net LTV lift per cohort, and generates a validated next policy revision (or rolls back on regression).
+   - Revenue and returns are credited to the decision they name. Decisions a guardrail blocked are ignored.
+   - Promotion needs at least 20 holdout users, at least 20 users in the winning arm, and a winner that beats the holdout with at least the policy's `minConfidence`. Otherwise the proposal is `hold` with the reason.
+   - Rollback goes to the parent policy when it still passes the owner's bounds, else to a baseline tightened to those bounds. It never goes back to the failing policy.
 
 ## 4. Security & Privacy Boundaries
 
+- **Auth is mandatory:** without `verifyAuth` the endpoint answers 401 to every request.
+- **Model spend is capped:** one model call per cohort and hour, at most 100 a day per game (`modelBudget`). Copies and retries of one `requestId` share one answer. Over budget, players get the active policy. Counts live in the server process.
+- **No Ads always wins:** the built-in ids, the owner's `noAdsEntitlements` and the policy's ids are combined. A remote policy can add ids but never remove one.
 - **Client request allowlist:** Reject unknown keys and explicitly block prompt/model/URL injection fields (`prompt`, `systemPrompt`, `model`, `provider`, `url`, `endpoint`, `messages`, `tools`, `apiKey`, `gameObjective`).
 - **Scoped auth:** Request `gameId` (and `installId` when install-scoped) must match verified server-side token claims.
 - **Children & denied consent:** Never call the model or emit behavioral telemetry; run deterministic non-personalized local baseline.
