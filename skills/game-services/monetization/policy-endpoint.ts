@@ -182,11 +182,12 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     meta: { actor: string; reason: string; targetRevision?: string },
   ): MonetizationPolicy {
     const t = now();
-    const hist = historyByGame.get(gameId) ?? [];
-    const current = activeByGame.get(gameId);
-    const target = meta.targetRevision
-      ? hist.findLast((p) => p.revision === meta.targetRevision)
-      : hist.findLast((p) => p.revision !== current?.revision);
+    const failed = activeByGame.get(gameId)?.revision;
+    // The failed policy leaves the history, so a second rollback can never return to it.
+    const hist = (historyByGame.get(gameId) ?? []).filter((p) => p.revision !== failed);
+    historyByGame.set(gameId, hist);
+    const target = hist.findLast((p) =>
+      (!meta.targetRevision || p.revision === meta.targetRevision) && validateMonetizationPolicy(p, boundsFor(gameId)).ok);
     const rolled: MonetizationPolicy = target
       ? {
           ...target,
@@ -228,6 +229,15 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     }
   }
 
+  /** Counts one use against a daily limit. Returns false when the limit is already spent. */
+  function spendDaily(counts: Map<string, { day: number; count: number }>, key: string, limit: number, today: number): boolean {
+    const entry = counts.get(key);
+    const used = entry?.day === today ? entry.count : 0;
+    if (used >= limit) return false;
+    counts.set(key, { day: today, count: used + 1 });
+    return true;
+  }
+
   function checkRateLimit(key: string, t: number): boolean {
     const today = dayBucket(t);
     sweepRateLimitMaps(t, today);
@@ -236,12 +246,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
       minuteHits.set(key, recent);
       return false;
     }
-    const dayEntry = dayHits.get(key);
-    const countToday = dayEntry && dayEntry.day === today ? dayEntry.count : 0;
-    if (countToday >= maxPerDay) return false;
+    if (!spendDaily(dayHits, key, maxPerDay, today)) return false;
     recent.push(t);
     minuteHits.set(key, recent);
-    dayHits.set(key, { day: today, count: countToday + 1 });
     return true;
   }
 
@@ -289,11 +296,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     const latest = byCohort.get(cohortKey);
     if (latest && latest !== cached && latest.until > t) return latest.policy;
 
-    const today = dayBucket(t);
-    const spent = modelCallsByGame.get(req.gameId);
-    const callsToday = spent?.day === today ? spent.count : 0;
-    if (callsToday >= maxModelCallsPerDay) return null;
-    modelCallsByGame.set(req.gameId, { day: today, count: callsToday + 1 });
+    if (!spendDaily(modelCallsByGame, req.gameId, maxModelCallsPerDay, dayBucket(t))) return null;
     const policy = synthesize(req, current, cohortKey, t);
     byCohort.set(cohortKey, { until: t + cohortRefreshMs, policy });
     return policy;

@@ -17,7 +17,7 @@ import {
   MONETIZATION_SCHEMA_VERSION,
   clamp,
   countryToTier,
-  createBaselinePolicy,
+  createBoundedBaselinePolicy,
   dayBucket,
   dotProduct,
   formatCohortKey,
@@ -85,6 +85,7 @@ export interface AdsConfig {
 
 export interface AdShowResult {
   shown: boolean;
+  /** A rewarded ad pays out only when this is `true`. */
   completed?: boolean;
   revenueUsd?: number;
   ecpmUsd?: number;
@@ -361,7 +362,7 @@ export function createAdaptiveMonetization(
   const feedbackQueue: MonetizationFeedbackEvent[] = [];
 
   const baselinePolicy = (): MonetizationPolicy => {
-    const base = createBaselinePolicy(settings.gameId, {
+    const base = createBoundedBaselinePolicy(settings.gameId, ownerBounds, {
       now: now(),
       audience,
       rewardedFirstLevel: settings.ads.firstLevel,
@@ -370,7 +371,8 @@ export function createAdaptiveMonetization(
     });
     if (monCfg.initialPolicy) {
       const check = validateMonetizationPolicy(monCfg.initialPolicy, ownerBounds);
-      if (check.ok) return check.value;
+      // The policy shipped with the game is its baseline: it does not age like a fetched one.
+      if (check.ok) return { ...check.value, issuedAt: base.issuedAt, expiresAt: base.expiresAt };
     }
     return base;
   };
@@ -518,6 +520,11 @@ export function createAdaptiveMonetization(
     return audience === 'children' || effectiveConsent() === 'denied';
   }
 
+  /** Player data leaves the phone only after a clear yes. An unanswered question is not a yes. */
+  function maySendSignals(): boolean {
+    return audience !== 'children' && effectiveConsent() === 'granted';
+  }
+
   /** Built-in, owner and policy ids together: a policy can add an id but never remove one. */
   function noAdsEntitlementIds(): string[] {
     return [...BUILT_IN_NO_ADS_ENTITLEMENTS, ...(monCfg.noAdsEntitlements ?? []), ...activePolicy.guardrails.noAdsEntitlements];
@@ -548,15 +555,17 @@ export function createAdaptiveMonetization(
     };
   }
 
+  function trimFeedbackQueue(): void {
+    if (feedbackQueue.length > MAX_FEEDBACK_QUEUE) feedbackQueue.splice(0, feedbackQueue.length - MAX_FEEDBACK_QUEUE);
+  }
+
   function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): void {
     if (privacyRestricted()) return;
     if (emittedEventSet.has(event.eventId)) return;
     emittedEventSet.add(event.eventId);
     state.emittedEventIds.push(event.eventId);
     feedbackQueue.push(event);
-    if (feedbackQueue.length > MAX_FEEDBACK_QUEUE) {
-      feedbackQueue.splice(0, feedbackQueue.length - MAX_FEEDBACK_QUEUE);
-    }
+    trimFeedbackQueue();
     try {
       const track = options.track ?? defaultTrackEmitter;
       if (event.type === 'monetization_decision') {
@@ -653,6 +662,10 @@ export function createAdaptiveMonetization(
   }
 
   function resolveCohortPolicy(state: StoredMonetizationState): MonetizationPolicy {
+    if (activePolicy.expiresAt <= now()) {
+      activePolicy = baselinePolicy();
+      cohortPolicyCache = null;
+    }
     if (!activePolicy.cohorts?.length) return activePolicy;
     const ck = cohortKey(state);
     if (cohortPolicyCache && cohortPolicyCache.revision === activePolicy.revision && cohortPolicyCache.cohort === ck) {
@@ -922,10 +935,12 @@ export function createAdaptiveMonetization(
     }
 
     // Explore players skip the utility check: without their ads the loop could never learn that ads are fine.
-    const dynamicAllow = !guardrailBlocked && (treatment === 'explore' || (treatment === 'holdout'
-      ? (state.lastInterstitialAt === null || t - state.lastInterstitialAt >= policy.pacing.baseInterstitialCooldownMs)
-      : estimates.netLtvUtility >= policy.pacing.minNetLtvUtility));
+    let dynamicAllow = false;
     if (!guardrailBlocked) {
+      if (treatment === 'explore') dynamicAllow = true;
+      else if (treatment === 'holdout') {
+        dynamicAllow = state.lastInterstitialAt === null || t - state.lastInterstitialAt >= policy.pacing.baseInterstitialCooldownMs;
+      } else dynamicAllow = estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
       state.lastAttribution = { policyId: policy.policyId, policyRevision: policy.revision, decisionId, treatment, armId: arm.id, propensity };
     }
 
@@ -974,10 +989,20 @@ export function createAdaptiveMonetization(
     return decision;
   }
 
+  function rewardedMinLevel(policy: MonetizationPolicy, placement: string): number {
+    return policy.guardrails.rewardedPlacements[placement] ?? policy.guardrails.rewardedFirstLevel;
+  }
+
+  /** Cheap level check for the rewarded button. It records nothing, so the game may poll it. */
+  function rewardedUnlocked(placement = ''): boolean {
+    const state = loadState();
+    const policy = resolveCohortPolicy(state);
+    return policy.mode !== 'active' || state.level >= rewardedMinLevel(policy, placement);
+  }
+
   function evaluateRewarded(placement: string): MonetizationDecision {
     const { state, policy, estimates, treatment, arm, propensity, ck, decisionId } = prepareDecisionContext();
-    const minLevel = policy.guardrails.rewardedPlacements[placement] ?? policy.guardrails.rewardedFirstLevel;
-    const guardrailBlocked: GuardrailBlockReason | undefined = state.level < minLevel ? 'min_level' : undefined;
+    const guardrailBlocked: GuardrailBlockReason | undefined = state.level < rewardedMinLevel(policy, placement) ? 'min_level' : undefined;
     return {
       decisionId,
       policyId: policy.policyId,
@@ -1090,7 +1115,8 @@ export function createAdaptiveMonetization(
 
   /** A return day counts only when the player opened the game inside that 24-hour window after install.
    * A window that passed without a visit is reported as `returned: false`. */
-  function checkDelayedReturnMilestones(state: StoredMonetizationState, t: number): void {
+  function checkDelayedReturnMilestones(state: StoredMonetizationState, t: number): boolean {
+    let reported = false;
     const daysSinceInstall = Math.floor((t - state.installAt) / DAY_MS);
     const buckets: (1 | 3 | 7 | 30)[] = [1, 3, 7, 30];
     const activeDays = Math.max(1, daysSinceInstall);
@@ -1098,6 +1124,7 @@ export function createAdaptiveMonetization(
     const attr = state.lastAttribution;
     for (const dayBucketValue of buckets) {
       if (daysSinceInstall >= dayBucketValue && !state.emittedReturnDays.includes(dayBucketValue)) {
+        reported = true;
         state.emittedReturnDays.push(dayBucketValue);
         const event: ReturnObservationFeedbackEvent = {
           eventId: `ret_${state.installId}_d${dayBucketValue}`,
@@ -1120,8 +1147,10 @@ export function createAdaptiveMonetization(
         emitFeedback(state, event);
       }
     }
+    return reported;
   }
 
+  /** Call only when `maySendSignals()` is true. */
   function buildPolicyRequest(state: StoredMonetizationState, trigger: PolicyTrigger): PolicyFetchRequest {
     const t = now();
     const levelsPlayed = state.levelsPlayed;
@@ -1134,10 +1163,10 @@ export function createAdaptiveMonetization(
       currentPolicyRevision: activePolicy.revision,
       context: {
         platform,
-        ...(country && !privacyRestricted() ? { country } : {}),
+        ...(country ? { country } : {}),
         acquisitionChannel,
         audience,
-        consentGranted: !privacyRestricted(),
+        consentGranted: true,
         ...(monCfg.appVersion ? { appVersion: monCfg.appVersion } : {}),
       },
       signals: {
@@ -1163,7 +1192,7 @@ export function createAdaptiveMonetization(
   }
 
   function requestPolicySync(trigger: PolicyTrigger, opts: { force?: boolean } = {}): Promise<MonetizationPolicy | null> {
-    if (privacyRestricted()) return Promise.resolve(null);
+    if (!maySendSignals()) return Promise.resolve(null);
     if (!options.policyFetcher && !monCfg.policyEndpoint) return Promise.resolve(null);
     if (inFlightPolicySync) return inFlightPolicySync;
 
@@ -1295,15 +1324,12 @@ export function createAdaptiveMonetization(
   }
 
   function onAppResume(): void {
+    if (adOverlayActive) return;
     const state = loadState();
     const t = now();
     // Phones often keep the app warm overnight, so coming back to it is a return too.
-    if (!adOverlayActive && state.sessionsCount > 0) {
-      const reported = state.emittedReturnDays.length;
-      checkDelayedReturnMilestones(state, t);
-      if (state.emittedReturnDays.length !== reported) saveState(state);
-    }
-    if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null || adOverlayActive) return;
+    if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);
+    if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null) return;
     const awayMs = t - state.pendingExposure.backgroundedAt;
     if (awayMs >= activePolicy.guardrails.abandonWindowMs) {
       resolvePendingExposure(state, 'inferred_post_ad_quit', 'next_launch_heartbeat', false);
@@ -1394,7 +1420,6 @@ export function createAdaptiveMonetization(
     if (purchase.entitlement && noAdsEntitlementIds().includes(purchase.entitlement)) {
       noAdsOverride = true;
     }
-    const attr = state.lastAttribution;
     const event: PurchaseFeedbackEvent = {
       eventId: `pur_${purchase.transactionId}`,
       type: 'purchase_event',
@@ -1405,16 +1430,7 @@ export function createAdaptiveMonetization(
       revenueSource: purchase.revenueSource,
       revenueUsd: safeRev,
       currency: purchase.currency ?? 'USD',
-      ...(attr
-        ? {
-            policyId: attr.policyId,
-            policyRevision: attr.policyRevision,
-            decisionId: attr.decisionId,
-            treatment: attr.treatment,
-            armId: attr.armId,
-            propensity: attr.propensity,
-          }
-        : {}),
+      ...state.lastAttribution,
     };
     emitFeedback(state, event);
     saveState(state);
@@ -1544,10 +1560,18 @@ export function createAdaptiveMonetization(
   }
 
   async function flushFeedback(): Promise<MonetizationFeedbackEvent[]> {
+    if (privacyRestricted()) feedbackQueue.length = 0;
+    if (!feedbackQueue.length || !maySendSignals()) return [];
     const batch = feedbackQueue.splice(0, feedbackQueue.length);
-    if (!batch.length || privacyRestricted()) return [];
-    if (options.feedbackSink) {
-      await options.feedbackSink(batch);
+    try {
+      await options.feedbackSink?.(batch);
+    } catch (error) {
+      // Keep the batch for the next flush, unless the player withdrew consent meanwhile.
+      if (!privacyRestricted()) {
+        feedbackQueue.unshift(...batch);
+        trimFeedbackQueue();
+      }
+      throw error;
     }
     return batch;
   }
@@ -1574,6 +1598,7 @@ export function createAdaptiveMonetization(
   return {
     evaluateInterstitial,
     evaluateRewarded,
+    rewardedUnlocked,
     evaluateIapOffers,
     recordSessionStart,
     recordSessionEnd,
@@ -1668,6 +1693,7 @@ export function createFakeAds(settings: AdsConfig, options: {
       const { firstLevel, placements, dailyCap } = settings.ads;
       const capped = !!dailyCap && level >= dailyCap.fromLevel && watchedToday() >= dailyCap.count;
       if (busy || capped || level < (placements?.[placement ?? ''] ?? firstLevel) || now() < nextReward) return false;
+      if (!monetization.rewardedUnlocked(placement)) return false;
       const bridge = resolveBridge();
       if (bridge && bridge.showRewarded) {
         return bridge.rewardedReady ? bridge.rewardedReady(placement) === true : true;
@@ -1704,7 +1730,7 @@ export function createFakeAds(settings: AdsConfig, options: {
         const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', true);
         monetization.endAdOverlay();
         monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
-        if (result.completed ?? result.shown) {
+        if (result.shown && result.completed === true) {
           recordRewardedSuccess();
           return true;
         }

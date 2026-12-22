@@ -101,8 +101,13 @@ interface UtilitySample {
 /** Below this many users a group's mean is luck, whatever `minSamples` a policy sets. */
 const MIN_GROUP_USERS = 20;
 
+interface GroupStats {
+  mean: number;
+  variance: number;
+}
+
 /** Weighted mean and squared standard error. */
-function meanAndVariance(samples: readonly UtilitySample[]): { mean: number; variance: number } {
+function meanAndVariance(samples: readonly UtilitySample[]): GroupStats {
   const total = samples.reduce((sum, s) => sum + s.weight, 0);
   if (total === 0) return { mean: 0, variance: 0 };
   const mean = samples.reduce((sum, s) => sum + s.weight * s.utility, 0) / total;
@@ -110,10 +115,8 @@ function meanAndVariance(samples: readonly UtilitySample[]): { mean: number; var
   return { mean, variance };
 }
 
-/** Confidence 0..1 that `arm` beats `holdout` (normal approximation). 0 means no better than the holdout. */
-function confidenceOverHoldout(arm: readonly UtilitySample[], holdout: readonly UtilitySample[]): number {
-  const a = meanAndVariance(arm);
-  const h = meanAndVariance(holdout);
+/** Confidence 0..1 that group `a` beats the holdout `h` (normal approximation). 0 means no better than the holdout. */
+function confidenceOverHoldout(a: GroupStats, h: GroupStats): number {
   const diff = a.mean - h.mean;
   if (diff <= 0) return 0;
   const se = Math.sqrt(a.variance + h.variance);
@@ -163,6 +166,8 @@ export function evaluateMonetizationFeedback(
     if (!evt || typeof evt.eventId !== 'string' || seen.has(evt.eventId)) continue;
     seen.add(evt.eventId);
     if (evt.gameId !== policy.gameId) continue;
+    // Another policy's results say nothing about this one. Late events may carry no revision.
+    if (evt.policyRevision !== undefined && evt.policyRevision !== policy.revision) continue;
     events.push(evt);
   }
 
@@ -313,9 +318,11 @@ export function evaluateMonetizationFeedback(
     acc.wRevSum += w * weightedRev;
   }
 
+  const holdoutUtility = meanAndVariance(holdoutSamples);
   const arms: ArmEvaluation[] = [];
   for (const [armId, acc] of armMap.entries()) {
     if (acc.users === 0) continue;
+    const utility = meanAndVariance(acc.samples);
     const postAdQuitRate = acc.obs > 0 ? acc.quits / acc.obs : 0;
     const d1Retention = acc.d1 / acc.users;
     const d7Retention = acc.d7 / acc.users;
@@ -339,8 +346,8 @@ export function evaluateMonetizationFeedback(
       d1Retention: round4(d1Retention),
       d7Retention: round4(d7Retention),
       ipsLtvPerUserUsd: round4(ipsLtvPerUserUsd),
-      ipsNetUtilityUsd: round4(meanAndVariance(acc.samples).mean),
-      confidence: round4(confidenceOverHoldout(acc.samples, holdoutSamples)),
+      ipsNetUtilityUsd: round4(utility.mean),
+      confidence: round4(confidenceOverHoldout(utility, holdoutUtility)),
     });
   }
 

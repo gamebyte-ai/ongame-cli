@@ -63,7 +63,9 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   `skills/game-services/monetization/` (`policy-schema.ts`, `policy-endpoint.ts`, `learning-loop.ts`).
   The endpoint needs `verifyAuth` (without it every request gets 401) and caps model calls per game and day
   (`modelBudget`). The learning loop promotes only with 20 holdout users, 20 users in the winning arm and the
-  policy's `minConfidence`. Give it the events of one `policyRevision` at a time.
+  policy's `minConfidence`. It ignores events of other policy revisions.
+  Policy requests and feedback leave the phone only while consent is `granted`; an unanswered question sends nothing.
+  A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward.
   Dispose readiness subscriptions when their UI is removed.
   Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
   `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `audience`,

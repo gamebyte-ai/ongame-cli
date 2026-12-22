@@ -608,7 +608,7 @@ test('synthetic causal replay proves closed-loop learning promotes higher-LTV po
       badEvents.push({
         eventId: `d_${u}`, type: 'monetization_decision', gameId: 'adaptive-fixture', installId,
         at: startMs, cohortKey: 'ios:t1:nonpayer', decisionId: `dec_${u}`, policyId: basePolicy.policyId,
-        policyRevision: 'rev-bad', treatment, armId, propensity, format: 'interstitial',
+        policyRevision: proposal.candidatePolicy.revision, treatment, armId, propensity, format: 'interstitial',
         placement: 'level_complete', allow: true, effectiveCooldownMs: 35_000,
         iapPropensity: 0.05, expectedAdRevenueUsd: 0.02, churnRisk: 0.3, adInducedChurnDelta: 0.2,
         netLtvUtility: 0.01, confidence: 1,
@@ -618,7 +618,7 @@ test('synthetic causal replay proves closed-loop learning promotes higher-LTV po
       badEvents.push({
         eventId: `o_${u}`, type: 'ad_outcome', gameId: 'adaptive-fixture', installId,
         at: startMs + 5000, cohortKey: 'ios:t1:nonpayer', exposureId: `exp_${u}`, decisionId: `dec_${u}`,
-        policyId: basePolicy.policyId, policyRevision: 'rev-bad', treatment, armId, propensity,
+        policyId: basePolicy.policyId, policyRevision: proposal.candidatePolicy.revision, treatment, armId, propensity,
         placement: 'level_complete', outcome: quit ? 'inferred_post_ad_quit' : 'resumed_action',
         inferredBy: quit ? 'next_launch_heartbeat' : 'action', sinceLastAdMs: 40_000,
         timeToOutcomeMs: 5000, nextLevelStarted: !quit, revenueSource: 'real',
@@ -727,7 +727,6 @@ test('ordinary players of every profile see ads, tolerant players see more than 
   const failures = [];
   for (const [name, policy, country, platform] of cases) {
     const r = await simulatePlayers({ policy, country, platform });
-    if (process.env.SHOW_ADS) console.log(name, r.holdout.toFixed(1), r.exploit.toFixed(1), r.explore.toFixed(1));
     // At least half the ads of the fixed-pacing control group, in both adaptive groups.
     if (!(r.exploit >= r.holdout / 2 && r.explore >= r.holdout / 2)) {
       failures.push(`${name}: holdout ${r.holdout}, exploit ${r.exploit}, explore ${r.explore}`);
@@ -964,4 +963,120 @@ test('the policy endpoint refuses requests without auth, shares model calls, and
   nowMs += 86_400_000;
   await capped.send(body(9, { platform: 'web' }));
   assert.equal(capped.calls.length, 3);
+});
+
+test('player data leaves the phone only after a clear yes to consent', async () => {
+  const { ads } = mods;
+  let consent = 'unknown';
+  const requests = [];
+  const sent = [];
+  const engine = ads.createAdaptiveMonetization(baseConfig, {
+    storage: memoryStorage(), getConsent: () => consent, country: 'US',
+    policyFetcher: async (req) => { requests.push(req); return null; },
+    feedbackSink: async (batch) => { sent.push(...batch); },
+  });
+  engine.recordSessionStart();
+  engine.setLevel(10);
+  engine.evaluateInterstitial('level_complete');
+  await engine.requestPolicySync('session_start', { force: true });
+  await engine.flushFeedback();
+  assert.equal(requests.length, 0);
+  assert.equal(sent.length, 0);
+
+  consent = 'granted';
+  await engine.requestPolicySync('session_start', { force: true });
+  await engine.flushFeedback();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].context.consentGranted, true);
+  assert.ok(sent.length > 0);
+});
+
+test('feedback that could not be sent waits for the next flush, unless consent was withdrawn', async () => {
+  const { ads } = mods;
+  let offline = true;
+  let engine;
+  let withdraw = false;
+  const make = () => ads.createAdaptiveMonetization(baseConfig, {
+    storage: memoryStorage(), getConsent: () => 'granted',
+    feedbackSink: async () => {
+      if (withdraw) engine.setConsent(false);
+      if (offline) throw new Error('offline');
+    },
+  });
+  engine = make();
+  engine.evaluateInterstitial('level_complete');
+  const queued = engine.getFeedbackQueue().map((e) => e.eventId);
+  await assert.rejects(engine.flushFeedback(), /offline/);
+  assert.deepEqual(engine.getFeedbackQueue().map((e) => e.eventId), queued);
+  offline = false;
+  assert.deepEqual((await engine.flushFeedback()).map((e) => e.eventId), queued);
+
+  offline = true;
+  withdraw = true;
+  engine = make();
+  engine.evaluateInterstitial('level_complete');
+  await assert.rejects(engine.flushFeedback(), /offline/);
+  assert.equal(engine.getFeedbackQueue().length, 0);
+});
+
+test('a rewarded ad follows the policy level and pays out only when the player finished it', async () => {
+  const { ads, schema } = mods;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });
+  let result = { shown: true };
+  let shows = 0;
+  const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
+    storage: memoryStorage(),
+    monetization: { getConsent: () => 'granted' },
+    adBridge: { showRewarded: async () => { shows += 1; return result; } },
+  });
+  runtime.setLevel(2);
+  assert.equal(runtime.rewardedReady('revive'), true);
+  const strict = { ...base, revision: 'rev-strict', guardrails: { ...base.guardrails, rewardedPlacements: { revive: 10 } } };
+  assert.equal(runtime.monetization.applyRemotePolicy(strict, { immediate: true }).ok, true);
+  assert.equal(runtime.rewardedReady('revive'), false);
+  assert.equal(await runtime.showRewarded('revive'), false);
+  assert.equal(shows, 0);
+
+  runtime.setLevel(10);
+  assert.equal(await runtime.showRewarded('revive'), false, 'shown but not finished');
+  assert.equal(shows, 1);
+  result = { shown: true, completed: true };
+  assert.equal(await runtime.showRewarded('revive'), true);
+});
+
+test('the phone falls back to a baseline inside the owner bounds when a policy expires', () => {
+  const { ads, schema } = mods;
+  let nowMs = 1_700_000_000_000;
+  const ownerBounds = { minInterstitialCooldownMs: 120_000, minTutorialLevels: 6, maxDailyInterstitialsCap: 8 };
+  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ownerBounds } }, {
+    storage: memoryStorage(), now: () => nowMs, getConsent: () => 'granted',
+  });
+  const first = engine.getPolicyState().active;
+  assert.equal(first.guardrails.minInterstitialCooldownMs, 120_000);
+  assert.equal(first.guardrails.tutorialLevels, 6);
+  assert.equal(first.guardrails.maxDailyInterstitials, 8);
+
+  const remote = { ...schema.createBoundedBaselinePolicy('adaptive-fixture', ownerBounds, { now: nowMs }), revision: 'rev-remote' };
+  assert.equal(engine.applyRemotePolicy(remote, { immediate: true }).ok, true);
+  assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, 'rev-remote');
+  nowMs = remote.expiresAt;
+  assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, first.revision);
+});
+
+test('a second server rollback never returns to a policy that already failed', () => {
+  const { schema, endpoint } = mods;
+  const ep = endpoint.createPolicyEndpoint({ now: () => 1_700_000_000_000 });
+  const base = schema.createBaselinePolicy('game-live', { now: 1_700_000_000_000 });
+  for (const revision of ['rev-1', 'rev-2', 'rev-3']) {
+    assert.equal(ep.publishPolicy({ ...base, revision }, { actor: 'loop', reason: 'test' }).ok, true);
+  }
+  const rollback = () => ep.rollbackPolicy('game-live', { actor: 'guardrail', reason: 'quit_spike' }).revision;
+  assert.deepEqual([rollback(), rollback(), rollback()], ['rev-2', 'rev-1', base.revision]);
+});
+
+test('the learning loop ignores results of other policies', () => {
+  const { schema, learning } = mods;
+  const policy = schema.createBaselinePolicy('adaptive-fixture', { now: 1_700_000_000_000 });
+  const events = cohortEvents({ ...policy, revision: 'rev-old' }, [{ armId: 'balanced', treatment: 'holdout', users: 30 }]);
+  assert.equal(learning.evaluateMonetizationFeedback(policy, events).uniqueUsers, 0);
 });

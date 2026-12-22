@@ -61,7 +61,8 @@ Server-side modules (`policy-endpoint.ts`, `learning-loop.ts`) live in `skills/g
    - Backend `learning-loop.ts` deduplicates events, ignores `revenueSource: 'fake'`, computes IPS treatment-vs-holdout churn & net LTV lift per cohort, and generates a validated next policy revision (or rolls back on regression).
    - Revenue and returns are credited to the decision they name. Decisions a guardrail blocked are ignored.
    - Promotion needs at least 20 holdout users, at least 20 users in the winning arm, and a winner that beats the holdout with at least the policy's `minConfidence`. Otherwise the proposal is `hold` with the reason.
-   - Rollback goes to the parent policy when it still passes the owner's bounds, else to a baseline tightened to those bounds. It never goes back to the failing policy.
+   - Rollback goes to the parent policy when it still passes the owner's bounds, else to a baseline tightened to those bounds. It never goes back to the failing policy. The endpoint's own rollback follows the same rule and drops the failed revision from its history.
+   - The evaluator ignores events of any other policy revision.
 
 ## 4. Security & Privacy Boundaries
 
@@ -70,6 +71,9 @@ Server-side modules (`policy-endpoint.ts`, `learning-loop.ts`) live in `skills/g
 - **No Ads always wins:** the built-in ids, the owner's `noAdsEntitlements` and the policy's ids are combined. A remote policy can add ids but never remove one.
 - **Client request allowlist:** Reject unknown keys and explicitly block prompt/model/URL injection fields (`prompt`, `systemPrompt`, `model`, `provider`, `url`, `endpoint`, `messages`, `tools`, `apiKey`, `gameObjective`).
 - **Scoped auth:** Request `gameId` (and `installId` when install-scoped) must match verified server-side token claims.
+- **Unanswered consent:** Decisions stay on the phone. No policy request and no feedback batch is sent until consent is `granted`. A batch that fails to send stays queued, unless consent was withdrawn.
+- **Owner bounds and expiry hold offline:** The phone's own baseline is tightened to `ownerBounds`. A fetched policy that expires mid-session gives way to that baseline. A policy shipped as `initialPolicy` is the baseline and does not age.
+- **Rewarded ads:** The policy's placement level gates both the button and the ad. Only a finished ad pays the reward.
 - **Children & denied consent:** Never call the model or emit behavioral telemetry; run deterministic non-personalized local baseline.
 - **No fingerprinting / PII:** No device IDs, IPs, raw text, emails, names, age, or gender.
 
