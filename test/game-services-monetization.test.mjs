@@ -910,18 +910,22 @@ test('a rollback without a parent policy returns to a baseline inside the owner 
   }
 });
 
-test('the policy endpoint refuses requests without auth, shares model calls, and caps them per game', async () => {
-  const { schema, endpoint } = mods;
-  let nowMs = 1_700_000_000_000;
-  const body = (n, extra = {}) => ({
-    schemaVersion: schema.MONETIZATION_SCHEMA_VERSION,
+/** A valid policy request from player `n` of game-live. */
+function policyRequest(n, context = {}) {
+  return {
+    schemaVersion: mods.schema.MONETIZATION_SCHEMA_VERSION,
     requestId: `req_${String(n).padStart(6, '0')}`, gameId: 'game-live', installId: `inst-${String(n).padStart(6, '0')}`, trigger: 'session_start',
-    context: { platform: 'ios', country: 'US', ...extra },
+    context: { platform: 'ios', country: 'US', ...context },
     signals: {
       levelsPlayed: 5, sessionsCount: 1, winRate: 0.8, failRate: 0.2, quitRate: 0, retryRate: 0.2, realPurchaseCount: 0, realSpendUsd: 0,
       shopViews: 0, shopClicks: 0, rewardedOffers: 0, rewardedCompletions: 0, sessionInterstitialCount: 0, postAdQuitRate: 0, avgSessionDurationMs: 0, daysSinceInstall: 0,
     },
-  });
+  };
+}
+
+test('the policy endpoint refuses requests without auth, shares model calls, and caps them per game', async () => {
+  const { endpoint } = mods;
+  let nowMs = 1_700_000_000_000;
   const make = (options = {}) => {
     const calls = [];
     const ep = endpoint.createPolicyEndpoint({
@@ -939,35 +943,35 @@ test('the policy endpoint refuses requests without auth, shares model calls, and
 
   // No auth check configured: every request is refused and no model runs.
   const open = make({ verifyAuth: undefined });
-  assert.equal((await open.send(body(1))).status, 401);
+  assert.equal((await open.send(policyRequest(1))).status, 401);
   assert.equal(open.calls.length, 0);
 
   // Six concurrent copies of one request, then a later retry: one model call, one answer, one rate-limit hit.
   const same = make({ rateLimit: { maxRequestsPerMinutePerInstall: 1 } });
-  const copies = await Promise.all(Array.from({ length: 6 }, () => same.send(body(1))));
-  copies.push(await same.send(body(1)));
+  const copies = await Promise.all(Array.from({ length: 6 }, () => same.send(policyRequest(1))));
+  copies.push(await same.send(policyRequest(1)));
   assert.equal(same.calls.length, 1);
   for (const c of copies) assert.deepEqual([c.status, c.body.policy?.revision], [200, 'rev-1']);
-  assert.equal((await same.send({ ...body(1), requestId: 'req_other1' })).status, 429);
+  assert.equal((await same.send({ ...policyRequest(1), requestId: 'req_other1' })).status, 429);
 
   // 1,000 installs of one cohort share one model call; an hour later the cohort is refreshed once.
   const cohort = make();
-  await Promise.all(Array.from({ length: 1000 }, (_, i) => cohort.send(body(i))));
+  await Promise.all(Array.from({ length: 1000 }, (_, i) => cohort.send(policyRequest(i))));
   assert.equal(cohort.calls.length, 1);
   nowMs += 3_600_001;
-  await cohort.send(body(2000));
+  await cohort.send(policyRequest(2000));
   assert.equal(cohort.calls.length, 2);
 
   // Many cohorts: the per-game daily budget stops model calls, and players still get the active policy.
   const capped = make({ modelBudget: { maxCallsPerDayPerGame: 2 } });
   const answers = [];
-  for (const [i, platform] of ['ios', 'android', 'web', 'unity'].entries()) answers.push(await capped.send(body(i, { platform })));
+  for (const [i, platform] of ['ios', 'android', 'web', 'unity'].entries()) answers.push(await capped.send(policyRequest(i, { platform })));
   assert.equal(capped.calls.length, 2);
   assert.deepEqual(answers.map((a) => [a.status, a.body.policy.source]), [
     [200, 'backend-policy'], [200, 'backend-policy'], [200, 'baseline'], [200, 'baseline'],
   ]);
   nowMs += 86_400_000;
-  await capped.send(body(9, { platform: 'web' }));
+  await capped.send(policyRequest(9, { platform: 'web' }));
   assert.equal(capped.calls.length, 3);
 });
 
@@ -1214,19 +1218,9 @@ test('a rewarded ad follows a waiting policy that its own decision puts into use
 });
 
 test('two games whose ids differ only by where a colon sits never share an answer', async () => {
-  const { schema, endpoint } = mods;
+  const { endpoint } = mods;
   const ep = endpoint.createPolicyEndpoint({ now: () => 1_700_000_000_000, verifyAuth: () => ({ ok: true }) });
-  const send = (gameId, installId) => ep.handleRequest({
-    authorization: 'Bearer good',
-    body: {
-      schemaVersion: schema.MONETIZATION_SCHEMA_VERSION, requestId: 'req_000001', gameId, installId, trigger: 'session_start',
-      context: { platform: 'ios', country: 'US' },
-      signals: {
-        levelsPlayed: 5, sessionsCount: 1, winRate: 0.8, failRate: 0.2, quitRate: 0, retryRate: 0.2, realPurchaseCount: 0, realSpendUsd: 0,
-        shopViews: 0, shopClicks: 0, rewardedOffers: 0, rewardedCompletions: 0, sessionInterstitialCount: 0, postAdQuitRate: 0, avgSessionDurationMs: 0, daysSinceInstall: 0,
-      },
-    },
-  });
+  const send = (gameId, installId) => ep.handleRequest({ authorization: 'Bearer good', body: { ...policyRequest(1), gameId, installId } });
   const first = await send('alpha', 'beta:abcdef');
   const second = await send('alpha:beta', 'abcdef');
   assert.deepEqual([first.body.policy?.gameId, second.body.policy?.gameId], ['alpha', 'alpha:beta']);
@@ -1240,7 +1234,7 @@ test('the learning loop leaves a simulated ad and what the player did after it o
     const decision = events.find((e) => e.decisionId === `dec-exploit-balanced-${u}`);
     const base = { ...decision, exposureId: `x-${u}`, sinceLastAdMs: null };
     events.push({ ...base, eventId: `e-${u}`, type: 'ad_exposure', sessionInterstitialCount: 1, revenueSource, shown: true });
-    events.push({ ...base, eventId: `o-${u}`, type: 'ad_outcome', outcome: 'session_end_after_ad', inferredBy: 'action', timeToOutcomeMs: 1000 });
+    events.push({ ...base, eventId: `o-${u}`, type: 'ad_outcome', outcome: 'session_end_after_ad', inferredBy: 'action', timeToOutcomeMs: 1000, revenueSource });
   }
   const [arm] = learning.evaluateMonetizationFeedback(policy, events).arms;
   assert.deepEqual([arm.users, arm.exposures, arm.postAdObservations, arm.postAdQuits], [2, 1, 1, 1]);
@@ -1266,7 +1260,7 @@ test('an ad bridge that throws when asked if an ad is ready does not break the l
   let shows = 0;
   const runtime = ads.createFakeAds(baseConfig, {
     storage: memoryStorage(), now: () => nowMs, random: () => 0.5,
-    adBridge: { isReal: true, interstitialReady: () => ready(), showInterstitial: async () => { shows += 1; return true; } },
+    adBridge: { ...adBridgeWith(async () => { shows += 1; return true; }), interstitialReady: () => ready() },
   });
   runtime.monetization.recordSessionStart();
   for (let level = 1; level <= 15; level += 1) runtime.monetization.recordLevelAttempt({ level, result: 'complete' });
@@ -1283,8 +1277,8 @@ test('an ad bridge that throws when asked if an ad is ready does not break the l
 
 test('new players with no day-1 result yet cause no rollback and no promotion', () => {
   const { schema, learning } = mods;
-  const HOUR = 3_600_000;
-  const DAY = 24 * HOUR;
+  const DAY = schema.DAY_MS;
+  const HOUR = DAY / 24;
   const now = 1_700_000_000_000;
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: now - 9 * DAY });
   const policy = { ...base, experiment: { ...base.experiment, minConfidence: 0.4 } };
@@ -1370,4 +1364,103 @@ test('new players with no day-1 result yet cause no rollback and no promotion', 
       [50, 25, 10, 5, 0.5, 0],
     );
   }
+});
+
+test('a policy that only watches leaves the game\'s own ad pacing in place', async () => {
+  const { ads, schema } = mods;
+  let nowMs = 1_700_000_000_000;
+  let shows = 0;
+  const runtime = ads.createFakeAds(baseConfig, {
+    storage: memoryStorage(), now: () => nowMs, random: () => 0.5,
+    adBridge: adBridgeWith(async () => { shows += 1; return true; }),
+  });
+  runtime.monetization.recordSessionStart();
+  for (let level = 1; level <= 15; level += 1) runtime.monetization.recordLevelAttempt({ level, result: 'complete' });
+  runtime.setLevel(20);
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const offers = () => runtime.monetization.evaluateIapOffers([{ id: 'coins', category: 'coins' }, { id: 'starter', category: 'starter' }]);
+  const ownOffers = offers();
+  // Stricter than the game's own rules on placement, warm-up, daily cap and the rewarded level, with its own shop order.
+  const watching = {
+    ...base, revision: 'rev-watching', mode: 'shadow',
+    guardrails: { ...base.guardrails, naturalTransitions: ['quit'], sessionWarmupMs: 600_000, maxDailyInterstitials: 1, rewardedFirstLevel: 99 },
+    pacing: { ...base.pacing, iapOfferPriorityWeights: { ...base.pacing.iapOfferPriorityWeights, propensity: 5 } },
+  };
+  assert.equal(runtime.monetization.applyRemotePolicy(watching, { immediate: true }).ok, true);
+  const lastDecision = () => runtime.monetization.getFeedbackQueue().findLast((e) => e.type === 'monetization_decision');
+  const rewarded = runtime.monetization.evaluateRewarded('revive');
+  assert.deepEqual([rewarded.allow, rewarded.guardrailBlocked, runtime.rewardedReady('revive')], [false, undefined, true]);
+  assert.deepEqual(offers(), ownOffers);
+
+  nowMs += 60_000;
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 1, 'the game\'s own rules show the ad');
+  // The log keeps what the watching policy would have done.
+  assert.deepEqual([lastDecision().policyRevision, lastDecision().allow], ['rev-watching', false]);
+
+  // The game's plain 90 s gap still holds, and the watching policy's cap of 1 a day does not.
+  nowMs += 60_000;
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 1);
+  nowMs += 60_000;
+  await runtime.showInterstitial('level_complete');
+  assert.equal(shows, 2);
+});
+
+test('a policy\'s daily limit on rewarded ads stops the next one', async () => {
+  const { ads, schema } = mods;
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });
+  let shows = 0;
+  const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
+    storage: memoryStorage(),
+    adBridge: { showRewarded: async () => { shows += 1; return { shown: true, completed: true }; } },
+  });
+  runtime.setLevel(2);
+  const capped = { ...base, revision: 'rev-capped', guardrails: { ...base.guardrails, rewardedDailyCap: { count: 1, fromLevel: 1 } } };
+  assert.equal(runtime.monetization.applyRemotePolicy(capped, { immediate: true }).ok, true);
+  assert.equal(await runtime.showRewarded('revive'), true);
+  assert.equal(runtime.rewardedReady('revive'), false);
+  assert.equal(await runtime.showRewarded('revive'), false);
+  assert.equal(shows, 1);
+});
+
+test('a rollback never restores a saved policy outside the game\'s current limits', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const start = (ownerBounds) => ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ownerBounds } }, { storage, now: () => nowMs });
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const older = start({});
+  assert.equal(older.applyRemotePolicy({ ...base, revision: 'rev-a' }, { immediate: true }).ok, true);
+  assert.equal(older.applyRemotePolicy({ ...base, revision: 'rev-b' }, { immediate: true }).ok, true);
+
+  // A game update raises the shortest gap to 120 s. The saved history still holds rev-a with its 20 s gap.
+  const ownerBounds = { minInterstitialCooldownMs: 120_000 };
+  const updated = start(ownerBounds);
+  assert.equal(updated.getPolicyState().historyRevisions.at(-1), 'rev-a');
+  const rolled = updated.rollbackPolicy();
+  assert.deepEqual(schema.validateMonetizationPolicy(rolled, ownerBounds).errors ?? [], []);
+  assert.equal(rolled.guardrails.minInterstitialCooldownMs, 120_000);
+});
+
+test('a policy put into use at once is not replaced by an older one that was still waiting', () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs });
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-waiting' }).ok, true);
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-now' }, { immediate: true }).ok, true);
+  assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, 'rev-now');
+});
+
+test('a policy fetch that throws at once does not stop later fetches', async () => {
+  const { ads } = mods;
+  let calls = 0;
+  const engine = ads.createAdaptiveMonetization(baseConfig, {
+    storage: memoryStorage(),
+    policyFetcher: () => { calls += 1; throw new Error('offline'); },
+  });
+  assert.equal(await engine.requestPolicySync('session_start', { force: true }), null);
+  assert.equal(await engine.requestPolicySync('session_start', { force: true }), null);
+  assert.equal(calls, 2);
 });

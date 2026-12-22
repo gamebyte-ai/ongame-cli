@@ -123,7 +123,7 @@ Use it for a developer panel.
 | Field | Meaning |
 |---|---|
 | `mode`, `policyId`, `policyRevision`, `policySource` | The mode and the rules in use |
-| `applied` | `false` while the rules only observe: their decisions are logged, not applied |
+| `applied` | `false` while the rules only observe. Their decisions are logged and the game's own rules apply. The view then shows the game's own gap, daily cap and rewarded level |
 | `treatment`, `armId` | `holdout` keeps the game's own rules, `explore` tries a variant, `exploit` gets the learned rules |
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |
 | `starter.game`, `starter.player`, `starter.factor`, `starter.limits` | The game's 4 numbers, this player's 4 numbers, the factor between them and the bounds |

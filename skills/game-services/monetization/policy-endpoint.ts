@@ -180,19 +180,8 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     historyByGame.set(gameId, hist);
     const target = hist.findLast((p) =>
       (!meta.targetRevision || p.revision === meta.targetRevision) && validateMonetizationPolicy(p, boundsFor(gameId)).ok);
-    const rolled: MonetizationPolicy = target
-      ? {
-          ...target,
-          source: 'rollback',
-          issuedAt: t,
-          expiresAt: t + defaultTtlMs,
-          reason: safeReason(meta.reason),
-        }
-      : {
-          ...buildBoundedBaseline(gameId, t),
-          source: 'rollback',
-          reason: safeReason(meta.reason),
-        };
+    const restored = target ? { ...target, issuedAt: t, expiresAt: t + defaultTtlMs } : buildBoundedBaseline(gameId, t);
+    const rolled: MonetizationPolicy = { ...restored, source: 'rollback', reason: safeReason(meta.reason) };
     setActivePolicy(rolled);
     recordAudit({
       at: t,
@@ -323,8 +312,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
 
     // Copies and retries of one request share one answer and one rate-limit hit.
     // An id may contain a colon, so a JSON list keeps the ids apart.
-    const rlKey = JSON.stringify([req.gameId, req.installId]);
-    const replayKey = JSON.stringify([req.gameId, req.installId, req.requestId]);
+    const player = [req.gameId, req.installId];
+    const rlKey = JSON.stringify(player);
+    const replayKey = JSON.stringify([...player, req.requestId]);
     const replay = answersByRequest.get(replayKey);
     if (replay && replay.until > t) return replay.answer;
     if (!checkRateLimit(rlKey, t)) {

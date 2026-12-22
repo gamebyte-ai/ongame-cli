@@ -184,9 +184,12 @@ export interface MonetizationDecision {
   propensity: number;
   format: 'interstitial' | 'rewarded' | 'iap_offer';
   placement: string;
+  /** What the policy decided. */
   allow: boolean;
+  /** False under a `shadow` policy: `allow` and `effectiveCooldownMs` are logged, and the game's own rules apply. */
   applied: boolean;
   effectiveCooldownMs: number;
+  /** The rule that stops the ad for the player now. */
   guardrailBlocked?: GuardrailBlockReason;
   estimates: MonetizationEstimates;
   cohortKey: string;
@@ -687,6 +690,8 @@ export function createAdaptiveMonetization(
       state.policyHistory.push(activePolicy);
     }
     activePolicy = candidate;
+    // A policy put into use replaces one that was still waiting.
+    pendingPolicy = null;
     cohortPolicyCache = null;
     state.cachedPolicy = candidate;
     saveState(state);
@@ -731,8 +736,10 @@ export function createAdaptiveMonetization(
     const target = targetRevision
       ? state.policyHistory.findLast((p) => p.revision === targetRevision)
       : state.policyHistory.pop();
-    const next = target
-      ? { ...target, source: 'rollback' as const, reason: `rollback_to_${target.revision}` }
+    // A game update may have tightened the owner's limits since the entry was saved.
+    const check = target ? validateMonetizationPolicy(target, ownerBounds) : null;
+    const next = check?.ok
+      ? { ...check.value, source: 'rollback' as const, reason: `rollback_to_${check.value.revision}` }
       : { ...baselinePolicy(), source: 'rollback' as const, reason: 'rollback_to_baseline' };
     activePolicy = next;
     cohortPolicyCache = null;
@@ -1014,14 +1021,17 @@ export function createAdaptiveMonetization(
   /** What every decision about a player starts from. It never promotes a waiting policy and sends no event. */
   function playerContext(state: StoredMonetizationState) {
     const policy = resolveCohortPolicy(state);
+    // A shadow policy only watches: the player keeps the game's own baseline rules and its plain gap.
+    const live = policy.mode === 'active' ? policy : baselinePolicy();
     const { features, sampleCount } = extractFeatures(state);
     const estimates = scoreEstimates(policy, features, sampleCount);
     const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
     const factor = starterFactor(state, policy, treatment, arm, estimates);
     // The comparison group and standard mode keep the plain gap, so they measure plain pacing.
-    const cooldownMs = treatment === 'holdout'
+    const policyCooldownMs = treatment === 'holdout'
       ? policy.pacing.baseInterstitialCooldownMs
       : computeDynamicCooldownMs(policy, arm, estimates);
+    const cooldownMs = live === policy ? policyCooldownMs : live.pacing.baseInterstitialCooldownMs;
     // Only the learned group may refuse an ad on the player's own numbers: explore ads are what the loop learns from.
     const allowedByModel = treatment !== 'exploit' || estimates.netLtvUtility >= policy.pacing.minNetLtvUtility;
     const own = scaleStarter(factor);
@@ -1031,7 +1041,7 @@ export function createAdaptiveMonetization(
       : withinStarterLevels(state, own.adFreeLevels)
         ? 'starter_ad_free'
         : interstitialFree(state, own) ? 'starter_interstitial' : undefined;
-    return { policy, features, estimates, treatment, arm, propensity, factor, own, cooldownMs, allowedByModel, ruleBlock };
+    return { policy, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock };
   }
 
   type PlayerContext = ReturnType<typeof playerContext>;
@@ -1063,25 +1073,36 @@ export function createAdaptiveMonetization(
     if (!last || rules(last) !== rules(line)) state.rulesLog.push(line);
   }
 
+  /** The first pacing rule of `rules` that stops an interstitial now, with `cooldownMs` between two ads. */
+  function pacingBlock(
+    state: StoredMonetizationState,
+    rules: MonetizationPolicy,
+    placement: string,
+    cooldownMs: number,
+    t: number,
+  ): GuardrailBlockReason | undefined {
+    const g = rules.guardrails;
+    if (!g.naturalTransitions.includes(placement)) return 'non_natural_transition';
+    if (t - sessionStartedAt < g.sessionWarmupMs) return 'session_warmup';
+    if (g.maxDailyInterstitials !== null && state.interstitialCountToday >= g.maxDailyInterstitials) return 'daily_cap';
+    if (state.lastInterstitialAt !== null && t - state.lastInterstitialAt < cooldownMs) return 'cooldown';
+    return undefined;
+  }
+
   function evaluateInterstitial(placement: string): MonetizationDecision {
     const ctx = prepareDecisionContext();
-    const { state, policy, estimates, treatment, arm, propensity, ck, decisionId } = ctx;
-    const effectiveCooldownMs = ctx.cooldownMs;
+    const { state, policy, live, estimates, treatment, arm, propensity, ck, decisionId } = ctx;
+    const effectiveCooldownMs = ctx.policyCooldownMs;
     const t = now();
     rolloverInterstitialDay(state, t);
 
-    let guardrailBlocked: GuardrailBlockReason | undefined = ctx.ruleBlock;
-    if (!guardrailBlocked) {
-      if (!policy.guardrails.naturalTransitions.includes(placement)) guardrailBlocked = 'non_natural_transition';
-      else if (t - sessionStartedAt < policy.guardrails.sessionWarmupMs) guardrailBlocked = 'session_warmup';
-      else if (policy.guardrails.maxDailyInterstitials !== null && state.interstitialCountToday >= policy.guardrails.maxDailyInterstitials) {
-        guardrailBlocked = 'daily_cap';
-      } else if (state.lastInterstitialAt !== null && t - state.lastInterstitialAt < effectiveCooldownMs) {
-        guardrailBlocked = 'cooldown';
-      }
-    }
+    // What the policy decides, and what stops the ad for the player. The two differ only under a shadow policy.
+    const policyBlock = ctx.ruleBlock ?? pacingBlock(state, policy, placement, effectiveCooldownMs, t);
+    const guardrailBlocked = live === policy
+      ? policyBlock
+      : ctx.ruleBlock ?? pacingBlock(state, live, placement, ctx.cooldownMs, t);
 
-    const dynamicAllow = !guardrailBlocked && ctx.allowedByModel;
+    const dynamicAllow = !policyBlock && ctx.allowedByModel;
     // A starter rule is part of the player's arm, so what the player does while it holds still counts for that arm.
     if (!guardrailBlocked || STARTER_BLOCK_REASONS.has(guardrailBlocked)) {
       state.lastAttribution = { policyId: policy.policyId, policyRevision: policy.revision, decisionId, treatment, armId: arm.id, propensity };
@@ -1137,20 +1158,26 @@ export function createAdaptiveMonetization(
     return policy.guardrails.rewardedPlacements[placement] ?? policy.guardrails.rewardedFirstLevel;
   }
 
-  /** Level check for the rewarded button. It records nothing, so the game may poll it.
+  /** Level and daily-limit check for the rewarded button. It records nothing, so the game may poll it.
+   * `watchedToday` is the number of rewarded ads the player finished today.
    * No Ads never blocks a rewarded ad: the player chooses to watch it. */
-  function rewardedUnlocked(placement = ''): boolean {
+  function rewardedUnlocked(placement = '', watchedToday = 0): boolean {
     const state = loadState();
-    const { policy, own } = playerContext(state);
+    const { live, own } = playerContext(state);
     if (withinStarterLevels(state, own.adFreeLevels)) return false;
-    return policy.mode !== 'active' || state.level >= rewardedMinLevel(policy, placement);
+    const cap = live.guardrails.rewardedDailyCap;
+    if (cap && state.level >= cap.fromLevel && watchedToday >= cap.count) return false;
+    return state.level >= rewardedMinLevel(live, placement);
   }
 
   function evaluateRewarded(placement: string): MonetizationDecision {
-    const { state, policy, estimates, treatment, arm, propensity, own, ck, decisionId } = prepareDecisionContext();
-    const guardrailBlocked: GuardrailBlockReason | undefined = withinStarterLevels(state, own.adFreeLevels)
-      ? 'starter_ad_free'
-      : state.level < rewardedMinLevel(policy, placement) ? 'min_level' : undefined;
+    const { state, policy, live, estimates, treatment, arm, propensity, own, ck, decisionId } = prepareDecisionContext();
+    const blockUnder = (rules: MonetizationPolicy): GuardrailBlockReason | undefined =>
+      withinStarterLevels(state, own.adFreeLevels)
+        ? 'starter_ad_free'
+        : state.level < rewardedMinLevel(rules, placement) ? 'min_level' : undefined;
+    // As for an interstitial: `allow` is the policy's answer, `guardrailBlocked` the rule in force for the player.
+    const guardrailBlocked = blockUnder(live);
     return {
       decisionId,
       policyId: policy.policyId,
@@ -1161,7 +1188,7 @@ export function createAdaptiveMonetization(
       propensity,
       format: 'rewarded',
       placement,
-      allow: !guardrailBlocked,
+      allow: !blockUnder(policy),
       applied: policy.mode === 'active',
       effectiveCooldownMs: settings.ads.cooldownMs,
       ...(guardrailBlocked ? { guardrailBlocked } : {}),
@@ -1172,8 +1199,11 @@ export function createAdaptiveMonetization(
 
   function evaluateIapOffers(offers: IapOfferCandidate[]): RankedIapOffer[] {
     const state = loadState();
-    const { policy, features, estimates, own } = playerContext(state);
-    const w = policy.pacing.iapOfferPriorityWeights;
+    const ctx = playerContext(state);
+    const { live, features, own } = ctx;
+    // A shadow policy does not reorder the shop: the offers follow the rules in force.
+    const estimates = live === ctx.policy ? ctx.estimates : scoreEstimates(live, features, ctx.sampleCount);
+    const w = live.pacing.iapOfferPriorityWeights;
     const t = now();
     const sellsNoAds = (o: IapOfferCandidate): boolean => o.category === 'no_ads' || o.includesNoAds === true;
     const hideNoAds = noAdsOffersHidden(state, own);
@@ -1396,12 +1426,11 @@ export function createAdaptiveMonetization(
         return applied.ok ? response.policy : null;
       } catch {
         return null;
-      } finally {
-        inFlightPolicySync = null;
       }
     };
 
-    inFlightPolicySync = run();
+    // Cleared after the assignment, so a fetch that fails at once does not leave a finished sync in place.
+    inFlightPolicySync = run().finally(() => { inFlightPolicySync = null; });
     return inFlightPolicySync;
   }
 
@@ -1757,7 +1786,7 @@ export function createAdaptiveMonetization(
       policyId: policy.policyId,
       policyRevision: policy.revision,
       policySource: policy.source,
-      /** False while the policy only observes (`shadow`): its decisions are logged, not applied. */
+      /** False while the policy only observes (`shadow`): its decisions are logged, and the game's own rules apply. */
       applied: policy.mode === 'active',
       /** The player's group: `holdout` keeps the game's plain rules, `explore` tries an arm, `exploit` gets the learned rules. */
       treatment: ctx.treatment,
@@ -1780,12 +1809,12 @@ export function createAdaptiveMonetization(
         ...(ctx.ruleBlock ? { blockedBy: ctx.ruleBlock } : {}),
         shownToday: state.interstitialCountToday,
         shownTotal: state.totalInterstitials,
-        dailyCap: policy.guardrails.maxDailyInterstitials,
+        dailyCap: ctx.live.guardrails.maxDailyInterstitials,
       },
       rewarded: {
         /** Off while the player's `adFreeLevels` rule holds. */
         blockedByStarter: withinStarterLevels(state, ctx.own.adFreeLevels),
-        firstLevel: policy.guardrails.rewardedFirstLevel,
+        firstLevel: ctx.live.guardrails.rewardedFirstLevel,
       },
       shop: {
         /** No Ads offers and bundles are hidden for an owner and while the player's `noAdsOfferFreeLevels` rule holds. */
@@ -1893,9 +1922,11 @@ export function createFakeAds(settings: AdsConfig, options: {
   function rewardedReady(placement?: string) {
     try {
       const { firstLevel, placements, dailyCap } = settings.ads;
-      const capped = !!dailyCap && level >= dailyCap.fromLevel && watchedToday() >= dailyCap.count;
+      const watched = watchedToday();
+      const capped = !!dailyCap && level >= dailyCap.fromLevel && watched >= dailyCap.count;
       if (busy || capped || level < (placements?.[placement ?? ''] ?? firstLevel) || now() < nextReward) return false;
-      if (!monetization.rewardedUnlocked(placement)) return false;
+      // The policy in use may ask for a later level or a lower daily limit than the game's config.
+      if (!monetization.rewardedUnlocked(placement, watched)) return false;
       const bridge = resolveBridge();
       if (bridge && bridge.showRewarded) {
         return bridge.rewardedReady ? bridge.rewardedReady(placement) === true : true;
@@ -1921,10 +1952,9 @@ export function createFakeAds(settings: AdsConfig, options: {
 
   async function showRewarded(placement: string): Promise<boolean> {
     monetization.recordRewardedOffer(placement);
-    if (!rewardedReady(placement)) return false;
+    // The decision may put a waiting policy into use, so the ready check comes after it.
     const decision = monetization.evaluateRewarded(placement);
-    // The decision may have put a waiting policy into use, with stricter rules than the check above saw.
-    if (!monetization.rewardedUnlocked(placement)) return false;
+    if (!rewardedReady(placement)) return false;
     busy = true;
     monetization.beginAdOverlay();
     try {
@@ -1967,14 +1997,10 @@ export function createFakeAds(settings: AdsConfig, options: {
     if (decision.guardrailBlocked) return;
     if (decision.applied && !decision.allow) return;
     try {
+      // Inside the try: a bridge that throws on the ready check must not break the game's level change.
       if (bridge.interstitialReady && !bridge.interstitialReady(placement)) return;
-    } catch {
-      // A bridge that throws here must not break the game's level change.
-      return;
-    }
-    busy = true;
-    monetization.beginAdOverlay();
-    try {
+      busy = true;
+      monetization.beginAdOverlay();
       const raw = await bridge.showInterstitial(placement);
       const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', false);
       monetization.endAdOverlay();

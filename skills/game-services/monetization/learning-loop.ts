@@ -16,6 +16,7 @@ import {
   createBoundedBaselinePolicy,
   round4,
   validateMonetizationPolicy,
+  type DecisionFeedbackEvent,
   type MonetizationFeedbackEvent,
   type MonetizationPolicy,
   type OwnerGuardrailBounds,
@@ -269,14 +270,14 @@ export function evaluateMonetizationFeedback(
     return firstRollup.get(evt.installId);
   }
 
-  // Pass 1: a decision puts a player in an arm unless a guardrail blocked it.
+  // A decision puts a player in an arm unless a guardrail blocked it.
   // A starter rule is part of the arm, so a player it still holds back counts for that arm too.
-  // A simulated ad is not ad traffic. Its exposure and what the player did after it stay out of learning.
-  const simulatedAds = new Set<string>();
+  const blocked = (evt: DecisionFeedbackEvent): boolean =>
+    !!evt.guardrailBlocked && !STARTER_BLOCK_REASONS.has(evt.guardrailBlocked);
+
+  // Pass 1: every decision that was not blocked names the player's arm.
   for (const evt of events) {
-    if (evt.type === 'ad_exposure' && evt.revenueSource !== 'real') simulatedAds.add(evt.decisionId);
-    if (evt.type !== 'monetization_decision') continue;
-    if (evt.guardrailBlocked && !STARTER_BLOCK_REASONS.has(evt.guardrailBlocked)) continue;
+    if (evt.type !== 'monetization_decision' || blocked(evt)) continue;
     armByDecision.set(evt.decisionId, evt);
     ensureUser(evt.installId, evt);
     if (evt.treatment === 'holdout') continue;
@@ -295,10 +296,8 @@ export function evaluateMonetizationFeedback(
       if (evt.returned && (evt.dayBucket === 1 || evt.dayBucket === 7)) cameBack[evt.dayBucket].add(evt.installId);
       continue;
     }
-    if (evt.type !== 'monetization_decision') continue;
+    if (evt.type !== 'monetization_decision' || blocked(evt)) continue;
     const mine = ofThisPolicy(evt);
-    // A decision that a guardrail blocked put the player in no arm.
-    if (mine && !armByDecision.has(evt.decisionId)) continue;
     const age = evt.at - installedBy.get(evt.installId)!;
     for (const day of RETURN_DAYS) {
       const last = windowHolder[day].get(evt.installId);
@@ -319,8 +318,9 @@ export function evaluateMonetizationFeedback(
   // Pass 2: credit every later event to the arm of its own decision
   for (const evt of events) {
     if (evt.type === 'monetization_decision' || evt.type === 'player_signals' || evt.type === 'return_observation') continue;
-    if ((evt.type === 'ad_impression' || evt.type === 'purchase_event') && evt.revenueSource !== 'real') {
-      fakeRevenueIgnoredUsd += Math.max(0, evt.revenueUsd);
+    // A simulated ad or purchase is not real traffic. It and what the player did after it stay out of learning.
+    if (evt.revenueSource !== 'real') {
+      if (evt.type !== 'ad_exposure' && evt.type !== 'ad_outcome') fakeRevenueIgnoredUsd += Math.max(0, evt.revenueUsd);
       continue;
     }
     if (evt.type === 'purchase_event') {
@@ -328,7 +328,6 @@ export function evaluateMonetizationFeedback(
       if (u) u.realIapRevenueUsd += Math.max(0, evt.revenueUsd);
       continue;
     }
-    if (simulatedAds.has(evt.decisionId)) continue;
     const u = ensureUser(evt.installId, armByDecision.get(evt.decisionId) ?? evt);
     const arm = u.treatment === 'holdout' ? null : getArm(u.armId);
     if (evt.type === 'ad_exposure') {
