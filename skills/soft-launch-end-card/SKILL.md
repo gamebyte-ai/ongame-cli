@@ -18,21 +18,26 @@ requested a custom end-card design. Do not invent a one-off victory layout or di
   assets and VFX (`splashTexture`, `particleTexture`, `vfxTheme`, `mechanicVfx`).
 
 **What stays identical across every soft-launch game (motion choreography from `com.pg.slice`, `v_332x520b`, with
-Juicy Sort celebration animations):**
-- Dark scrim fade over paused gameplay, pooled **Juicy Sort fireworks** (`CelebratoryFireworks`: curved climbing
-  rockets, 24-star 8-tone multi-color bursts and 20-star golden willow bursts, 8-segment tapered trails, single-shape
-  radial `FillGradient` flashes, 4-point glints), standalone **Phase 1 `"Amazing!"` celebration interstitial**
-  (`CelebrationShoutBanner`: staggered letter jump-in, squash-stretch settle, idle float/sway, breathing halo, shine
-  sweep; plays BEFORE the end card and exits cleanly — never crammed into the end-card header; `SOFT_LAUNCH_PRAISE_WORDS`
-  / `pickSoftLaunchPraise(level)` / `celebrationShout` option), **always 3 bright stars on win** (never 1 or 2 dimmed
-  partial stars; pass `stars: 0` only to hide stars, with crisp cleanly cut high-res star assets), **balanced 6-coin
-  multi-bounce dropping/stacking pile** with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction,
-  randomized animated bounce/idle sparkle glints (never static painted sparkles), circular front-facing coin fallback,
-  live coin counter tally, **pooled coin-to-HUD-pill flight** (`hudCoinTarget` / `flyCoinsToHud` with trailing glints,
-  rapid pitir-pitir collect SFX hooks, and punchy scale + radial glow impact on the top-left HUD coin pill), concurrent
-  two-line non-overlapping letter-by-letter `"Level N / Completed"` title, milestone icon + right-to-left progress bar
-  reveal + increment, and **early direct-next (`Continue`, levels 1–3) → `Claim`-to-Home (level 4+)** primary CTA flow
-  (`resolveSoftLaunchWinFlow` / `defaultSoftLaunchCtaLabel`).
+Juicy Sort celebration animations; see `skills/game-design/ui-ux-standards.md` for universal win-card and
+`onGame Curve` typography defaults unless the game explicitly specifies a custom display font):**
+- **Pre-end-card celebration:** dark scrim fade over paused gameplay, pooled **Juicy Sort fireworks**
+  (`CelebratoryFireworks`: curved climbing rockets, 24-star 8-tone multi-color bursts and 20-star golden willow
+  bursts, 8-segment tapered trails, single-shape radial `FillGradient` flashes, 4-point glints), and standalone
+  **Phase 1 energetic celebration interstitial** (`CelebrationShoutBanner`: staggered letter jump-in,
+  squash-stretch settle, idle float/sway, breathing halo, shine sweep; plays BEFORE the end card and exits
+  cleanly — never crammed into the end-card header; `SOFT_LAUNCH_PRAISE_WORDS` / `pickSoftLaunchPraise(level)` /
+  `celebrationShout` option, optionally paired with a theme-matched rank badge).
+- **Stars, coin pile, and HUD coin flight:** **always 3 bright stars on win** (never 1 or 2 dimmed partial stars;
+  pass `stars: 0` only to hide stars, with crisp cleanly cut high-res star assets), **balanced 6-coin multi-bounce
+  dropping/stacking pile** with gravity, 3-bounce restitution, impact squash-stretch, pile-clink reaction,
+  randomized animated bounce/idle sparkle glints (never static painted sparkles), circular front-facing coin
+  fallback, live coin counter tally, and **pooled coin-to-HUD-pill flight** (`hudCoinTarget` / `flyCoinsToHud`
+  with trailing glints, rapid pitir-pitir collect SFX hooks, and punchy scale + radial glow impact on the
+  top-left HUD coin pill).
+- **Title, milestone, and CTA flow:** concurrent two-line non-overlapping letter-by-letter `"Level N / Completed"`
+  title, milestone icon + right-to-left progress bar reveal + increment, and **early direct-next (`Continue`,
+  levels 1–3) → `Claim`-to-Home (level 4+)** primary CTA flow (`resolveSoftLaunchWinFlow` /
+  `defaultSoftLaunchCtaLabel`).
 
 **Mandatory quality standards (every soft-launch game):**
 1. **Non-overlapping logo kerning & line spacing:** stroke-aware glyph advance (`computeLetterLineLayout`) and

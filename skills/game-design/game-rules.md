@@ -23,24 +23,28 @@ single assets, effects and additions to an already finished game.
   exit burst, and balanced 6-coin multi-bounce dropping/stacking end-card coins); run `apply.mjs` then
   `check.mjs` unless a custom end-card design was explicitly requested (`// ongame:custom-end-card`).
 - **Standard non-gameplay UX and end-card defaults across every game:** each game owns its own art
-  style, but outside gameplay every game follows the same proven UX defaults:
-  - **Lobby, HUD, panels and navigation:** direct tutorial launch; top-left HUD with a circular
-    front-facing coin icon (never a stretched ellipse) and crisp high-res heart icon with centered
-    lives count and unstretched timer; top-right Settings without a Credits button and with action
-    buttons cleanly inset inside the Settings panel; gold/bundle-only Shop; widened bottom tabs with
-    smooth transitions and per-tab icon micro-animations; a studio Dev tab for dev/preview testing
-    (stripped from store builds); and a broken-heart Fail/Lose screen.
-  - **Win celebration and post-level flow:** play the `"Amazing!"` celebration as its own animated
-    interstitial screen BEFORE the end card (never crammed into the end-card header); always award
-    3 bright stars on win with crisp, cleanly cut high-res star assets (never 1 or 2 dimmed stars);
-    show a balanced coin pile with real animated sparkles (never static painted sparkles); fly coins
-    to the top-left HUD coin pill with trailing sparkles, rapid collect SFX (`coin-hit-hud`), light
-    haptics, and punchy scale + radial glow impact on the pill on each hit; advance early onboarding
-    levels (1–3) directly to the next level (`Continue`), then switch to `Claim` (collect coins and
-    return to Home) from level 4 onward.
+  style, but outside gameplay every game follows the same proven UX defaults — read
+  [Universal UI, HUD, rescue, ribbons and boosters](ui-ux-standards.md) for the full checklist:
+  - **Lobby, HUD, typography, ribbons, Settings, Rescue and Boosters:** direct tutorial launch;
+    consistent crisp high-DPI `onGame Curve` typography; top-left HUD with circular front-facing coin
+    icon and Cube Land-style heart with centered lives count and unstretched timer; clean-edged
+    ribbons/banners with zero baked text underneath live text; Settings without Credits or always-on
+    toggles and cleanly centered buttons; gold/bundle-only Shop; widened animated bottom tabs +
+    non-store Dev tab; Cube Land single-focus Rescue deals and broken-heart Fail screen; and
+    level-gated pop-out boosters placed away from active gameplay touches.
+  - **Win celebration and post-level flow:** Fruit Stand-style energetic pre-celebration (`"Amazing!"`
+    + optional theme-matched rank badge) BEFORE the end card, always 3 bright stars on win, balanced
+    6-coin pile with animated sparkles, curved coin flight to the top-left HUD coin pill
+    (`coin-hit-hud` + light haptics + pill glow punch), and early direct-next (`Continue`, levels 1–3)
+    switching to `Claim`-to-Home from level 4 onward.
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.
+- **Genre-specific playbooks (`skills/strategy/SKILL.md`):** match the game's genre against
+  `skills/strategy/genres/` before designing or coding and apply only the matching file(s) — including
+  [Word / Puzzle](../strategy/genres/word-puzzle.md),
+  [Time-management / Cafe](../strategy/genres/time-management-cafe.md), and
+  [Arrow-escape](../strategy/genres/arrow-escape.md).
 - [2D scenes with placed objects](scene-composition.md): **game-specific** — apply only where the
   game uses perspective 2D scenes with placed objects (matched angle, grounded surfaces, covered-tap
   blocking via `scene-stack.ts`, new places per level, uncropped frames); see each section's

@@ -76,14 +76,13 @@ to individual widgets to switch from the default `'royal-blue-gold'` look to the
 
 ## 2a. Non-gameplay UX parity (Bead Bay standard across every game)
 
-UI art style differs per game, but **UX outside gameplay stays identical across every game**:
-- Direct tutorial launch on first play (`skills/game-design/onboarding.md`).
-- Lobby HUD with circular front-facing coin icon (never a stretched ellipse) and crisp high-res heart with centered lives count and unstretched `"Full"` / `mm:ss` timer.
-- Widened bottom tabs with smooth bulge transitions and icon-specific micro-animations, plus an optional Dev tab in non-store builds (`STUDIO_DEV_TAB`).
-- Top-right Settings popup **without a Credits button**, with action buttons cleanly inset inside the Settings panel.
-- Gold/bundle-only Shop (`StudioShopBundleCard`).
-- Win flow: standalone `"Amazing!"` interstitial before the end card → always 3 stars → balanced 6-coin pile with animated sparkles → curved coin flight to the top-left HUD coin pill → early direct-next onboarding levels (1–3 `Continue`) switching to `Claim`-to-Home from level 4 onward.
-- Broken-heart Lose screen (Mosaic Pop style).
+UI art style differs per game, but **UX outside gameplay stays identical across every game**. Apply the full checklist in `skills/game-design/ui-ux-standards.md`; this kit maps it to:
+- Direct tutorial launch (`skills/game-design/onboarding.md`) and default **`onGame Curve`** typography via `loadStudioFont()`.
+- Lobby HUD with circular front-facing coin icon, Cube Land-style heart with centered lives count, and unstretched `"Full"` / `mm:ss` timer.
+- Widened bottom tabs with smooth bulge transitions, icon micro-animations, and optional non-store Dev tab (`STUDIO_DEV_TAB`).
+- Top-right Settings (`StudioSettings`) without Credits or always-on toggles, with symmetrically centered action buttons cleanly inset inside the panel.
+- Gold/bundle-only Shop (`StudioShopBundleCard`), single-focus Cube Land Rescue deals (`STUDIO_PLAY_ON_PRICES`: `900 -> 1,900 -> 2,900`), and broken-heart Lose screen (Mosaic Pop style).
+- Win flow: energetic pre-celebration (`"Amazing!"` + optional theme-matched rank badge) before the end card → always 3 stars → balanced 6-coin pile with animated sparkles → curved coin flight (`StudioCoinFly`) to top-left HUD pill → `Continue` (levels 1–3) switching to `Claim`-to-Home (level 4+).
 
 ## 2b. Buttons (measured from Cube Land)
 

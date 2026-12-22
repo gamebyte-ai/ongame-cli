@@ -3,7 +3,9 @@ name: make-game
 description: Make or change a game with ongame; clarify complex requests when needed and work directly towards the confirmed goal.
 ---
 
-Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change.
+Read and apply [the mandatory game rules](../skills/game-design/game-rules.md) for every build and later change;
+for any new build or UI, HUD, ribbon, rescue, end-card, or booster change, also read
+[universal cross-game UI/UX standards](../skills/game-design/ui-ux-standards.md).
 Before preparing environment assets for a new or existing game, apply
 [concept-first environment representation](../skills/game-design/visual-quality.md#concept-first-environment-representation):
 match the concept in the actual playable views, and build real depth or a more capable proxy only
