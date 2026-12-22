@@ -224,7 +224,7 @@ export interface AdaptiveMonetizationOptions {
   policyFetcher?: (request: PolicyFetchRequest, auth: { token?: string; endpoint?: string }) => Promise<PolicyFetchResponse | null>;
   fetch?: typeof fetch;
   installId?: string;
-  /** Vendor, advertising or attribution id of the device. `setDeviceId` sets it later. */
+  /** Vendor, advertising or attribution id of the device. `setDeviceId` sets it later. An empty or all-zero id drops the saved one. */
   deviceId?: string;
   platform?: PlatformKind;
   country?: string;
@@ -318,6 +318,8 @@ const PLAY_TIME_MAX_GAP_MS = 10 * 60_000;
 /** Interstitials an engaged player sees per day. The churn model predicts churn over the whole policy
  * horizon, so one ad carries only its share of that cost: 1 / (horizonDays * this). */
 const EXPECTED_ADS_PER_DAY = 5;
+/** Empty, or only zeros and hyphens: the device gave no id. */
+const NO_DEVICE_ID = /^[0-]*$/;
 
 const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
 
@@ -579,17 +581,20 @@ export function createAdaptiveMonetization(
     const waiting = usable(st.pendingPolicy);
     if (waiting) activatePolicy(st, waiting);
   }
-  if (options.deviceId) setDeviceId(options.deviceId);
+  if (options.deviceId !== undefined) setDeviceId(options.deviceId);
 
-  /** The game passes the device's id once it has one. It is kept for later sessions. */
-  function setDeviceId(id: string): boolean {
-    if (typeof id !== 'string' || !DEVICE_ID.test(id)) return false;
+  /** The game passes the device's id once it has one. It is kept for later sessions.
+   * Null, an empty id or an all-zero id means the device has none: the saved id is dropped. */
+  function setDeviceId(id: string | null): boolean {
+    const next = id == null || NO_DEVICE_ID.test(id) ? null : id;
+    // A malformed id changes nothing.
+    if (next !== null && (typeof next !== 'string' || !DEVICE_ID.test(next))) return false;
     const state = loadState();
-    if (state.deviceId !== id) {
-      state.deviceId = id;
+    if (state.deviceId !== next) {
+      state.deviceId = next;
       saveState(state);
     }
-    return true;
+    return next !== null;
   }
 
   /** A starter level rule holds while the player's level is at or below its number. 0 turns it off. */

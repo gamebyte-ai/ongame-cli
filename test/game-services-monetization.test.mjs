@@ -609,6 +609,36 @@ test('a policy request and every event carry the device id, and no consent or au
   assert.equal(requests.at(-1).deviceId, 'gaid-9876-zyxw');
 });
 
+test('an empty or all-zero device id means the device has none: the saved id goes and nothing carries one', async () => {
+  const { ads } = mods;
+  const requests = [];
+  const sent = [];
+  const storage = memoryStorage();
+  const options = {
+    storage, country: 'US',
+    policyFetcher: async (req) => { requests.push(req); return null; },
+    feedbackSink: async (batch) => { sent.push(...batch); },
+  };
+  const carriers = async (engine) => {
+    sent.length = 0;
+    engine.recordSessionStart();
+    await engine.flushFeedback();
+    await engine.requestPolicySync('session_start', { force: true });
+    assert.ok(sent.length > 0);
+    return [sent.filter((e) => 'deviceId' in e).length, 'deviceId' in requests.at(-1)];
+  };
+  const engine = ads.createAdaptiveMonetization(baseConfig, options);
+  for (const none of ['00000000-0000-0000-0000-000000000000', '', null]) {
+    assert.equal(engine.setDeviceId('idfa-1234-abcd'), true);
+    assert.equal(engine.setDeviceId(none), false);
+    assert.deepEqual(await carriers(engine), [0, false], `after setDeviceId(${JSON.stringify(none)})`);
+  }
+  // The same at the next start: an all-zero id in the options drops the id saved before.
+  assert.equal(engine.setDeviceId('idfa-1234-abcd'), true);
+  const next = ads.createAdaptiveMonetization(baseConfig, { ...options, deviceId: '00000000-0000-0000-0000-000000000000' });
+  assert.deepEqual(await carriers(next), [0, false]);
+});
+
 test('feedback that could not be sent waits for the next flush', async () => {
   const { ads } = mods;
   let offline = true;

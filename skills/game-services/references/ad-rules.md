@@ -105,6 +105,7 @@ A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monet
 Each install gets a random `installId`. The package reads no id from the device.
 To add an id your game already holds, call `monetization.setDeviceId(id)`. It is saved and sent with every later event.
 The id takes 6 to 128 letters, digits, `.`, `_`, `:` or `-`. The call returns `false` for any other value.
+Null, an empty id or an all-zero id means the device has none. The call then drops the saved id and returns `false`, and later events carry no `deviceId`.
 
 ## 6. Send events and get rules
 
