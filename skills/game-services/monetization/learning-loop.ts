@@ -251,7 +251,7 @@ export function evaluateMonetizationFeedback(
 
   // Pass 2: credit every later event to the arm of its own decision
   for (const evt of events) {
-    if (evt.type === 'monetization_decision') continue;
+    if (evt.type === 'monetization_decision' || evt.type === 'player_signals') continue;
     if ((evt.type === 'ad_impression' || evt.type === 'purchase_event') && evt.revenueSource !== 'real') {
       fakeRevenueIgnoredUsd += Math.max(0, evt.revenueUsd);
       continue;
@@ -448,7 +448,7 @@ export function proposePolicyUpdate(
     const parent = options.parentPolicy ? reissue(options.parentPolicy) : undefined;
     const check = parent?.ok
       ? parent
-      : reissue(createBoundedBaselinePolicy(currentPolicy.gameId, bounds, { now: t, audience: currentPolicy.guardrails.audience }));
+      : reissue(createBoundedBaselinePolicy(currentPolicy.gameId, bounds, { now: t }));
     if (!check.ok) {
       return { action: 'hold', reason: `rollback_validation_failed:${check.errors.join(',')}`, evaluation };
     }

@@ -53,9 +53,12 @@ export const COUNTRY_FEATURE_KEYS: ReadonlySet<string> = new Set([
 export const MAX_COUNTRY_WEIGHT = 0.65;
 export const MAX_MODEL_WEIGHT = 6;
 export const MIN_TECHNICAL_COOLDOWN_MS = 5_000;
+/** Upper limit of every starter rule number (levels or minutes). */
+export const MAX_STARTER_VALUE = 100_000;
 
-export type AudienceKind = 'general' | 'children';
 export type PlatformKind = 'web' | 'ios' | 'android' | 'unity';
+/** `standard` plays the game's starter rules and its fixed ad spacing. `adaptive` adds the learned policy after them. */
+export type MonetizationMode = 'standard' | 'adaptive';
 export type RevenueSource = 'real' | 'fake';
 export type PolicyMode = 'active' | 'shadow';
 export type PolicySource = 'baseline' | 'remote-config' | 'backend-policy' | 'agent-learned' | 'rollback';
@@ -93,10 +96,28 @@ export interface PolicyExperiment {
   arms: PolicyArm[];
 }
 
+/** A game's own starter rules, set in its config as `monetization.starter`. The client enforces them in both modes;
+ * no policy can shorten them. A level rule holds while the player's level is at or below its number. 0 turns a rule off.
+ */
+export interface StarterPolicy {
+  /** No ad of any kind, rewarded included. */
+  adFreeLevels: number;
+  /** The shop shows no offer that contains No Ads. */
+  noAdsOfferFreeLevels: number;
+  /** No interstitial up to this level... */
+  interstitialFreeLevels: number;
+  /** ...and none before this many minutes of total play time. Interstitials start once both limits have passed. */
+  interstitialFreeMinutes: number;
+}
+
+export const DEFAULT_STARTER_POLICY: Readonly<StarterPolicy> = {
+  adFreeLevels: 0,
+  noAdsOfferFreeLevels: 0,
+  interstitialFreeLevels: 4,
+  interstitialFreeMinutes: 0,
+};
+
 export interface PolicyGuardrails {
-  audience: AudienceKind;
-  tutorialLevels: number;
-  interstitialFirstLevel: number;
   sessionWarmupMs: number;
   minInterstitialCooldownMs: number;
   maxInterstitialCooldownMs: number;
@@ -194,9 +215,7 @@ export interface MonetizationPolicy {
 
 export interface OwnerGuardrailBounds {
   gameId?: string;
-  audience?: AudienceKind;
   minInterstitialCooldownMs?: number;
-  minTutorialLevels?: number;
   maxDailyInterstitialsCap?: number | null;
   maxHoldoutRate?: number;
   maxExplorationRate?: number;
@@ -220,14 +239,14 @@ export interface PolicyFetchSignals {
   avgSessionDurationMs: number;
   daysSinceInstall: number;
   lowCurrencyPressure?: number;
+  /** The player owns No Ads. Their behaviour still counts, so similar players can be found. */
+  noAdsOwned?: boolean;
 }
 
 export interface PolicyFetchContext {
   platform: PlatformKind;
   country?: string;
   acquisitionChannel?: AcquisitionChannel;
-  audience: AudienceKind;
-  consentGranted: boolean;
   appVersion?: string;
 }
 
@@ -236,6 +255,7 @@ export interface PolicyFetchRequest {
   requestId: string;
   gameId: string;
   installId: string;
+  deviceId?: string;
   trigger: PolicyTrigger;
   currentPolicyRevision?: string;
   context: PolicyFetchContext;
@@ -266,9 +286,14 @@ export type OutcomeInferenceSource =
 interface FeedbackEventBase {
   eventId: string;
   gameId: string;
+  /** Random id this SDK creates once per install. */
   installId: string;
+  /** Id the game passes in (vendor, advertising or attribution id). It groups one player's data across installs. */
+  deviceId?: string;
   at: number;
   cohortKey: string;
+  /** The player owns No Ads. Their events still go out. */
+  noAds: boolean;
 }
 
 export interface DecisionFeedbackEvent extends FeedbackEventBase {
@@ -351,6 +376,7 @@ export interface PurchaseFeedbackEvent extends FeedbackEventBase {
   transactionId: string;
   sku: string;
   productKind: 'consumable' | 'entitlement';
+  entitlement?: string;
   revenueSource: RevenueSource;
   revenueUsd: number;
   currency: string;
@@ -375,7 +401,19 @@ export interface ReturnObservationFeedbackEvent extends FeedbackEventBase {
   avgDailyAdDose: number;
 }
 
+/** One behaviour snapshot per session start, in both modes and for No Ads owners too. */
+export interface PlayerSignalsFeedbackEvent extends FeedbackEventBase {
+  type: 'player_signals';
+  mode: MonetizationMode;
+  level: number;
+  playTimeMin: number;
+  platform: PlatformKind;
+  country?: string;
+  signals: PolicyFetchSignals;
+}
+
 export type MonetizationFeedbackEvent =
+  | PlayerSignalsFeedbackEvent
   | DecisionFeedbackEvent
   | AdExposureFeedbackEvent
   | AdImpressionFeedbackEvent
@@ -389,8 +427,9 @@ const FEATURE_KEY_SET: ReadonlySet<string> = new Set(FEATURE_KEYS);
 const SAFE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 const SAFE_SHORT_CODE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const ISO_COUNTRY = /^[A-Z]{2}$/;
+/** Shape of an install id and of a device id a game passes in. */
+export const DEVICE_ID = /^[a-zA-Z0-9._:-]{6,128}$/;
 const PLATFORMS: ReadonlySet<string> = new Set(['web', 'ios', 'android', 'unity']);
-const AUDIENCES: ReadonlySet<string> = new Set(['general', 'children']);
 const ACQUISITION_CHANNELS: ReadonlySet<string> = new Set(['organic', 'paid_ua', 'cross_promo', 'referral', 'unknown']);
 const POLICY_TRIGGERS: ReadonlySet<string> = new Set([
   'first_launch',
@@ -440,6 +479,7 @@ const ALLOWED_REQUEST_KEYS: ReadonlySet<string> = new Set([
   'requestId',
   'gameId',
   'installId',
+  'deviceId',
   'trigger',
   'currentPolicyRevision',
   'context',
@@ -450,8 +490,6 @@ const ALLOWED_CONTEXT_KEYS: ReadonlySet<string> = new Set([
   'platform',
   'country',
   'acquisitionChannel',
-  'audience',
-  'consentGranted',
   'appVersion',
 ]);
 
@@ -473,6 +511,7 @@ const ALLOWED_SIGNAL_KEYS: ReadonlySet<string> = new Set([
   'avgSessionDurationMs',
   'daysSinceInstall',
   'lowCurrencyPressure',
+  'noAdsOwned',
 ]);
 
 const TIER1_COUNTRIES: ReadonlySet<string> = new Set(['US', 'CA', 'GB', 'AU', 'NZ', 'CH', 'NO', 'JP', 'KR', 'DE']);
@@ -498,12 +537,10 @@ export function isPostAdQuitOutcome(outcome: PostAdOutcomeKind): boolean {
 export function formatCohortKey(
   platform: PlatformKind,
   country: string | undefined,
-  privacyRestricted: boolean,
   realPurchaseCount: number,
 ): string {
-  const tier = privacyRestricted ? 'priv' : `t${countryToTier(country)}`;
   const payer = realPurchaseCount > 0 ? 'payer' : 'nonpayer';
-  return `${platform}:${tier}:${payer}`;
+  return `${platform}:t${countryToTier(country)}:${payer}`;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -544,6 +581,18 @@ function isFiniteRange(value: unknown, min: number, max: number): value is numbe
 
 function isIntRange(value: unknown, min: number, max: number): value is number {
   return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+}
+
+/** Fills a game's starter rules with the defaults. A missing or invalid number keeps its default. */
+export function resolveStarterPolicy(input: Partial<StarterPolicy> = {}): StarterPolicy {
+  const out: StarterPolicy = { ...DEFAULT_STARTER_POLICY };
+  for (const key of Object.keys(out) as (keyof StarterPolicy)[]) {
+    const value = input[key];
+    if (key === 'interstitialFreeMinutes' ? isFiniteRange(value, 0, MAX_STARTER_VALUE) : isIntRange(value, 0, MAX_STARTER_VALUE)) {
+      out[key] = value;
+    }
+  }
+  return out;
 }
 
 function checkAllowedKeys(
@@ -687,15 +736,6 @@ export function validateMonetizationPolicy(
   if (!isRecord(g)) {
     errors.push('guardrails must be an object');
   } else {
-    if (typeof g.audience !== 'string' || !AUDIENCES.has(g.audience)) errors.push('invalid guardrails.audience');
-    if (ownerBounds.audience && g.audience !== ownerBounds.audience) errors.push('guardrails.audience cannot override owner audience');
-    const minTutorial = ownerBounds.minTutorialLevels ?? 0;
-    if (!isIntRange(g.tutorialLevels, minTutorial, 50)) {
-      errors.push(`guardrails.tutorialLevels must be integer in [${minTutorial}, 50]`);
-    }
-    if (!isIntRange(g.interstitialFirstLevel, 1, 500)) {
-      errors.push('guardrails.interstitialFirstLevel must be integer in [1, 500]');
-    }
     if (!isFiniteRange(g.sessionWarmupMs, 0, 600_000)) errors.push('guardrails.sessionWarmupMs out of range');
     const minFloor = Math.max(MIN_TECHNICAL_COOLDOWN_MS, ownerBounds.minInterstitialCooldownMs ?? MIN_TECHNICAL_COOLDOWN_MS);
     if (!isFiniteRange(g.minInterstitialCooldownMs, minFloor, 3_600_000)) {
@@ -858,8 +898,11 @@ export function validatePolicyFetchRequest(input: unknown): ValidationResult<Pol
     errors.push('requestId must be 8..128 safe characters');
   }
   if (typeof input.gameId !== 'string' || !SAFE_ID.test(input.gameId)) errors.push('invalid gameId');
-  if (typeof input.installId !== 'string' || !/^[a-zA-Z0-9._:-]{6,128}$/.test(input.installId)) {
+  if (typeof input.installId !== 'string' || !DEVICE_ID.test(input.installId)) {
     errors.push('installId must be 6..128 safe characters');
+  }
+  if (input.deviceId !== undefined && (typeof input.deviceId !== 'string' || !DEVICE_ID.test(input.deviceId))) {
+    errors.push('deviceId must be 6..128 safe characters');
   }
   if (typeof input.trigger !== 'string' || !POLICY_TRIGGERS.has(input.trigger)) errors.push('invalid trigger');
   if (input.currentPolicyRevision !== undefined && (typeof input.currentPolicyRevision !== 'string' || !SAFE_SHORT_CODE.test(input.currentPolicyRevision))) {
@@ -880,8 +923,6 @@ export function validatePolicyFetchRequest(input: unknown): ValidationResult<Pol
     if (ctx.acquisitionChannel !== undefined && (typeof ctx.acquisitionChannel !== 'string' || !ACQUISITION_CHANNELS.has(ctx.acquisitionChannel))) {
       errors.push('invalid context.acquisitionChannel');
     }
-    if (typeof ctx.audience !== 'string' || !AUDIENCES.has(ctx.audience)) errors.push('invalid context.audience');
-    if (typeof ctx.consentGranted !== 'boolean') errors.push('context.consentGranted must be boolean');
     if (ctx.appVersion !== undefined && (typeof ctx.appVersion !== 'string' || !SAFE_SHORT_CODE.test(ctx.appVersion))) {
       errors.push('invalid context.appVersion');
     }
@@ -900,6 +941,7 @@ export function validatePolicyFetchRequest(input: unknown): ValidationResult<Pol
     if (sig.lowCurrencyPressure !== undefined && !isFiniteRange(sig.lowCurrencyPressure, 0, 1)) {
       errors.push('signals.lowCurrencyPressure must be in [0, 1]');
     }
+    if (sig.noAdsOwned !== undefined && typeof sig.noAdsOwned !== 'boolean') errors.push('signals.noAdsOwned must be boolean');
   }
 
   if (errors.length > 0) {
@@ -915,7 +957,6 @@ export function createBaselinePolicy(
   options: {
     now?: number;
     ttlMs?: number;
-    audience?: AudienceKind;
     revision?: string;
     policyId?: string;
     source?: PolicySource;
@@ -958,9 +999,6 @@ export function createBaselinePolicy(
       ],
     },
     guardrails: {
-      audience: options.audience ?? 'general',
-      tutorialLevels: 3,
-      interstitialFirstLevel: 5,
       sessionWarmupMs: 30_000,
       minInterstitialCooldownMs: 20_000,
       maxInterstitialCooldownMs: 300_000,
@@ -1067,7 +1105,6 @@ export function createBoundedBaselinePolicy(
 ): MonetizationPolicy {
   const base = createBaselinePolicy(gameId, options);
   const { guardrails: g, pacing, experiment } = base;
-  g.tutorialLevels = Math.max(g.tutorialLevels, bounds.minTutorialLevels ?? 0);
   g.minInterstitialCooldownMs = Math.max(g.minInterstitialCooldownMs, bounds.minInterstitialCooldownMs ?? 0);
   g.maxInterstitialCooldownMs = Math.max(g.maxInterstitialCooldownMs, g.minInterstitialCooldownMs);
   pacing.baseInterstitialCooldownMs = Math.max(pacing.baseInterstitialCooldownMs, g.minInterstitialCooldownMs);
@@ -1098,8 +1135,6 @@ export function createProfiledBaselinePolicy(
       },
       guardrails: {
         ...base.guardrails,
-        tutorialLevels: 2,
-        interstitialFirstLevel: 3,
         sessionWarmupMs: 20_000,
         minInterstitialCooldownMs: 15_000,
         maxDailyInterstitials: null,
@@ -1126,8 +1161,6 @@ export function createProfiledBaselinePolicy(
     },
     guardrails: {
       ...base.guardrails,
-      tutorialLevels: 5,
-      interstitialFirstLevel: 10,
       sessionWarmupMs: 60_000,
       minInterstitialCooldownMs: 45_000,
       maxDailyInterstitials: null,

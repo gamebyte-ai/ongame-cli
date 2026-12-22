@@ -4,7 +4,6 @@
  * - Strictly validates incoming PolicyFetchRequest payloads (allowlisted fields only; rejects prompt/model/URL injection).
  * - Auth is verified server-side via bearer/session token callback; clients never pass provider API keys or model overrides.
  * - Any synthesized or published policy candidate is validated against OwnerGuardrailBounds before serving.
- * - Privacy-restricted requests (children audience or consent denied) immediately receive a safe static baseline.
  */
 import {
   MONETIZATION_SCHEMA_VERSION,
@@ -14,7 +13,6 @@ import {
   isRecord,
   validateMonetizationPolicy,
   validatePolicyFetchRequest,
-  type AudienceKind,
   type MonetizationPolicy,
   type OwnerGuardrailBounds,
   type PolicyFetchRequest,
@@ -80,7 +78,6 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   const cohortRefreshMs = options.modelBudget?.cohortRefreshMs ?? 60 * MINUTE_MS;
 
   const activeByGame = new Map<string, MonetizationPolicy>();
-  const privacyBaselineByKey = new Map<string, MonetizationPolicy>();
   const historyByGame = new Map<string, MonetizationPolicy[]>();
   const auditLog: PolicyAuditEntry[] = [];
   const minuteHits = new Map<string, number[]>();
@@ -112,32 +109,22 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     }
   }
 
-  function boundsFor(gameId: string, audience: AudienceKind = 'general'): OwnerGuardrailBounds {
+  function boundsFor(gameId: string): OwnerGuardrailBounds {
     return {
       gameId,
-      audience,
       ...(options.ownerBoundsByGame?.[gameId] ?? {}),
     };
   }
 
-  function buildBoundedBaseline(gameId: string, audience: AudienceKind, t: number): MonetizationPolicy {
-    return createBoundedBaselinePolicy(gameId, options.ownerBoundsByGame?.[gameId], { now: t, audience, ttlMs: defaultTtlMs });
+  function buildBoundedBaseline(gameId: string, t: number): MonetizationPolicy {
+    return createBoundedBaselinePolicy(gameId, options.ownerBoundsByGame?.[gameId], { now: t, ttlMs: defaultTtlMs });
   }
 
   function getOrCreateActivePolicy(gameId: string, t: number): MonetizationPolicy {
     const existing = activeByGame.get(gameId);
     if (existing && existing.expiresAt > t) return existing;
-    const base = buildBoundedBaseline(gameId, 'general', t);
+    const base = buildBoundedBaseline(gameId, t);
     setActivePolicy(base);
-    return base;
-  }
-
-  function getOrCreatePrivacyBaseline(gameId: string, audience: AudienceKind, t: number): MonetizationPolicy {
-    const key = `${gameId}:${audience}`;
-    const cached = privacyBaselineByKey.get(key);
-    if (cached && cached.expiresAt > t) return cached;
-    const base = buildBoundedBaseline(gameId, audience, t);
-    privacyBaselineByKey.set(key, base);
     return base;
   }
 
@@ -197,7 +184,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
           reason: meta.reason,
         }
       : {
-          ...buildBoundedBaseline(gameId, 'general', t),
+          ...buildBoundedBaseline(gameId, t),
           source: 'rollback',
           reason: meta.reason,
         };
@@ -262,7 +249,7 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     try {
       const candidate = await options.synthesizePolicy?.(req, current);
       if (candidate === null || candidate === undefined) return null;
-      const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId, req.context.audience));
+      const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId));
       recordAudit({
         at: t,
         action: check.ok ? 'synthesize' : 'reject',
@@ -346,26 +333,13 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
   }
 
   async function answerRequest(req: PolicyFetchRequest, t: number): Promise<PolicyEndpointHttpResult> {
-    const isPrivacyRestricted = req.context.audience === 'children' || !req.context.consentGranted;
-    const cohortKey = formatCohortKey(
-      req.context.platform,
-      req.context.country,
-      isPrivacyRestricted,
-      isPrivacyRestricted ? 0 : req.signals.realPurchaseCount,
-    );
+    const cohortKey = formatCohortKey(req.context.platform, req.context.country, req.signals.realPurchaseCount);
 
-    // Privacy-safe branch: children or consent-denied never use personal signals or remote model synthesis
-    let policy: MonetizationPolicy;
-    if (isPrivacyRestricted) {
-      policy = getOrCreatePrivacyBaseline(req.gameId, req.context.audience, t);
-    } else {
-      policy = getOrCreateActivePolicy(req.gameId, t);
-
-      const synthesized = await cohortPolicy(req, policy, cohortKey, t);
-      // A publish or rollback during the model call wins over its answer.
-      const active = getOrCreateActivePolicy(req.gameId, t);
-      policy = active === policy && synthesized ? synthesized : active;
-    }
+    let policy = getOrCreateActivePolicy(req.gameId, t);
+    const synthesized = await cohortPolicy(req, policy, cohortKey, t);
+    // A publish or rollback during the model call wins over its answer.
+    const active = getOrCreateActivePolicy(req.gameId, t);
+    policy = active === policy && synthesized ? synthesized : active;
 
     const cacheUntil = Math.min(policy.expiresAt, t + defaultTtlMs);
     if (req.currentPolicyRevision && req.currentPolicyRevision === policy.revision) {
