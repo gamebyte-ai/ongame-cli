@@ -1039,7 +1039,8 @@ test('a rewarded ad follows the policy level and pays out only when the player f
   let result = { shown: true };
   let shows = 0;
   const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
-    storage: memoryStorage(),
+    // random 0.5 keeps this player out of the comparison group, which keeps the game's own rules.
+    storage: memoryStorage(), random: () => 0.5,
     adBridge: { showRewarded: async () => { shows += 1; return result; } },
   });
   runtime.setLevel(2);
@@ -1219,7 +1220,8 @@ test('a rewarded ad follows a waiting policy that its own decision puts into use
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });
   let shows = 0;
   const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
-    storage: memoryStorage(),
+    // random 0.5 keeps this player out of the comparison group, which keeps the game's own rules.
+    storage: memoryStorage(), random: () => 0.5,
     adBridge: { showRewarded: async () => { shows += 1; return { shown: true, completed: true }; } },
   });
   runtime.setLevel(2);
@@ -1519,7 +1521,8 @@ test('a policy\'s daily limit on rewarded ads stops the next one', async () => {
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: Date.now() });
   let shows = 0;
   const runtime = ads.createFakeAds({ ...baseConfig, ads: { ...baseConfig.ads, firstLevel: 1, cooldownMs: 0 } }, {
-    storage: memoryStorage(),
+    // random 0.5 keeps this player out of the comparison group, which keeps the game's own rules.
+    storage: memoryStorage(), random: () => 0.5,
     adBridge: { showRewarded: async () => { shows += 1; return { shown: true, completed: true }; } },
   });
   runtime.setLevel(2);
@@ -1570,4 +1573,78 @@ test('a policy fetch that throws at once does not stop later fetches', async () 
   assert.equal(await engine.requestPolicySync('session_start', { force: true }), null);
   assert.equal(await engine.requestPolicySync('session_start', { force: true }), null);
   assert.equal(calls, 2);
+});
+
+test('a server rollback reaches every player, also when the restored policy went to a share of them', () => {
+  const { ads, schema, endpoint } = mods;
+  const nowMs = 1_700_000_000_000;
+  const ep = endpoint.createPolicyEndpoint({ now: () => nowMs });
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const publish = (policy) => ep.publishPolicy(policy, { actor: 'loop', reason: 'test' }).ok;
+  assert.equal(publish({ ...base, revision: 'rev-part', rolloutPercent: 10 }), true);
+  assert.equal(publish({ ...base, revision: 'rev-failed' }), true);
+  // random 0.5 puts this phone outside the first 10 percent, so it never had rev-part.
+  const phone = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs, random: () => 0.5 });
+  assert.equal(phone.applyRemotePolicy(ep.getActivePolicy('adaptive-fixture'), { immediate: true }).ok, true);
+  assert.equal(phone.getPolicyState().active.revision, 'rev-failed');
+  const rolled = ep.rollbackPolicy('adaptive-fixture', { actor: 'owner', reason: 'more quits' });
+  assert.equal(phone.applyRemotePolicy(rolled, { immediate: true }).ok, true);
+  assert.equal(phone.getPolicyState().active.revision, 'rev-part');
+});
+
+test('a waiting policy the server took back is never put into use', async () => {
+  const { ads, schema } = mods;
+  const nowMs = 1_700_000_000_000;
+  const storage = memoryStorage();
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  const answers = [{ status: 'ok', policy: { ...base, revision: 'rev-withdrawn' } }, { status: 'not_modified' }];
+  const start = () => ads.createAdaptiveMonetization(baseConfig, { storage, now: () => nowMs, policyFetcher: async () => answers.shift() });
+  const engine = start();
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-kept' }, { immediate: true }).ok, true);
+  await engine.requestPolicySync('session_start', { force: true });
+  assert.equal(engine.getPolicyState().pending.revision, 'rev-withdrawn');
+  // The server went back to the policy in use before this phone made its next decision.
+  await engine.requestPolicySync('session_start', { force: true });
+  assert.equal(engine.evaluateInterstitial('level_complete').policyRevision, 'rev-kept');
+  // The next start of the game does not load it either.
+  assert.equal(start().getPolicyState().active.revision, 'rev-kept');
+});
+
+test('a model answer that has already expired is not served and not asked for again', async () => {
+  const { ads, schema, endpoint } = mods;
+  const nowMs = 1_700_000_000_000;
+  let modelCalls = 0;
+  const old = { ...schema.createBaselinePolicy('adaptive-fixture', { now: nowMs - 7_200_000 }), revision: 'rev-old', expiresAt: nowMs - 3_600_000 };
+  const ep = endpoint.createPolicyEndpoint({
+    now: () => nowMs,
+    verifyAuth: () => ({ ok: true }),
+    synthesizePolicy: async () => { modelCalls += 1; return old; },
+  });
+  const answers = [];
+  // Two phones of one player group: the second one shares the first one's model call.
+  for (let i = 0; i < 2; i += 1) {
+    const phone = ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(), now: () => nowMs,
+      policyFetcher: async (request) => {
+        const res = await ep.handleRequest({ body: request, authorization: 'Bearer session' });
+        answers.push([res.status, res.body.policy?.revision === 'rev-old', res.body.cacheUntil > nowMs]);
+        return res.body;
+      },
+    });
+    await phone.requestPolicySync('session_start', { force: true });
+  }
+  assert.deepEqual(answers, [[200, false, true], [200, false, true]]);
+  assert.equal(modelCalls, 1);
+});
+
+test('a rollback to a policy that has expired returns to the game\'s own rules and says so', () => {
+  const { ads, schema } = mods;
+  let nowMs = 1_700_000_000_000;
+  const engine = ads.createAdaptiveMonetization(baseConfig, { storage: memoryStorage(), now: () => nowMs });
+  const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-short', expiresAt: nowMs + 60_000 }, { immediate: true }).ok, true);
+  assert.equal(engine.applyRemotePolicy({ ...base, revision: 'rev-long' }, { immediate: true }).ok, true);
+  nowMs += 120_000;
+  const rolled = engine.rollbackPolicy();
+  assert.deepEqual([rolled.revision === 'rev-short', rolled.reason], [false, 'rollback_to_baseline']);
 });

@@ -713,6 +713,18 @@ export function createAdaptiveMonetization(
     return true;
   }
 
+  /** What the saved state held before a policy was set to wait. */
+  let cachedBeforePending: MonetizationPolicy | null = null;
+
+  /** Drops a policy that was still waiting, in memory and in the saved state, so the next start cannot load it. */
+  function discardPendingPolicy(): void {
+    if (!pendingPolicy) return;
+    pendingPolicy = null;
+    const state = loadState();
+    state.cachedPolicy = cachedBeforePending;
+    saveState(state);
+  }
+
   function applyRemotePolicy(candidate: unknown, optionsApply: { immediate?: boolean } = {}): { ok: boolean; errors?: string[] } {
     if (mode === 'standard') {
       return { ok: false, errors: ['standard_mode'] };
@@ -731,6 +743,7 @@ export function createAdaptiveMonetization(
     if (optionsApply.immediate) {
       activatePolicy(state, check.value);
     } else {
+      if (!pendingPolicy) cachedBeforePending = state.cachedPolicy;
       pendingPolicy = check.value;
       state.cachedPolicy = check.value;
       saveState(state);
@@ -743,8 +756,8 @@ export function createAdaptiveMonetization(
     const target = targetRevision
       ? state.policyHistory.findLast((p) => p.revision === targetRevision)
       : state.policyHistory.pop();
-    // A game update may have tightened the owner's limits since the entry was saved.
-    const check = target ? validateMonetizationPolicy(target, ownerBounds) : null;
+    // A game update may have tightened the owner's limits since the entry was saved, and the entry may have expired.
+    const check = target && target.expiresAt > now() ? validateMonetizationPolicy(target, ownerBounds) : null;
     const next = check?.ok
       ? { ...check.value, source: 'rollback' as const, reason: `rollback_to_${check.value.revision}` }
       : { ...baselinePolicy(), source: 'rollback' as const, reason: 'rollback_to_baseline' };
@@ -1439,7 +1452,12 @@ export function createAdaptiveMonetization(
           if (!res.ok) return null;
           response = (await res.json()) as PolicyFetchResponse;
         }
-        if (!response || !response.policy) return null;
+        if (!response) return null;
+        if (!response.policy) {
+          // The server confirmed the policy in use, so it took back the one still waiting.
+          if (response.status === 'not_modified') discardPendingPolicy();
+          return null;
+        }
         const applied = applyRemotePolicy(response.policy, { immediate: false });
         return applied.ok ? response.policy : null;
       } catch {

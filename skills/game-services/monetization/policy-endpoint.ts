@@ -181,7 +181,9 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
     const target = hist.findLast((p) =>
       (!meta.targetRevision || p.revision === meta.targetRevision) && validateMonetizationPolicy(p, boundsFor(gameId)).ok);
     const restored = target ? { ...target, issuedAt: t, expiresAt: t + defaultTtlMs } : buildBoundedBaseline(gameId, t);
-    const rolled: MonetizationPolicy = { ...restored, source: 'rollback', reason: safeReason(meta.reason) };
+    // The restored policy goes to every player, whatever share it had before. A phone outside that share
+    // would refuse it and stay on the failed policy.
+    const rolled: MonetizationPolicy = { ...restored, rolloutPercent: 100, source: 'rollback', reason: safeReason(meta.reason) };
     setActivePolicy(rolled);
     recordAudit({
       at: t,
@@ -244,15 +246,17 @@ export function createPolicyEndpoint(options: PolicyEndpointOptions) {
       const candidate = await options.synthesizePolicy?.(req, current);
       if (candidate === null || candidate === undefined) return null;
       const check = validateMonetizationPolicy(candidate, boundsFor(req.gameId));
+      // Phones refuse a policy that has already expired, so it is never served or shared.
+      const usable = check.ok && check.value.expiresAt > t ? check.value : null;
       recordAudit({
         at: t,
-        action: check.ok ? 'synthesize' : 'reject',
+        action: usable ? 'synthesize' : 'reject',
         gameId: req.gameId,
-        revision: check.ok ? check.value.revision : 'synthesizer_invalid',
+        revision: usable ? usable.revision : 'synthesizer_invalid',
         actor: 'synthesizer',
-        reason: check.ok ? `trigger:${req.trigger}:${cohortKey}` : check.errors.join('; '),
+        reason: usable ? `trigger:${req.trigger}:${cohortKey}` : check.ok ? 'policy expired' : check.errors.join('; '),
       });
-      return check.ok ? check.value : null;
+      return usable;
     } catch {
       return null;
     }
