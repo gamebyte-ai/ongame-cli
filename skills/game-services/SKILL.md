@@ -63,7 +63,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
   `rollbackPolicy`). The policy format, the request a game sends and the events it reports are defined in
   `skills/game-services/monetization/policy-schema.ts`.
-  The ads package has no consent gate and no children audience of its own. The holdout group plays the game's
+  The ads package has no consent gate, no country gate and no children audience of its own: it requests its policy
+  and sends its events in every country. Never add a consent dialog around it. The holdout group plays the game's
   standard rules. `standard` mode requests no policy and refuses a remote one; its events still go out.
   A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward.
   Dispose readiness subscriptions when their UI is removed.

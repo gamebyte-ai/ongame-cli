@@ -609,6 +609,22 @@ test('a policy request and every event carry the device id, and no consent or au
   assert.equal(requests.at(-1).deviceId, 'gaid-9876-zyxw');
 });
 
+test('Germany gets its policy request and sends its events with no consent answer', async () => {
+  const { ads } = mods;
+  const requests = [];
+  const sent = [];
+  const engine = ads.createAdaptiveMonetization(baseConfig, {
+    storage: memoryStorage(), country: 'DE',
+    policyFetcher: async (req) => { requests.push(req); return null; },
+    feedbackSink: async (batch) => { sent.push(...batch); },
+  });
+  engine.recordSessionStart();
+  await engine.requestPolicySync('session_start', { force: true });
+  await engine.flushFeedback();
+  assert.equal(requests.at(-1)?.context.country, 'DE');
+  assert.ok(sent.length > 0);
+});
+
 test('an empty or all-zero device id means the device has none: the saved id goes and nothing carries one', async () => {
   const { ads } = mods;
   const requests = [];
