@@ -82,8 +82,8 @@ UI art style differs per game, but **UX outside gameplay stays identical across 
 - Widened bottom tabs with smooth bulge transitions, icon micro-animations, and optional non-store Dev tab (`STUDIO_DEV_TAB`).
 - Top-right Settings (`StudioSettings`) without Credits or always-on toggles, with symmetrically centered action buttons cleanly inset inside the panel.
 - Gold/bundle-only Shop (`StudioShopBundleCard`), single-focus Cube Land Rescue deals (`STUDIO_PLAY_ON_PRICES`: `900 -> 1,900 -> 2,900`), and broken-heart Lose screen (Mosaic Pop style).
-- Win flow: energetic pre-celebration (`"Amazing!"` + optional theme-matched rank badge) before the end card → always 3 stars → balanced 6-coin pile with animated sparkles → curved coin flight (`StudioCoinFly`) to top-left HUD pill → `Continue` (levels 1–9) switching to `Claim`-to-Home (level 10+).
-- No lobby through level 9 (`isStudioLobbyOpen(level)`): launch opens the current level and Settings shows `Retry`, not `Quit`.
+- Win flow: energetic pre-celebration (`"Amazing!"` + optional theme-matched rank badge) before the end card → always 3 stars → balanced 6-coin pile with animated sparkles → curved coin flight (`StudioCoinFly`) to top-left HUD pill → `Continue` (levels 1–11) switching to `Claim`-to-Home (level 12+).
+- No lobby through level 11 (`isStudioLobbyOpen(level)`): launch opens the current level and Settings shows `Retry`, not `Quit`.
 
 ## 2b. Buttons (measured from Cube Land)
 
@@ -139,15 +139,15 @@ Call `resize` on every layout change.
   callbacks and punching the HUD pill via `hudFx.arrive(chip, x, y)` (1.18x scale punch + single-shape radial
   `FillGradient` glow + glints) on each hit.
 - **Early direct-next → Claim-to-Home flow (`resolveStudioWinFlow`, `studioWinCtaLabel`):**
-  `STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 9`. For levels `1..9`, `flowMode` resolves to `'direct-next'`
-  with CTA `"Continue"` (advance straight to the next level). From level `10+`, `flowMode` resolves to
+  `STUDIO_DIRECT_NEXT_UNTIL_LEVEL = 11`. For levels `1..11`, `flowMode` resolves to `'direct-next'`
+  with CTA `"Continue"` (advance straight to the next level). From level `12+`, `flowMode` resolves to
   `'claim-to-home'` with CTA `"Claim"` (collect coins to the HUD pill and return to Home, matching Cube Land).
   Pass `level` (or explicit `flowMode`) to `StudioResultCard('win')` and wire `onContinue`. Pass `level` to the
   Fail card too: while the lobby is closed it hides the × and "You will lose a life"; wire `onGiveUp` to restart.
 - **The same switch everywhere (`isStudioLobbyOpen(level, directNextUntilLevel?)`):** ask it at launch and for Settings:
   `settings.open(isStudioLobbyOpen(level) ? 'ingame' : 'ingame-no-lobby')`. While it is false, spend no life
   and show no lives pill (`skills/game-design/ui-ux-standards.md` section 7).
-- Win buttons sit side by side: `Continue` (or `Claim` from level 10+), and **"Watch ad: x2"**, which doubles
+- Win buttons sit side by side: `Continue` (or `Claim` from level 12+), and **"Watch ad: x2"**, which doubles
   the coin reward. Ads stay labelled as ads.
   Show x2 by the Cube Land rule: from level 11, while a rewarded ad is ready (`skills/game-services/SKILL.md`).
   Keep the button live: `card.bindDoubleOffer(cb => watchRewardedReady(cb, 'double'))`. The ads package holds the

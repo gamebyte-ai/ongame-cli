@@ -128,7 +128,7 @@ export const COIN_STACK_LAYOUT: readonly CoinStackSlot[] = Object.freeze([
 /** Cube Land progression rule: the lobby stays closed on early levels, so each win goes straight to the next level;
  *  after `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL`, tapping Claim collects coins and returns to Home. */
 export type SoftLaunchWinFlowMode = 'direct-next' | 'claim-to-home';
-export const SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL = 9;
+export const SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL = 11;
 
 export function resolveSoftLaunchWinFlow(
   level: number,

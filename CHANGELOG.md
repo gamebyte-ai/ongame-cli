@@ -3,7 +3,7 @@
 ## Unreleased
 
 - **Early levels are gameplay only (`skills/game-design`, `skills/studio-ui-kit`, `skills/soft-launch-end-card`, `skills/phases/polish`, `commands/make-game`):**
-  - No lobby through level 9: launch opens the current level and each win goes to the next. `STUDIO_DIRECT_NEXT_UNTIL_LEVEL` and `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL` move from 3 to 9; pass `directNextUntilLevel: 3` to keep the old flow. New `isStudioLobbyOpen(level)`.
+  - No lobby through level 11: launch opens the current level and each win goes to the next. `STUDIO_DIRECT_NEXT_UNTIL_LEVEL` and `SOFT_LAUNCH_DIRECT_NEXT_UNTIL_LEVEL` move from 3 to 11, the level Cube Land uses (its lobby opens at level 12); pass `directNextUntilLevel: 3` to keep the old flow. New `isStudioLobbyOpen(level)`.
   - `StudioSettings` gains the `'ingame-no-lobby'` mode: `Continue` + `Retry` (`onRetry`), with Support and Privacy below. The Fail card takes `level` and hides the × and the life text while the lobby is closed.
   - `ui-ux-standards.md` gains section 7 (early levels) and section 8 (level-by-level pacing: boosters, mechanics, hard levels, rating prompt, ads, offers, rewards).
   - The UI kit asks for a rating after levels 16, 21 and 26 instead of after level 2.
