@@ -5,7 +5,8 @@ title: Lessons for every genre
 summary: Lessons that held across the genre and studio reviews so far. Read for every game.
 sources:
   - "Two and a Half Gamers podcast, episode reviewing Maze Out by Grand Games (November 2026): lessons rewritten in our own words"
-updated: 2026-11-20
+  - "Shipped word-puzzle and time-management/cafe builds and production reviews (December 2026): lessons rewritten in our own words"
+updated: 2026-12-22
 ---
 
 # Lessons for every genre
@@ -31,3 +32,8 @@ untappable. From `arrow-escape/4`, `arrow-escape/5`.
 **principles/5 — Copy the proven core, win on execution.** A core action that already sells is a smaller risk
 than a new one. The gain is in the curve, the fail state, the economy and the ads. From `grand-games/1`,
 `grand-games/6`.
+
+**principles/6 — Standardize the UI shell, win payoff, rescue deals, and booster onboarding.** Keep every game's
+non-gameplay craft consistent across genres using `skills/game-design/ui-ux-standards.md` and wire the
+Adaptive Monetization SDK + non-store Dev tab where applicable. From `word-puzzle/5`, `word-puzzle/7`,
+`time-management-cafe/5`, `time-management-cafe/7`, `time-management-cafe/8`.

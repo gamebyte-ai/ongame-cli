@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Universal cross-game UI/UX standards and genre playbooks (`skills/game-design`, `skills/strategy`, `skills/studio-ui-kit`, `skills/soft-launch-end-card`, `commands/make-game`):**
+  - Added `skills/game-design/ui-ux-standards.md` covering universal UI/UX defaults (rescue deals, energetic win pre-celebration + coin flight, `onGame Curve` typography, clean ribbons without baked text, centered HUD/Settings/buttons, and level-gated tap-safe pop-out boosters) with `Applies when` / `Why (game goal)` framing, linked from `game-rules.md`, `studio-ui-kit`, `soft-launch-end-card`, and `commands/make-game.md`.
+  - Added `skills/strategy/genres/word-puzzle.md` (clean lemma/plural filtering, World Tour chapters, regional rival economy benchmarks, Adaptive Monetization SDK + Dev tab) and `skills/strategy/genres/time-management-cafe.md` (cohesive character rigging + grounded item sockets, contra-lateral walk sync, standing/seated perspective scale, shared bi-directional lobby/in-game character pool, tap-safe boosters), linked from `principles.md` and `game-rules.md`.
+
 - **Caldera PBR materials and shader-skills integration (`skills/caldera`, `skills/shader-skills`, `commands/make-game`, `skills/terrain`, `skills/game-design`, `skills/phases/{assets,code,polish}`):**
   - Added `skills/caldera/SKILL.md` teaching when and how to use `gokayfem/caldera` (24-material ready-made 6-map PBR library or single-image custom seamless PBR bake pipeline, Three.js and Unity channel/colorspace wiring, mobile downscaling budget, and when not to use it).
   - Added `skills/shader-skills/SKILL.md` teaching when and how to use `gokayfem/shader-skills` (`shader-art-coding` + `glsl_tools.py search|examples|bundle|check` for custom WebGL2 / GLSL ES 3.00 shaders beyond `template:shader-effects`, preserving `template:shader-effects` as default and never bypassing gated templates).
