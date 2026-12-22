@@ -72,3 +72,26 @@ test('the module export feeds ad spacing to the ads package config', () => withR
     assert.deepEqual(config.ads, { firstLevel: 2, cooldownMs: 5000 });
   } finally { Object.assign(globalThis, saved); }
 }));
+
+test('remote-config starts and loads config when localStorage throws', async () => {
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); },
+  });
+  try {
+    await withRemote(async ({ createRemoteConfig }) => {
+      const payload = { revision: 'r-blocked', values: { prices: { hammer: 70 } }, cohorts: [{ id: 'c1', weight: 50, values: { unlocks: { shop: 1 } } }] };
+      const online = make(createRemoteConfig, undefined, serve(payload));
+      assert.deepEqual(await online.loadConfig(), { revision: 'r-blocked', cohort: 'c1', source: 'server' });
+      assert.equal(online.configValues().prices.hammer, 70);
+      assert.equal(online.configValues().unlocks.shop, 1);
+
+      const off = make(createRemoteConfig, undefined, offline);
+      assert.deepEqual(await off.loadConfig(), { revision: 'defaults', cohort: 'base', source: 'defaults' });
+      assert.deepEqual(off.configValues(), defaults);
+    });
+  } finally {
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage); else delete globalThis.localStorage;
+  }
+});

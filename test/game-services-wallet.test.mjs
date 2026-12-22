@@ -12,16 +12,27 @@ const settings = {
 };
 const memoryStorage = (data = new Map()) => ({ data, getItem: k => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } });
 
-async function withWallet(run) {
+async function withWallet(run, { blockStorage = false } = {}) {
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const dir = await mkdtemp(join(tmpdir(), 'game-services-wallet-'));
   try {
     await writeFile(join(dir, 'config.mjs'), `export default ${JSON.stringify(settings)}`);
-    globalThis.localStorage = memoryStorage();
+    if (blockStorage) {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        get() { throw new DOMException("Failed to read the 'localStorage' property from 'Window': Access is denied for this document.", 'SecurityError'); },
+      });
+    } else {
+      globalThis.localStorage = memoryStorage();
+    }
     const code = (await readFile(new URL('../skills/game-services/packages/wallet/index.ts', import.meta.url), 'utf8'))
       .replaceAll("'./ongame-services/config'", "'./config.mjs'");
     await writeFile(join(dir, 'wallet.mjs'), stripTypeScriptTypes(code));
     await run(await import(pathToFileURL(join(dir, 'wallet.mjs'))));
-  } finally { delete globalThis.localStorage; await rm(dir, { recursive: true, force: true }); }
+  } finally {
+    if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage); else delete globalThis.localStorage;
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 test('a grant survives a restart once; a repeated grant id is not paid twice', () => withWallet(({ createWallet }) => {
@@ -79,3 +90,13 @@ test('lives refill on a timer and an unlimited window costs none', () => withWal
   assert.equal(noLives.lives(), null);
   assert.equal(noLives.useLife(), true);
 }));
+
+test('importing wallet when localStorage throws still starts and runs without storage', () => withWallet(({ balance, grant, spend, hasClaimed }) => {
+  assert.equal(balance('coins'), 10);
+  assert.equal(grant('ad:1', { coins: 25 }, 'ad'), 'granted');
+  assert.equal(grant('ad:1', { coins: 25 }, 'ad'), 'duplicate');
+  assert.equal(hasClaimed('ad:1'), true);
+  assert.equal(balance('coins'), 35);
+  assert.equal(spend('shop:1', { coins: 15 }, 'shop'), 'spent');
+  assert.equal(balance('coins'), 20);
+}, { blockStorage: true }));

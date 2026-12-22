@@ -30,8 +30,19 @@ export function occurrence(id: string, s: Schedule, t: number): Occurrence {
   return { key: `${id}#${index}`, index, active: t >= startsAt && t < startsAt + length, startsAt, endsAt: startsAt + length };
 }
 
-export function createLiveOps(settings: LiveOpsConfig, wallet: Wallet, options: { storage?: Storage; now?: () => number } = {}) {
-  const storage = options.storage ?? globalThis.localStorage;
+function resolveStorage(explicit?: Storage | null): Storage {
+  if (explicit) return explicit;
+  if (explicit === undefined) {
+    try {
+      if (globalThis.localStorage) return globalThis.localStorage;
+    } catch { /* blocked storage */ }
+  }
+  let saved: string | null = null;
+  return { getItem: () => saved, setItem: (_key, value) => { saved = value; } };
+}
+
+export function createLiveOps(settings: LiveOpsConfig, wallet: Wallet, options: { storage?: Storage | null; now?: () => number } = {}) {
+  const storage = resolveStorage(options.storage);
   const clock = options.now ?? Date.now;
   const key = `ongame:${settings.gameId}:${settings.storageNamespace}:liveops`;
   const { daily: dailyConfig, offers: offerList, events: eventList } = settings.liveops;
