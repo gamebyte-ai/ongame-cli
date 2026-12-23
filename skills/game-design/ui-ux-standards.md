@@ -81,6 +81,12 @@ the same visual or UX fixes across games.
 - **Keep Settings and gameplay chrome strictly actionable:** omit any non-interactive or always-on
   toggles (if a capability is permanently on and cannot be turned off, do not render a toggle for it),
   omit a Credits button from Settings, and remove stray decorative dividers that do not match the panel.
+- **Treat every button's presence, size, contrast, and placement as a behavioral design decision:**
+  on Rate Us modals and dismissible conversion/offer popups (rewarded offers, heart/booster refills, No Ads,
+  starter packs), never place a prominent `'Not Now'`, `'Later'`, or `'No Thanks'` secondary dismiss button
+  underneath the primary CTA. Keep the conversion CTA as the sole focal button and route dismissal to a
+  subtle top-right close (`×`) button on the popup frame (section 9; the Fail / Out-of-Moves screen keeps
+  its dedicated `Give Up` restart action per sections 1 and 7).
 - Use one consistent Cube Land-style symmetrical heart icon and one consistent circular front-facing gold
   coin icon across every screen (lobby HUD, gameplay HUD, Shop, Rescue, Win, lives popup). When updating
   coin or heart art, grep and replace every legacy icon reference so no stale asset remains anywhere.
@@ -153,7 +159,7 @@ the same visual or UX fixes across games.
 | Pre-level boosters | 20 and 25 |
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
 | Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
-| Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels) |
+| Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels; see section 9) |
 | Ads | x2 coins from 11, interstitials from 20: all rules in `skills/game-services/SKILL.md` |
 | One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
 | Starting wallet | 1,000 coins and 2 of each booster |
@@ -162,3 +168,54 @@ the same visual or UX fixes across games.
 - Our *inference*, stricter than Cube Land: never put two first-time things on the same level (a booster, a
   mechanic, an offer, a rating prompt, the first Hard level), and show a rating prompt only after a win.
 - Label a Hard or Very Hard level before it starts, and pay more for it.
+
+## 9. Rate Us & Conversion Popups (Behavioral UX)
+
+- **Applies when:** Every Rate Us / 5-star review prompt and every dismissible conversion or offer popup
+  (rewarded ad offer, heart/booster refill, No Ads, or starter pack). Note: the Fail / Out-of-Moves screen
+  is distinct and keeps its dedicated `Give Up` restart action per sections 1 and 7 (required while the
+  lobby is closed and no `×` destination exists).
+- **Why (game goal):** Every button's presence, size, contrast, and placement directly shapes player
+  behavior. Placing a large, high-contrast `'Not Now'` or `'Later'` button right under a conversion CTA
+  invites reflexive dismissal and erodes ratings and offer conversion, while sequentially animating 5 stars
+  one by one visually nudges happy players toward a 5-star rating.
+- *Observed* across shipped top puzzle games:
+  - **Cube Land** (`com.rotatelab.cubeblast`): `RateUsManager` triggers the native OS in-app review sheet
+    directly (Google Play In-App Review / iOS `RequestReview`) on levels `16, 21, 26` — with **no custom
+    pre-prompt and no `'Not Now'` button**. Nearly all popup close buttons sit at the top-right corner
+    (`anchor (1, 1)`), and conversion popups such as `HeartPurchasePopup` pair conversion buttons
+    (`buyWithCoinButton`, `buyWithRewardedAdButton`) with a corner `closeButton` (`×`) instead of stacking
+    a competing `'Not Now'` / `'No Thanks'` button beneath the CTA.
+  - **Word Tiles** (`com.agavegames.wordtiles`): uses native Google Play In-App Review (`IsRateUsActive`).
+  - **Color Maze Adventure**: custom 5-star rating modal (`"Do you like the game?"`) uses 5 stars plus a
+    corner close button (no `'Not Now'` button), triggered on levels `17` and `32`.
+  - **Brick Smash**, **Smash Party**, **Sand Out**, **Tidy Room**, **Water Sort**, and **Pixel Flow**: ask
+    only after wins on spaced milestone levels with cooldowns and capped retries; older custom pre-prompts
+    that routed 1–4 stars away from the store violate current App Store and Google Play policies and must
+    never be copied.
+- **Native OS review sheet vs custom pre-prompt (iOS & Android):**
+  - **iOS (`SKStoreReviewController` / `StoreKit.requestReview`):** hard OS cap of 3 prompts per 365 days;
+    Apple requires the native API and prohibits review-gating pre-prompts. **Direct native review
+    (`template:store-review`) is best on iOS.**
+  - **Android (Play In-App Review `ReviewManager.launchReviewFlow`):** opaque OS quota (silently no-ops
+    when throttled); Google's In-App Review UX guidelines explicitly forbid opinion or predictive
+    pre-prompt questions before `launchReviewFlow`. **Direct native review (`template:store-review`) is
+    best on Android store builds.**
+  - Use a custom Rate Us modal (`StudioRateUsPopup`) for web previews, non-store builds, or an explicit
+    custom Store-link dialog — never to review-gate 1–4 stars away.
+- **Permanent Rate Us modal & conversion popup layout:** whenever a game renders a Rate Us / 5-star review
+  modal or any dismissible conversion popup:
+  - **Animate the 5 stars sequentially 1 → 5 on open:** whenever a Rate Us modal opens, light up and fill
+    the 5 stars one by one (`1 → 2 → 3 → 4 → 5`, step-by-step pop + sparkle glint, with optional chime /
+    light haptic on each star via `StudioRateUsPopup`'s `onStarStep`) to motivate a 5-star rating.
+  - **Never place a prominent `'Not Now'`, `'Later'`, or `'No Thanks'` secondary button underneath the
+    primary CTA.** Keep the primary conversion CTA (`'Rate Us'`, `'Watch ad'`, `'Buy'`) as the sole focal
+    button in the CTA zone.
+  - **Use a subtle top-right close (`×`) button on the popup frame** (`StudioRateUsPopup` or
+    `StudioPopup({ closeStyle: 'subtle' })` / `studioSubtleCloseButton` in `skills/studio-ui-kit/`). Keep
+    the visual `×` quiet and low-contrast so it never competes with the primary CTA, while keeping a
+    comfortable `>= 44 px` touch hit target and Android back-key dismissal (`close()`).
+- **General behavioral UX rule for all screens:** decide deliberately whether a dismiss or secondary
+  button should exist at all, and match its visual weight, size, contrast, and position to the player
+  behavior the screen is designed to support. Reserve primary thumb-zone prominence and breathing emphasis
+  for the positive conversion action; keep opt-out actions quiet and separated from the CTA stack.

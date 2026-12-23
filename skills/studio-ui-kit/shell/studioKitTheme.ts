@@ -49,6 +49,7 @@ export const STUDIO_COPY = Object.freeze({
   continue: 'Continue', claim: 'Claim', quit: 'Quit', retry: 'Retry', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
   settings: 'Settings', music: 'Music', sound: 'Sound', vibration: 'Vibration', on: 'ON', off: 'OFF', livesFull: 'Full',
   support: 'Support', privacy: 'Privacy',
+  rateUs: 'Rate Us', rateUsPrompt: 'Enjoying the Game?',
 });
 
 /** Cube Land's play-on ladder on the Fail card: the 1st, 2nd and 3rd extra-moves offer in one level, in coins.
@@ -128,6 +129,12 @@ export interface StudioThemePopupSpec {
   readonly rowDividerAlpha: number;
   readonly iconAccent: number;
   readonly footerText: number;
+  readonly closeSubtleFill: number;
+  readonly closeSubtleFillAlpha: number;
+  readonly closeSubtleStroke: number;
+  readonly closeSubtleStrokeAlpha: number;
+  readonly closeSubtleCross: number;
+  readonly closeSubtleCrossAlpha: number;
 }
 
 export interface StudioThemeBackdropSpec {
@@ -198,6 +205,12 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
       rowDividerAlpha: 0.25,
       iconAccent: STUDIO_KIT.rim,
       footerText: STUDIO_KIT.rim,
+      closeSubtleFill: STUDIO_KIT.navy,
+      closeSubtleFillAlpha: 0.28,
+      closeSubtleStroke: STUDIO_KIT.rim,
+      closeSubtleStrokeAlpha: 0.32,
+      closeSubtleCross: STUDIO_KIT.rim,
+      closeSubtleCrossAlpha: 0.72,
     }),
     nav: Object.freeze({
       selected: STUDIO_KIT.sky,
@@ -250,6 +263,12 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
       rowDividerAlpha: 0.55,
       iconAccent: BEAD_BAY_KIT.turquoise,
       footerText: BEAD_BAY_KIT.ink,
+      closeSubtleFill: BEAD_BAY_KIT.navy,
+      closeSubtleFillAlpha: 0.26,
+      closeSubtleStroke: BEAD_BAY_KIT.rim,
+      closeSubtleStrokeAlpha: 0.34,
+      closeSubtleCross: BEAD_BAY_KIT.rim,
+      closeSubtleCrossAlpha: 0.75,
     }),
     nav: Object.freeze({
       selected: BEAD_BAY_KIT.navSelectedTop,
@@ -643,18 +662,67 @@ export function paintStudioPopupFrame(g: PIXI.Graphics, x: number, y: number, w:
     .roundRect(x, y, w, h, r).stroke({ width: 4, color: spec.popup.rim });
 }
 
-/** The round close button (raspberry/coral disc, cream ×, dark rim) of radius `r` on (0, 0). Its hit circle is at least 44 px. */
-export function studioCloseButton(r: number, onPress: () => void, theme?: StudioThemeId): PIXI.Graphics {
+export type StudioCloseStyle = 'standard' | 'subtle';
+
+/** Round close button of radius `r` on (0, 0) with a >= 44 px hit circle.
+ *  `'standard'` draws the overhanging raspberry/coral disc; `'subtle'` draws a quiet translucent top-right ×
+ *  for conversion popups (Rate Us, rewarded offers, refills) so the primary CTA remains the sole focal action. */
+export function studioCloseButton(
+  r: number,
+  onPress: () => void,
+  theme?: StudioThemeId,
+  style: StudioCloseStyle = 'standard',
+): PIXI.Graphics {
   const spec = resolveStudioTheme(theme);
   const a = r * 0.36;
-  const g = new PIXI.Graphics().circle(0, 0, r).fill(spec.closeFill).stroke({ width: Math.max(2, r * 0.16), color: spec.palette.outline })
-    .moveTo(-a, -a).lineTo(a, a).moveTo(a, -a).lineTo(-a, a).stroke({ width: Math.max(3, r * 0.24), color: 0xfff3d6, cap: 'round' });
-  g.label = 'close';
+  const g = new PIXI.Graphics().circle(0, 0, r);
+  if (style === 'subtle') {
+    const p = spec.popup;
+    g.fill({ color: p.closeSubtleFill, alpha: p.closeSubtleFillAlpha })
+      .stroke({ width: 1.5, color: p.closeSubtleStroke, alpha: p.closeSubtleStrokeAlpha })
+      .moveTo(-a, -a).lineTo(a, a).moveTo(a, -a).lineTo(-a, a)
+      .stroke({ width: Math.max(2.2, r * 0.16), color: p.closeSubtleCross, alpha: p.closeSubtleCrossAlpha, cap: 'round' });
+  } else {
+    g.fill(spec.closeFill)
+      .stroke({ width: Math.max(2, r * 0.16), color: spec.palette.outline })
+      .moveTo(-a, -a).lineTo(a, a).moveTo(a, -a).lineTo(-a, a)
+      .stroke({ width: Math.max(3, r * 0.24), color: 0xfff3d6, cap: 'round' });
+  }
+  g.label = style === 'subtle' ? 'close-subtle' : 'close';
   g.eventMode = 'static';
   g.cursor = 'pointer';
-  g.hitArea = new PIXI.Circle(0, 0, Math.max(22, r + 4));
+  g.hitArea = new PIXI.Circle(0, 0, Math.max(22, r + (style === 'subtle' ? 6 : 4)));
   g.on('pointertap', onPress);
   return g;
+}
+
+/** Convenience wrapper for `studioCloseButton(..., 'subtle')` used on conversion popups. */
+export function studioSubtleCloseButton(r: number, onPress: () => void, theme?: StudioThemeId): PIXI.Graphics {
+  return studioCloseButton(r, onPress, theme, 'subtle');
+}
+
+/** Crisp 5-point gold star icon centred on (0, 0) for rating and reward popups when forged star art is omitted. */
+export function drawStudioStarIcon(radius = 22, theme?: StudioThemeId): PIXI.Graphics {
+  const spec = resolveStudioTheme(theme);
+  const gr = studioGradients(spec.id);
+  const r = Math.max(8, radius);
+  const g = new PIXI.Graphics();
+  g.label = 'studio-star-icon';
+  g.star(0, 0, 5, r, r * 0.46)
+    .fill(gr.gold)
+    .stroke({ width: Math.max(2, r * 0.13), color: spec.palette.outline, join: 'round' });
+  return g;
+}
+
+/** Creates a centred 5-point star node of `size` CSS px: fits `texture` when given, else draws the gold fallback. */
+export function studioStarNode(size: number, texture?: PIXI.Texture, theme?: StudioThemeId): PIXI.Container {
+  if (texture) {
+    const sp = new PIXI.Sprite(texture);
+    sp.anchor.set(0.5);
+    fit(sp, size, size);
+    return sp;
+  }
+  return drawStudioStarIcon(size * 0.5, theme);
 }
 
 /** Strictly circular front-facing gold coin icon (never a stretched ellipse, never a flat `$` sign).

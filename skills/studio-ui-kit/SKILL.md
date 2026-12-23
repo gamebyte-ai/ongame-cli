@@ -67,11 +67,12 @@ to individual widgets to switch from the default `'royal-blue-gold'` look to the
   (`royal-amber`, `magenta-gold`, `cyan-cobalt`, `purple-lavender`) plus `'coastal-sand'` for Bead Bay, and
   `STUDIO_KIT.coinGold` (`#ffd300`) for hero gold/sparkle accents.
 - `studioText(text, size)` is the outlined title font. `StudioButton(label, kind)` is the pill button.
-- `STUDIO_COPY` holds the default words (including `claim: 'Claim'` and `nextLevel: 'Next'`). Localise them; keep the win title "Perfect!".
+- `STUDIO_COPY` holds the default words (including `claim: 'Claim'`, `rateUs: 'Rate Us'`, and `rateUsPrompt: 'Enjoying the Game?'`). Localise them; keep the win title "Perfect!".
 - Built-in vector HUD/result icons: `drawStudioCoinIcon` (circular front-facing coin — never a stretched ellipse),
-  `drawStudioHeartIcon` (crisp heart for lives), and `drawStudioBrokenHeartIcon` (Mosaic Pop broken heart for the Fail screen).
+  `drawStudioStarIcon` / `studioStarNode` (5-point gold star), `drawStudioHeartIcon` (crisp heart for lives), and `drawStudioBrokenHeartIcon` (Mosaic Pop broken heart for the Fail screen).
 - `STUDIO_SCRIM` and `BEAD_BAY_SCRIM` hold the measured dims (`resolveStudioTheme` selects the matching scrim).
-- `paintStudioPopupFrame` draws one popup card (no second card inside). `studioCloseButton(r, onPress)` is the round ×.
+- `paintStudioPopupFrame` draws one popup card (no second card inside). `studioCloseButton(r, onPress, theme?, style?)` draws
+  the round × (`'standard'` overhanging disc or `'subtle'` theme-tokened quiet top-right × via `studioSubtleCloseButton`).
 - `STUDIO_PLAY_ON_PRICES` is the Fail card's coin ladder: 900, then 1,900, then 2,900. After that, no more moves.
 
 ## 2a. Non-gameplay UX parity (Bead Bay standard across every game)
@@ -84,6 +85,7 @@ UI art style differs per game, but **UX outside gameplay stays identical across 
 - Gold/bundle-only Shop (`StudioShopBundleCard`), single-focus Cube Land Rescue deals (`STUDIO_PLAY_ON_PRICES`: `900 -> 1,900 -> 2,900`), and broken-heart Lose screen (Mosaic Pop style).
 - Win flow: energetic pre-celebration (`"Amazing!"` + optional theme-matched rank badge) before the end card → always 3 stars → balanced 6-coin pile with animated sparkles → curved coin flight (`StudioCoinFly`) to top-left HUD pill → `Continue` (levels 1–11) switching to `Claim`-to-Home (level 12+).
 - No lobby through level 11 (`isStudioLobbyOpen(level)`): launch opens the current level and Settings shows `Retry`, not `Quit`.
+- Rate Us & conversion popups (`StudioRateUsPopup`, `StudioPopup({ closeStyle: 'subtle' })`): animate Rate Us stars sequentially 1 → 5 on open, keep the primary conversion CTA sole with zero `'Not Now'` / `'Later'` button underneath, and dismiss via the subtle top-right `×` (`skills/game-design/ui-ux-standards.md` section 9).
 
 ## 2b. Buttons (measured from Cube Land)
 
@@ -103,7 +105,8 @@ Call `resize` on every layout change.
 | Lobby | `StudioLobby` | `avatar`, `backdrop`, `levelArt`; mount counters at `chipSlots` |
 | Win | `StudioResultCard('win')` | `coin`, `coinTexture`, `adIcon` | options `reward`, `stars` (default `3`), `level`, `flowMode`, `hudCoinTarget`, `onCoinFlySfx`, `onHudCoinImpact` |
 | Fail | `StudioResultCard('fail')` | `coin`, `loss` (default `drawStudioBrokenHeartIcon`) | options `continueOffer`, `lives` |
-| Popup | `StudioPopup(title, { contentHeight, curvedTitle })` | game content in `popup.content` |
+| Popup | `StudioPopup(title, { contentHeight, curvedTitle, closeStyle })` | game content in `popup.content` |
+| Rate Us | `StudioRateUsPopup(options)` | optional `starTexture` (default `studioStarNode` 5-star row with sequential 1 → 5 fill + sparkle on open); sole breathing `'Rate Us'` CTA + subtle top-right `×` (no `'Not Now'` button) |
 | Settings | `StudioSettings(values, icons, options)` / `createStudioSettingsModule(options)` | optional row `icons` (built-in vector fallbacks); `sounds` URLs or `audio` port; `mode: 'lobby' \| 'ingame' \| 'ingame-no-lobby'` |
 | HUD motion | `StudioHudFx` | none; `slideIn(nodes)`, `arrive(chip, x, y, opts?)` (1.18x punch + single-shape radial glow + 6 glints) |
 | Coin flight | `StudioCoinFly` | optional `coinTexture`; `launch({ fromX, fromY, toX, toY, count, onPlaySfx, onArrive, onComplete })` |
@@ -171,8 +174,17 @@ Call `resize` on every layout change.
 ## 3a. Popups and Settings (`studioPopups.ts`)
 
 - `StudioPopup`: one card with a darker header band and the title in it (pass `curvedTitle: true` for the
-  arched Cube Land ribbon header; on by default for `StudioSettings`). The 44 px × sits on the top-right
-  corner, half over the edge and unclipped. The scrim is navy at 98% and takes every tap behind it.
+  arched Cube Land ribbon header; on by default for `StudioSettings`). By default (`closeStyle: 'standard'`),
+  the 44 px × sits on the top-right corner, half over the edge and unclipped. For dismissible conversion
+  popups (Rate Us, rewarded offers, refills, bundles), pass `closeStyle: 'subtle'` to mount the theme-tokened
+  subtle top-right × instead of adding a competing `'Not Now'` / `'Later'` button under the CTA.
+  The scrim is navy at 98% and takes every tap behind it.
+- `StudioRateUsPopup(options)`: ready-made 5-star Rate Us popup using `closeStyle: 'subtle'`, sequential
+  1 → 5 star fill + pop + sparkle glint animation on `open()` (with optional `onStarStep(starNumber)` chime /
+  haptic hook and `setReducedMotion(true)` support), and one sole green `'Rate Us'` CTA (`onRate`, breathing
+  only while open) with zero `'Not Now'` / `'Later'` secondary dismiss button
+  (`skills/game-design/ui-ux-standards.md` section 9). Pass `gameName` or `title`, optional `starTexture`,
+  and wire `onRate`, `onStarStep`, and `onClose`.
 - `open()` fades the popup in while the card slides up; taps wait until it settles. `close()` fades it out and
   then calls `onClose`. The Android back key calls `close()` on the top popup. Call `update(dt)` while shown.
 - `StudioToggle`: Cube Land pill switch (96 × 48 px visual, 112 × 56 px hitArea), green ON / navy OFF track,
@@ -242,8 +254,11 @@ skin.update(dt);
 - **First launch goes straight into the tutorial level.** No lobby, no menu first.
   Follow `skills/game-design/onboarding.md`.
 - **Rating sheet:** ask after the wins on levels 16, 21 and 26, never earlier. These levels are our
-  *inference* from Cube Land's config (`skills/game-design/ui-ux-standards.md` section 8). Use `template:store-review`
-  (the native sheet; no question of our own before it; nothing on the web page).
+  *inference* from Cube Land's config (`skills/game-design/ui-ux-standards.md` sections 8 and 9). On store builds,
+  use `template:store-review` (Cube Land's `RateUsManager` calls the native OS sheet directly; no question of our
+  own before it; nothing on the web page). Whenever a game renders a custom Rate Us popup (for example a web
+  preview or explicit custom 5-star dialog), use `StudioRateUsPopup` — one sole `'Rate Us'` CTA and a subtle
+  top-right `×`, never a `'Not Now'` / `'Later'` button underneath.
 - Launches while the lobby is closed open the current level (section 7 there). Later launches open the Lobby
   with the standard HUD (section 4) and the fixed tabs (section 5).
 

@@ -14,11 +14,18 @@
 import * as PIXI from 'pixi.js';
 import {
   STUDIO_COPY, StudioButton, easeOutCubic, easeOutQuad, fit, fitText,
-  paintStudioPopupFrame, resolveStudioTheme, studioCloseButton, studioText,
-  type StudioThemeId,
+  paintStudioPopupFrame, resolveStudioTheme, studioCloseButton, studioStarNode, studioText,
+  type StudioCloseStyle, type StudioThemeId,
 } from './studioKitTheme.js';
 
 const OPEN_SECONDS = 0.25, CLOSE_SECONDS = 0.18, SLIDE_PX = 60; // inferred: Cube Land keeps the tween in code
+const CLOSE_STYLE: Record<StudioCloseStyle, { radius: number; insetX: number; insetY: number }> = {
+  standard: { radius: 22, insetX: 11, insetY: 8 },
+  subtle: { radius: 16, insetX: 24, insetY: 24 },
+};
+const RATE_STAR_DELAY = 0.16; // starts as the popup settles into view
+const RATE_STAR_STEP = 0.12;  // 'tik tik tik' sequential cadence from star 1 to star 5
+const RATE_STAR_POP = 0.24;   // per-star fill, pop overshoot, and sparkle glint duration
 
 export interface StudioPopupOptions {
   /** Height of the game's content area under the header, in px. */
@@ -27,6 +34,9 @@ export interface StudioPopupOptions {
   maxWidth?: number;
   /** False hides the corner close button (for a popup the player must answer). */
   closable?: boolean;
+  /** 'standard' (default) uses the overhanging raspberry close disc; 'subtle' uses a low-contrast top-right ×
+   *  for conversion popups (Rate Us, rewarded offers, refills) so the primary CTA remains the sole focal action. */
+  closeStyle?: StudioCloseStyle;
   /** True arches the title glyphs gently across the header band (Cube Land SETTINGS ribbon). */
   curvedTitle?: boolean;
   /** Optional starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
@@ -90,7 +100,8 @@ export class StudioPopup extends PIXI.Container {
     this.scrim.eventMode = 'static'; // swallows taps on the screen behind
     this.panel.addChild(this.frame, this.titleNode, this.content);
     if (opts.closable !== false) {
-      this.closeButton = studioCloseButton(22, () => this.close(), opts.theme);
+      const style: StudioCloseStyle = opts.closeStyle ?? 'standard';
+      this.closeButton = studioCloseButton(CLOSE_STYLE[style].radius, () => this.close(), opts.theme, style);
       this.panel.addChild(this.closeButton);
     }
     this.addChild(this.scrim, this.panel);
@@ -154,7 +165,8 @@ export class StudioPopup extends PIXI.Container {
     this.titleNode.position.set(width / 2, headerH / 2 + 2);
     fitText(this.titleNode, w - 124);
     this.content.position.set(width / 2, headerH + pad);
-    this.closeButton?.position.set(x + w - 11, 8);
+    const cs = CLOSE_STYLE[this.opts.closeStyle ?? 'standard'];
+    this.closeButton?.position.set(x + w - cs.insetX, cs.insetY);
     this.panelY = y;
     if (this.phase !== 'opening') this.panel.y = y;
   }
@@ -726,4 +738,205 @@ export function createStudioSettingsModule(options: StudioSettingsModuleOptions 
       view.destroy();
     },
   };
+}
+
+export interface StudioRateUsPopupOptions {
+  /** Full popup title; defaults to `Enjoying ${gameName}?` or `STUDIO_COPY.rateUsPrompt`. */
+  title?: string;
+  /** Optional game name used when `title` is omitted (e.g. 'Cube Land' -> 'Enjoying Cube Land?'). */
+  gameName?: string;
+  /** Optional short prompt line between the 5 stars and the sole primary CTA. */
+  subtitle?: string;
+  /** Primary CTA label (default `STUDIO_COPY.rateUs` = 'Rate Us'). */
+  ctaLabel?: string;
+  /** Optional forged star texture for the 5-star row. Falls back to `drawStudioStarIcon`. */
+  starTexture?: PIXI.Texture;
+  /** Optional starter theme override ('royal-blue-gold' | 'bead-bay'). */
+  theme?: StudioThemeId;
+  /** Called once per star (1..5) as the sequential 1-to-5 fill + sparkle animation lights each star on open. */
+  onStarStep?: (starNumber: number) => void;
+  /** Called when the player taps the sole primary 'Rate Us' CTA. */
+  onRate?: () => void;
+  /** Called after the popup closes via the subtle top-right × or `close()`. */
+  onClose?: () => void;
+}
+
+/** 5-star Rate Us popup built around behavioral UX conversion discipline:
+ *  - Animates the 5 stars sequentially 1 -> 5 (step-by-step fill, pop, and sparkle glint) on open to motivate a 5-star rating.
+ *  - One sole breathing green primary CTA ('Rate Us') — never a competing 'Not Now' / 'Later' button underneath.
+ *  - Subtle top-right close ('×') button on the popup frame (plus Android back key via `close()`).
+ *  Store builds should prefer the native OS review sheet (`template:store-review`); use this popup whenever
+ *  a game renders a custom Rate Us dialog (for example web previews or explicit custom rating popups). */
+export class StudioRateUsPopup extends StudioPopup {
+  public onRate: () => void;
+  public onStarStep?: (starNumber: number) => void;
+  public readonly rateBtn: StudioButton;
+  private readonly starsRow = new PIXI.Container();
+  private readonly starNodes: PIXI.Container[] = [];
+  private readonly starSparkles: PIXI.Graphics[] = [];
+  private readonly starBaseScales: number[] = [1, 1, 1, 1, 1];
+  private readonly subtitleText?: PIXI.Text;
+  private starAnimElapsed = 0;
+  private litStars = 0;
+  private reducedMotion = false;
+
+  public constructor(opts: StudioRateUsPopupOptions = {}) {
+    const heading = opts.title ?? (opts.gameName ? `Enjoying ${opts.gameName}?` : STUDIO_COPY.rateUsPrompt);
+    const hasSubtitle = Boolean(opts.subtitle);
+    super(heading, {
+      contentHeight: hasSubtitle ? 184 : 150,
+      closeStyle: 'subtle',
+      theme: opts.theme,
+    });
+    this.label = 'studio-rate-us-popup';
+    this.onRate = opts.onRate ?? (() => {});
+    this.onStarStep = opts.onStarStep;
+    if (opts.onClose) this.onClose = opts.onClose;
+
+    const spec = resolveStudioTheme(opts.theme);
+    this.starsRow.label = 'rate-us-stars';
+    for (let i = 0; i < 5; i += 1) {
+      const slot = new PIXI.Container();
+      slot.label = `rate-star-${i}`;
+      const star = studioStarNode(44, opts.starTexture, opts.theme);
+      const sparkle = new PIXI.Graphics()
+        .star(0, 0, 4, 11, 3.5)
+        .fill(spec.palette.goldShine);
+      sparkle.label = `rate-star-sparkle-${i}`;
+      sparkle.position.set(13, -13);
+      sparkle.visible = false;
+      slot.addChild(star, sparkle);
+      this.starNodes.push(star);
+      this.starSparkles.push(sparkle);
+      this.starsRow.addChild(slot);
+    }
+    this.content.addChild(this.starsRow);
+
+    if (opts.subtitle) {
+      this.subtitleText = studioText(opts.subtitle, 18, undefined, opts.theme);
+      this.content.addChild(this.subtitleText);
+    }
+
+    this.rateBtn = new StudioButton(
+      opts.ctaLabel ?? STUDIO_COPY.rateUs,
+      'green',
+      { width: 224, height: 60 },
+      undefined,
+      { breathe: false, theme: opts.theme },
+    );
+    this.rateBtn.onPress = () => this.onRate();
+    this.content.addChild(this.rateBtn);
+  }
+
+  /** Number of stars lit so far in the current open sequence (0..5). */
+  public get litStarCount(): number { return this.litStars; }
+
+  public setReducedMotion(reduced: boolean): void {
+    this.reducedMotion = reduced;
+    if (this.isOpen) {
+      this.rateBtn.setBreathe(!reduced);
+      if (reduced) {
+        this.litStars = 5;
+        this.applyStarMotion();
+      }
+    }
+  }
+
+  public override open(): void {
+    if (this.isOpen) return;
+    this.starAnimElapsed = 0;
+    this.litStars = this.reducedMotion ? 5 : 0;
+    this.applyStarMotion();
+    this.rateBtn.setBreathe(!this.reducedMotion);
+    super.open();
+  }
+
+  public override close(): void {
+    if (!this.isOpen) return;
+    this.rateBtn.setBreathe(false);
+    super.close();
+  }
+
+  public override update(dt: number): void {
+    super.update(dt);
+    if (!this.isOpen || this.reducedMotion) return;
+    this.starAnimElapsed += dt;
+    this.applyStarMotion();
+  }
+
+  private applyStarMotion(): void {
+    for (let i = 0; i < 5; i += 1) {
+      const star = this.starNodes[i];
+      const sparkle = this.starSparkles[i];
+      const base = this.starBaseScales[i];
+      if (this.reducedMotion) {
+        star.alpha = 1;
+        star.scale.set(base);
+        sparkle.visible = false;
+        continue;
+      }
+      const localT = this.starAnimElapsed - (RATE_STAR_DELAY + i * RATE_STAR_STEP);
+      if (localT < 0) {
+        star.alpha = 0.24;
+        star.scale.set(base * 0.76);
+        sparkle.visible = false;
+        continue;
+      }
+      if (i >= this.litStars) {
+        this.litStars = i + 1;
+        this.onStarStep?.(i + 1);
+      }
+      const p = Math.min(1, localT / RATE_STAR_POP);
+      star.alpha = 0.24 + 0.76 * Math.min(1, p * 2.5);
+      const pop = p < 0.45
+        ? 0.76 + 0.48 * easeOutQuad(p / 0.45)
+        : 1.24 - 0.24 * easeOutCubic((p - 0.45) / 0.55);
+      star.scale.set(base * pop);
+      if (p < 1) {
+        const wave = Math.sin(p * Math.PI);
+        sparkle.visible = true;
+        sparkle.alpha = wave;
+        sparkle.scale.set(wave * 1.15);
+        sparkle.rotation = p * 0.9;
+      } else {
+        sparkle.visible = false;
+      }
+    }
+  }
+
+  public override resize(width: number, height: number): void {
+    super.resize(width, height);
+    const cw = this.contentWidth;
+    const starSlot = Math.min(46, Math.floor((cw - 16) / 5));
+    const starSize = Math.max(28, starSlot - 6);
+    const totalW = starSlot * 4;
+    this.starsRow.children.forEach((slot, i) => {
+      const star = this.starNodes[i];
+      fit(star, starSize, starSize);
+      this.starBaseScales[i] = star.scale.x;
+      this.starSparkles[i].position.set(starSize * 0.34, -starSize * 0.34);
+      const norm = (i - 2) / 2;
+      slot.position.set(-totalW / 2 + i * starSlot, norm * norm * 6);
+    });
+    this.starsRow.position.set(0, 34);
+    this.applyStarMotion();
+
+    let ctaY = 112;
+    if (this.subtitleText) {
+      this.subtitleText.position.set(0, 82);
+      fitText(this.subtitleText, cw - 20);
+      ctaY = 144;
+    }
+
+    const btnW = Math.min(232, Math.max(168, cw - 36));
+    this.rateBtn.setWidth(btnW);
+    this.rateBtn.position.set(0, ctaY);
+  }
+
+  public override destroy(options?: PIXI.DestroyOptions): void {
+    this.rateBtn.setBreathe(false);
+    this.onRate = () => {};
+    this.onStarStep = undefined;
+    super.destroy(options);
+  }
 }

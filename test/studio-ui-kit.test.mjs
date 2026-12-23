@@ -117,7 +117,8 @@ test('Cube Land Settings modal exposes 96x48 toggles, 70px full-row tap targets,
   assert.match(popups, /const ROW_H = 70;/);
   assert.match(popups, /curvedTitle\?: boolean/);
   assert.match(popups, /function buildCurvedTitle/);
-  assert.match(popups, /studioCloseButton\(22,/);
+  assert.match(popups, /standard:\s*\{\s*radius:\s*22,/);
+  assert.match(popups, /studioCloseButton\(CLOSE_STYLE\[style\]\.radius,/);
   assert.match(popups, /row\.hit\.hitArea = new PIXI\.Rectangle\(-half, -ROW_H \/ 2, cw, ROW_H\)/);
 
   // Lobby vs in-game modes and plug-and-play module factory
@@ -429,6 +430,89 @@ test('while the lobby is closed, Settings offers Retry instead of Quit and the F
   assert.ok(late.close && noLevel.close, 'close button stays once the lobby is open, or with no level given');
   assert.equal(late.body.children.length - early.body.children.length, 1, 'the life warning is gone too');
   assert.equal(noLevel.body.children.length, late.body.children.length);
+});
+
+test('StudioRateUsPopup animates 5 stars sequentially 1-to-5 with sole CTA, subtle top-right X, and no Not Now button', async () => {
+  const { theme, popups } = await loadKitRuntime('kit-rate-us');
+  assert.equal(theme.STUDIO_COPY.rateUs, 'Rate Us');
+  assert.equal(theme.STUDIO_COPY.rateUsPrompt, 'Enjoying the Game?');
+
+  const events = [];
+  const starSteps = [];
+  const popup = new popups.StudioRateUsPopup({
+    gameName: 'Sunny Match',
+    subtitle: 'Tap to leave a quick rating!',
+    onStarStep: (n) => starSteps.push(n),
+    onRate: () => events.push('rate'),
+    onClose: () => events.push('close'),
+  });
+  popup.resize(360, 640);
+  // Efficiency: CTA breathing stays inactive while popup is closed
+  assert.equal(popup.rateBtn.breathing, false, 'CTA does not subscribe to ticker while closed');
+
+  popup.open();
+  assert.equal(popup.rateBtn.breathing, true, 'CTA breathes while open');
+  assert.equal(popup.litStarCount, 0, 'stars start unlit before sequential cadence');
+
+  // Advance frame-by-frame to verify sequential 1 -> 2 -> 3 -> 4 -> 5 fill + sparkle glints
+  let sawMidSequence = false;
+  let sawSparkle = false;
+  for (let i = 0; i < 90; i += 1) {
+    popup.update(1 / 60);
+    if (popup.litStarCount >= 1 && popup.litStarCount <= 4) sawMidSequence = true;
+    const starsRow = popup.content.children.find((c) => c.label === 'rate-us-stars');
+    if (starsRow.children.some((slot) => slot.children[1]?.visible)) sawSparkle = true;
+  }
+  assert.equal(popup.isOpen, true);
+  assert.equal(sawMidSequence, true, 'stars light up sequentially rather than all at once');
+  assert.equal(sawSparkle, true, 'sparkle glint appears as each star fills');
+  assert.equal(popup.litStarCount, 5, 'all 5 stars finish lit');
+  assert.deepEqual(starSteps, [1, 2, 3, 4, 5], 'onStarStep fires 1..5 in order');
+
+  // Subtle top-right close button (not the overhanging standard disc) with >= 44 px circular hit target
+  assert.ok(popup.closeButton, 'mounts subtle top-right close button');
+  assert.equal(popup.closeButton.label, 'close-subtle');
+  assert.ok(popup.closeButton.hitArea.radius >= 22, 'subtle close button keeps >= 44 px touch target');
+
+  // 5 gold stars rendered
+  const starsRow = popup.content.children.find((c) => c.label === 'rate-us-stars');
+  assert.ok(starsRow && starsRow.children.length === 5, 'renders 5 stars');
+
+  // Sole primary CTA is 'Rate Us'; zero competing 'Not Now' / 'Later' / 'No Thanks' buttons
+  const buttons = popup.content.children.filter((c) => c instanceof theme.StudioButton);
+  assert.equal(buttons.length, 1, 'Rate Us popup has only one CTA button in content');
+  assert.equal(buttons[0], popup.rateBtn);
+  assert.equal(popup.rateBtn.label, 'button-Rate Us');
+  for (const child of popup.content.children) {
+    assert.doesNotMatch(child.label.toLowerCase(), /not now|later|no thanks/, 'no competing dismiss button');
+  }
+
+  // Primary CTA fires onRate; subtle top-right X closes popup, stops CTA breathing, and fires onClose
+  popup.rateBtn.emit('pointertap');
+  assert.deepEqual(events, ['rate']);
+  popup.closeButton.emit('pointertap');
+  assert.equal(popup.rateBtn.breathing, false, 'CTA stops breathing on close');
+  for (let i = 0; i < 20; i += 1) popup.update(1 / 60);
+  assert.equal(popup.isOpen, false);
+  assert.deepEqual(events, ['rate', 'close']);
+
+  // Reduced motion snaps all 5 stars immediately on open and keeps CTA breathing off
+  popup.setReducedMotion(true);
+  popup.open();
+  assert.equal(popup.litStarCount, 5);
+  assert.equal(popup.rateBtn.breathing, false);
+  popup.destroy();
+
+  // StudioPopup closeStyle: 'subtle' uses theme tokens cleanly across both starter themes
+  const offer = new popups.StudioPopup('Starter Offer', {
+    contentHeight: 120,
+    closeStyle: 'subtle',
+    theme: 'bead-bay',
+  });
+  offer.resize(390, 844);
+  assert.equal(offer.closeButton.label, 'close-subtle');
+  assert.ok(offer.closeButton.hitArea.radius >= 22);
+  offer.destroy();
 });
 
 test('OnGame Play binary covers the Turkish alphabet and in-game numeric labels', () => {

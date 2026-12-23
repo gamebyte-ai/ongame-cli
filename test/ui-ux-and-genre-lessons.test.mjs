@@ -10,7 +10,7 @@ const read = (rel) => {
   return cache.get(rel);
 };
 
-test('universal UI/UX standards cover all eight areas with scope and goal, and are linked from build entrypoints', () => {
+test('universal UI/UX standards cover all nine areas with scope and goal, and are linked from build entrypoints', () => {
   const uiUx = read('skills/game-design/ui-ux-standards.md');
   const sections = [
     '## 1. Rescue / Out-of-moves menu',
@@ -21,6 +21,7 @@ test('universal UI/UX standards cover all eight areas with scope and goal, and a
     '## 6. Boosters',
     '## 7. Early levels: gameplay only, no lobby',
     '## 8. Level-by-level pacing',
+    '## 9. Rate Us & Conversion Popups (Behavioral UX)',
   ];
   for (let i = 0; i < sections.length; i += 1) {
     const start = uiUx.indexOf(sections[i]);
@@ -41,13 +42,23 @@ test('universal UI/UX standards cover all eight areas with scope and goal, and a
     'Sequential level-gated unlocks',
     'Pop-out, eye-catching icons',
     'tap-safe',
+    'Not Now',
+    'subtle top-right close',
+    'StudioRateUsPopup',
+    'RateUsManager',
+    'SKStoreReviewController',
+    'ReviewManager.launchReviewFlow',
+    'sequentially 1 → 5',
   ]) {
     assert.ok(uiUx.includes(needle), `ui-ux-standards.md mentions ${needle}`);
   }
 
   assert.ok(read('skills/game-design/game-rules.md').includes('ui-ux-standards.md'), 'game-rules.md links ui-ux-standards.md');
+  assert.ok(read('skills/game-design/game-rules.md').includes('StudioRateUsPopup'), 'game-rules.md covers Rate Us & conversion popup behavioral UX');
+  assert.ok(read('skills/strategy/principles.md').includes('principles/7'), 'principles.md includes behavioral UX button principle');
   assert.ok(read('commands/make-game.md').includes('skills/game-design/ui-ux-standards.md'), 'make-game.md links ui-ux-standards.md');
   assert.ok(read('skills/studio-ui-kit/SKILL.md').includes('skills/game-design/ui-ux-standards.md'), 'studio-ui-kit links ui-ux-standards.md');
+  assert.ok(read('skills/studio-ui-kit/SKILL.md').includes('StudioRateUsPopup'), 'studio-ui-kit documents StudioRateUsPopup');
   assert.ok(read('skills/soft-launch-end-card/SKILL.md').includes('skills/game-design/ui-ux-standards.md'), 'soft-launch-end-card links ui-ux-standards.md');
 });
 

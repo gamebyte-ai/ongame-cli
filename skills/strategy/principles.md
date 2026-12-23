@@ -6,7 +6,8 @@ summary: Lessons that held across the genre and studio reviews so far. Read for 
 sources:
   - "Two and a Half Gamers podcast, episode reviewing Maze Out by Grand Games (November 2026): lessons rewritten in our own words"
   - "Shipped word-puzzle and time-management/cafe builds and production reviews (December 2026): lessons rewritten in our own words"
-updated: 2026-12-22
+  - "Shipped puzzle game teardowns (Cube Land, Word Tiles, Color Maze Adventure, Brick Smash, Smash Party) and conversion popup UX reviews (December 2026): lessons rewritten in our own words"
+updated: 2026-12-23
 ---
 
 # Lessons for every genre
@@ -37,3 +38,10 @@ than a new one. The gain is in the curve, the fail state, the economy and the ad
 non-gameplay craft consistent across genres using `skills/game-design/ui-ux-standards.md` and wire the
 Adaptive Monetization SDK + non-store Dev tab where applicable. From `word-puzzle/5`, `word-puzzle/7`,
 `time-management-cafe/5`, `time-management-cafe/7`, `time-management-cafe/8`.
+
+**principles/7 — Button presence, size, contrast, and placement shape player behavior.** Every button on a
+screen steers what players tap next. Never stack a competing `'Not Now'`, `'Later'`, or `'No Thanks'`
+dismiss button underneath a primary conversion CTA (Rate Us, revive/rescue, rewarded offers, refills);
+keep the conversion CTA as the sole focal button and route dismissal to a subtle top-right close (`×`)
+button on the popup frame (or trigger the native OS review sheet directly on store builds, as Cube Land's
+`RateUsManager` does). Full checklist in `skills/game-design/ui-ux-standards.md` section 9.
