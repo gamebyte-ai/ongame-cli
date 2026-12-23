@@ -322,3 +322,18 @@ test('DevPanel mounts, stops input propagation, opens level-only by default, and
     env.restore();
   }
 });
+
+test('DevPanel sets lang="en" on toggle and sheet so lang="tr" pages do not uppercase i to dotted İ', async () => {
+  const { mountDevPanel } = await loadDevPanel();
+  const env = makeDomEnv();
+  try {
+    const unmount = mountDevPanel({ state: () => ({ level: 1 }) }, env.host);
+    const toggle = env.host.children[0];
+    const sheet = env.host.children[1];
+    assert.equal(toggle.getAttribute('lang'), 'en');
+    assert.equal(sheet.getAttribute('lang'), 'en');
+    unmount();
+  } finally {
+    env.restore();
+  }
+});

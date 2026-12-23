@@ -226,12 +226,14 @@ export function mountDevPanel(hooks: DevHooks, host: HTMLElement, options: DevPa
   toggle.type = 'button';
   toggle.className = 'dev-toggle';
   toggle.textContent = 'DEV';
+  toggle.setAttribute('lang', 'en');
   toggle.setAttribute('data-ongame-dev-panel', 'toggle');
   toggle.setAttribute('aria-expanded', 'false');
   toggle.setAttribute('aria-label', 'Toggle dev panel');
 
   const sheet = document.createElement('div');
   sheet.className = 'dev-sheet';
+  sheet.setAttribute('lang', 'en');
   sheet.setAttribute('data-ongame-dev-panel', 'sheet');
   sheet.hidden = true;
 
