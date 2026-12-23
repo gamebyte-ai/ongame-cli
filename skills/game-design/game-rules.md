@@ -38,6 +38,12 @@ single assets, effects and additions to an already finished game.
     6-coin pile with animated sparkles, curved coin flight to the top-left HUD coin pill
     (`coin-hit-hud` + light haptics + pill glow punch), and early direct-next (`Continue`, levels 1–11)
     switching to `Claim`-to-Home from level 12 onward.
+  - **Rate Us & conversion popups (behavioral UX):** store builds trigger the native OS review sheet
+    directly (`template:store-review`); whenever a Rate Us modal or dismissible conversion popup (rewarded
+    offer, refill, bundle) renders, animate the 5 Rate Us stars sequentially 1 → 5 (step-by-step fill +
+    sparkle on open), keep the primary CTA as the sole focal button with zero `'Not Now'` / `'Later'` button
+    underneath, and dismiss via a subtle top-right `×` (`StudioRateUsPopup` / `closeStyle: 'subtle'`,
+    `ui-ux-standards.md` section 9).
 - [Shop bundle cards](shop-bundles.md): every Shop bundle uses the two-zone themed card standard
   with thick saturated outer frames and distinct tier palettes — never flat single-zone pale cards
   with thin borders that blend into the shop background.

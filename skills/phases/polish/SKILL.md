@@ -169,6 +169,11 @@ hand-built path below, that is not a fault (same handling as Sub-phase 9.5).
 - If a game also binds `SettingsBinding({ audioFields: true })` + `SettingsPopupView`, keep Music (`music`)
   and SFX (`sfx`) independent, meet the Cube Land minimum (`>= 96 × 48 px` visual, full-row hit target,
   bold `ON`/`OFF` text), and persist in their own save slot.
+- **Rate Us & conversion popups (`skills/game-design/ui-ux-standards.md` section 9):** store builds call
+  the native OS review sheet directly (`template:store-review`). Whenever a Rate Us modal or dismissible
+  conversion popup renders, use `StudioRateUsPopup` (sequential 1 → 5 star fill + sparkle on open, sole
+  `'Rate Us'` CTA) or `StudioPopup({ closeStyle: 'subtle' })` for a subtle top-right `×` — never place a
+  `'Not Now'` / `'Later'` button under the primary CTA.
 
 ## Sub-phase 4 — HUD/UI element layout + responsive
 - Follow `skills/phone-layout/SKILL.md`, "HUD layout": layout components, reflow on resize, chrome from the library.

@@ -428,7 +428,7 @@ a balanced 6-coin pile with real animated sparkles (never static painted sparkle
 top-left HUD coin pill with sparkles, rapid pitir-pitir `coin-hit-hud` SFX, light haptics, and punchy scale + radial
 glow impact on the pill. Show no lobby at all through level 11: launch opens the
 current level, each win goes directly to the next (`Continue`), and in-level Settings shows `Retry`, never `Quit`.
-From level 12, `Claim` collects coins and returns to Home (`skills/game-design/ui-ux-standards.md` sections 7 and 8). Use a broken-heart visual on Fail/Lose screens. Freeze
+From level 12, `Claim` collects coins and returns to Home (`skills/game-design/ui-ux-standards.md` sections 7 and 8). Use a broken-heart visual on Fail/Lose screens. On Rate Us modals (animate the 5 stars sequentially 1 → 5 with fill + sparkle on open) and dismissible conversion popups, keep the primary CTA as the sole focal button with a subtle top-right `×` and zero `'Not Now'` / `'Later'` button underneath (`StudioRateUsPopup` / `closeStyle: 'subtle'`, section 9; store builds use `template:store-review`). Freeze
 the win celebration at its peak and look at the frame before calling it done. When `knowledge_get` is available,
 `pattern:celebration-and-reward-art` has the layers and checks.
 Light rays behind the end card fade from bright at the centre to transparent at the edge: fill them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code. Every earned star and coin on the end card sparkles at random with

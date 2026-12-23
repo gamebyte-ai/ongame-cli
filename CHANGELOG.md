@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
+  - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).
+  - Added `skills/game-design/ui-ux-standards.md` section 9 and `skills/strategy/principles.md` `principles/7` codifying behavioral UX button discipline, sequential 5-star animation, multi-game teardown evidence, and iOS `SKStoreReviewController` vs Android Play In-App Review guidance across `game-rules.md`, `studio-ui-kit/SKILL.md`, `phases/polish/SKILL.md`, and `commands/make-game.md`.
+
 - **No consent question in a game (`skills/analytics`, `skills/game-services`):** the skills now forbid a consent
   dialog, a country check or a wait for a yes in a game; consent is handled at the store release. The Play Data safety
   answer no longer depends on a consent prompt. A test covers the ads package's policy request and events for a player
