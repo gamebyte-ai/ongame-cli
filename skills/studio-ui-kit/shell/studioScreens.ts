@@ -14,7 +14,7 @@ import {
 } from './studioCelebration.js';
 import {
   STUDIO_COPY, STUDIO_KIT, StudioButton,
-  bundleCardMetrics, drawStudioBrokenHeartIcon, easeOutCubic, fit, fitText,
+  bundleCardMetrics, drawStudioAdIcon, drawStudioBrokenHeartIcon, easeOutCubic, fit, fitText,
   paintStudioBackdrop, paintStudioBundleCard, paintStudioBundleRibbon,
   paintStudioPanel, paintStudioRibbon, resolveBundleTheme, resolveStudioTheme, studioBundleGradients,
   studioCloseButton, studioCoinNode, studioText,
@@ -343,7 +343,7 @@ export interface StudioResultSlots {
   starTexture?: PIXI.Texture;
   /** Fail: the game's broken-heart or lost-item art, about 110 px. Defaults to Mosaic Pop broken heart. */
   loss?: PIXI.Container;
-  /** The video icon on the "Watch ad: x2" button, about 26 px. */
+  /** The video icon on the "CLAIM 2X" ad button, about 26 px. Defaults to a drawn one. */
   adIcon?: PIXI.Container;
 }
 export interface StudioResultHudTarget {
@@ -373,7 +373,7 @@ export interface StudioResultOptions {
   continueOffer?: { label: string; price: number };
   /** Fail: false for a game with no lives; hides "You will lose a life". */
   lives?: boolean;
-  /** Win: false hides "Watch ad: x2" at first. Cube Land offers it from level 11 while a rewarded ad is ready;
+  /** Win: false hides "CLAIM 2X" at first. Cube Land offers it from level 11 while a rewarded ad is ready;
    *  keep it live with `bindDoubleOffer`. */
   doubleOffer?: boolean;
   /** Starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
@@ -671,7 +671,7 @@ export class StudioResultCard extends PIXI.Container {
     this.update(0);
   }
 
-  /** Win: shows or hides "Watch ad: x2" while the card is open. */
+  /** Win: shows or hides "CLAIM 2X" while the card is open. */
   public setDoubleOffer(shown: boolean): void {
     if (!this.double || this.double.visible === shown) return;
     this.double.visible = shown;
@@ -751,7 +751,8 @@ export class StudioResultCard extends PIXI.Container {
         this.onContinue();
       }
     }, undefined, 140);
-    this.double = this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(), this.slots.adIcon, 140);
+    this.double = this.button(STUDIO_COPY.watchAdDouble, 'blue', () => this.onDouble(),
+      this.slots.adIcon ?? drawStudioAdIcon(26, this.options.theme), 140);
     this.double.visible = this.options.doubleOffer !== false;
   }
 
@@ -826,7 +827,7 @@ export class StudioResultCard extends PIXI.Container {
     }
     const shown = this.buttons.filter(b => b.visible);
     if (win) {
-      // Claim/Continue and Watch ad: x2 side by side (Cube Land); primary alone sits in the middle.
+      // Claim/Continue and CLAIM 2X side by side (Cube Land); primary alone sits in the middle.
       const by = top + ch - 56, bw = Math.min(140, (cw - 34) / 2);
       shown.forEach((b, i) => {
         b.setWidth(bw);

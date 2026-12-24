@@ -150,8 +150,8 @@ Call `resize` on every layout change.
 - **The same switch everywhere (`isStudioLobbyOpen(level, directNextUntilLevel?)`):** ask it at launch and for Settings:
   `settings.open(isStudioLobbyOpen(level) ? 'ingame' : 'ingame-no-lobby')`. While it is false, spend no life
   and show no lives pill (`skills/game-design/ui-ux-standards.md` section 7).
-- Win buttons sit side by side: `Continue` (or `Claim` from level 12+), and **"Watch ad: x2"**, which doubles
-  the coin reward. Ads stay labelled as ads.
+- Win buttons sit side by side: `Continue` (or `Claim` from level 12+), and **"CLAIM 2X"** with the video icon, which
+  doubles the coin reward. The icon marks it as an ad (`skills/game-design/ui-ux-standards.md` section 10).
   Show x2 by the Cube Land rule: from level 11, while a rewarded ad is ready (`skills/game-services/SKILL.md`).
   Keep the button live: `card.bindDoubleOffer(cb => watchRewardedReady(cb, 'double'))`. The ads package holds the
   level-11 gate (`placements.double`). The card shows or hides the button as readiness changes, and stops the watcher on destroy.

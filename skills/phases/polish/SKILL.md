@@ -303,7 +303,7 @@ improvise a half-version), and continue.
 - **Every earned star and every coin on the end card sparkles at random** (Can, request 695092). Use
   `StudioRewardSparkle` from `skills/studio-effects/SKILL.md`: each glint picks its own place, size, wait and spin.
   A static glint, a baked shine or glints on a fixed loop are not done.
-- The win card's "Watch ad: x2" follows the Cube Land rules (`skills/game-services/SKILL.md`): from level 11 only.
+- The win card's "CLAIM 2X" ad button follows the Cube Land rules (`skills/game-services/SKILL.md`): from level 11 only.
 - **End-card audio continuity (`skills/game-design/sound.md` section 5):** duck or fade gameplay BGM for the win
   fanfare and 3-beat reward claim SFX, never jump to `music-menu` while the End Card is open, and preserve SFX tails.
 - Buttons: `ButtonComponent({label:'RETRY'})` → state reset + `createScreen(GameScreen)`;

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Rewarded-ad buttons show a video icon and a short reward label (`skills/game-design`, `skills/studio-ui-kit`,
+  `skills/soft-launch-end-card`, `skills/game-code`, `skills/game-services`, `skills/strategy`, `commands/make-game`):**
+  - `ui-ux-standards.md` gains section 10: `FREE`, `+1 Life` or `CLAIM 2X` beside the icon, never `Watch ad`, and never
+    `FREE` beside a button that is free without an ad.
+  - The studio win card and the end card now say `CLAIM 2X` and draw the video icon when a game passes no art. New
+    `drawStudioAdIcon` and the end card's `adIconTexture` slot. `normalizeWatchAdLabel` no longer adds `Watch ad:`.
+
 - **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
   - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).
   - Added `skills/game-design/ui-ux-standards.md` section 9 and `skills/strategy/principles.md` `principles/7` codifying behavioral UX button discipline, sequential 5-star animation, multi-game teardown evidence, and iOS `SKStoreReviewController` vs Android Play In-App Review guidance across `game-rules.md`, `studio-ui-kit/SKILL.md`, `phases/polish/SKILL.md`, and `commands/make-game.md`.

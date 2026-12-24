@@ -53,9 +53,9 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "ceb8982df24cccb63bb9456f770e8e41ea44984ab3e2165dab7a61b9e974d1f9",
-      "bytes": 9554,
-      "lines": 101
+      "sha256": "ddb9772c86ce5f8bcd641242ea2a3282fa6b13d73e251c4272a6ddba8220d769",
+      "bytes": 9692,
+      "lines": 103
     },
     "game-concept": {
       "sha256": "55497887f5831083b47cccb71e8f5e31c88cf1a0b6ed5dd4a00c0650eb849c9a",
@@ -68,8 +68,8 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "f81a45eb8b0af387c26ee7c4410afb1c3488b28e4774440943f2bf57e047c51c",
-      "bytes": 14586,
+      "sha256": "96907e6500c6e2c7ff05f0bd99ac60e4e7e4f899cb8729a6a9ba7c626affd597",
+      "bytes": 14657,
       "lines": 160
     },
     "game-verify": {
@@ -143,8 +143,8 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "15316c232fb1062de218bb4a80b2d62102a29f9356a98d8540c2c5be44fdc131",
-      "bytes": 59635,
+      "sha256": "f0b41a49762968e33841c0e2815b0e02c91dd2f7a5273ff736c1096094708c3b",
+      "bytes": 59641,
       "lines": 594
     },
     "phases/research": {
@@ -178,9 +178,9 @@
       "lines": 104
     },
     "soft-launch-end-card": {
-      "sha256": "e56d938e7a63788d51c45a933672d21f002530b2025730299e5e9a82f7c542fa",
-      "bytes": 14157,
-      "lines": 173
+      "sha256": "e83facc499544edfd27c3d14989193bff02722a9eaedaac0615714a82c5dc091",
+      "bytes": 14264,
+      "lines": 174
     },
     "store-build": {
       "sha256": "ee37b7d51d795607d23a5259e79cc6db4142f24d286c094e41d051b164179b5d",
@@ -213,8 +213,8 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "cb44e646a5cbc79463808f815e3f76e37bb65abc34b10749cdd2cbbac15700cc",
-      "bytes": 22519,
+      "sha256": "6a134e16a35af8d7b147d0fba2129c9916b4a8b62fb88a32847e3fcf8d454154",
+      "bytes": 22590,
       "lines": 272
     },
     "terrain": {

@@ -94,7 +94,7 @@ export interface MilestoneProgress {
 }
 
 export interface WatchAdOffer {
-  /** Always contains "Watch ad" and names the reward (default: "Watch ad: 2x"). */
+  /** Short reward label beside the video icon, never "Watch ad" (default: "CLAIM 2X"). */
   label?: string;
   multiplier?: number;
   onWatchAd: () => void;
@@ -165,12 +165,9 @@ function fitToBox(art: PIXI.Container, maxW: number, maxH: number): void {
   art.scale.set(scale);
 }
 
-/** Ensures a rewarded-ad label always names the ad requirement (standing rule). */
+/** The offer's own label, else "CLAIM 2X" at its multiplier. The video icon on the button says that an ad plays. */
 export function normalizeWatchAdLabel(offer: WatchAdOffer): string {
-  const mult = offer.multiplier ?? 2;
-  const raw = offer.label?.trim();
-  if (!raw) return `Watch ad: ${mult}x`;
-  return /watch\s+ad/i.test(raw) ? raw : `Watch ad: ${raw}`;
+  return offer.label?.trim() || `CLAIM ${offer.multiplier ?? 2}X`;
 }
 
 /** A single line of individually-animated characters (zero per-frame allocation). */
@@ -258,16 +255,26 @@ class LetterPopLine extends PIXI.Container {
 }
 
 /** Glossy 3D pill CTA button with press feedback and >= 44 px mobile hit area. */
+const AD_ICON_W = 28;
+
+/** Video icon centred on (0, 0): the mark of a button that plays a rewarded ad. */
+function drawAdIcon(ink: number): PIXI.Graphics {
+  return new PIXI.Graphics()
+    .roundRect(-AD_ICON_W / 2, -11, AD_ICON_W, 22, 6).fill(0xffffff).stroke({ width: 2, color: ink })
+    .poly([-4, -6, 6, 0, -4, 6]).fill(ink);
+}
+
 class GlossyPillButton extends PIXI.Container {
   public onPress: () => void = () => {};
   private readonly face = new PIXI.Graphics();
   private readonly caption: PIXI.Text;
   private readonly fillGrad: PIXI.FillGradient;
   private readonly lipColor: number;
+  private readonly adIcon?: PIXI.Container;
   private baseScale = 1;
   private buttonWidth = 0;
 
-  public constructor(label: string, kind: 'green' | 'blue') {
+  public constructor(label: string, kind: 'green' | 'blue', playsAd = false) {
     super();
     this.label = `soft-launch-btn-${kind}`;
     const top = kind === 'green' ? SOFT_LAUNCH_PALETTE.greenTop : SOFT_LAUNCH_PALETTE.blueTop;
@@ -286,6 +293,10 @@ class GlossyPillButton extends PIXI.Container {
     });
     this.caption.anchor.set(0.5);
     this.addChild(this.face, this.caption);
+    if (playsAd) {
+      this.adIcon = drawAdIcon(this.lipColor);
+      this.addChild(this.adIcon);
+    }
     this.eventMode = 'none';
     this.cursor = 'pointer';
     this.on('pointerdown', () => { if (this.eventMode === 'static') this.scale.set(this.baseScale * 0.94); });
@@ -301,9 +312,12 @@ class GlossyPillButton extends PIXI.Container {
 
   private fitCaption(): void {
     if (this.buttonWidth <= 0) return;
+    const gap = this.adIcon ? AD_ICON_W + 8 : 0;
     this.caption.scale.set(1);
-    const maxTextW = Math.max(40, this.buttonWidth - 28);
+    const maxTextW = Math.max(40, this.buttonWidth - 28 - gap);
     this.caption.scale.set(Math.min(1, maxTextW / Math.max(1, this.caption.width)));
+    this.caption.x = gap / 2;
+    if (this.adIcon) this.adIcon.x = this.caption.x - this.caption.width / 2 - 8 - AD_ICON_W / 2;
   }
 
   public setInteractive(ready: boolean): void {
@@ -333,7 +347,8 @@ class GlossyPillButton extends PIXI.Container {
     const fontSize = Math.round(Math.max(18, Math.min(30, h * 0.44)));
     this.caption.style.fontSize = fontSize;
     this.fitCaption();
-    this.caption.position.set(0, -lip / 2);
+    this.caption.y = -lip / 2;
+    if (this.adIcon) this.adIcon.y = this.caption.y;
     const hitH = Math.max(44, h);
     this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
   }
@@ -828,7 +843,7 @@ export class SoftLaunchEndCard extends PIXI.Container {
 
     this.continueButton = new GlossyPillButton('Continue', 'green');
     this.continueButton.onPress = () => this.onContinue();
-    this.watchAdButton = new GlossyPillButton('Watch ad: 2x', 'blue');
+    this.watchAdButton = new GlossyPillButton('CLAIM 2X', 'blue', true);
     this.watchAdButton.onPress = () => this.currentOptions?.watchAdOffer?.onWatchAd();
     this.watchAdButton.visible = false;
 
