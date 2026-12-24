@@ -1,6 +1,6 @@
 {
   "pluginVersion": "1.7.159",
-  "generatedAt": "2026-12-23",
+  "generatedAt": "2026-12-24",
   "skills": {
     "analytics": {
       "sha256": "70735b79174168a51f0d5667c54711c241d27dc5988ac1de26b5dd140e342362",
@@ -213,8 +213,8 @@
       "lines": 99
     },
     "studio-ui-kit": {
-      "sha256": "65aefbf25c8788808cfc781f18172c42c8494b4fa2e0dcd5470660c6ea575a8c",
-      "bytes": 22521,
+      "sha256": "cb44e646a5cbc79463808f815e3f76e37bb65abc34b10749cdd2cbbac15700cc",
+      "bytes": 22519,
       "lines": 272
     },
     "terrain": {

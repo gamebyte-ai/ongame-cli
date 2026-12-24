@@ -188,7 +188,7 @@ Call `resize` on every layout change.
 - `open()` fades the popup in while the card slides up; taps wait until it settles. `close()` fades it out and
   then calls `onClose`. The Android back key calls `close()` on the top popup. Call `update(dt)` while shown.
 - `StudioToggle`: Cube Land pill switch (96 × 48 px visual, 112 × 56 px hitArea), green ON / navy OFF track,
-  glossy cream knob sliding in 0.15 s with ease-out.
+  flat cream knob sliding in 0.15 s with ease-out.
 - `StudioSettings`: Music, Sound and Vibration rows (70 px full-row tap targets with built-in vector icons
   when game `icons` are omitted). Leave `vibration` out where the platform has none. Save each value on its own;
   music off never mutes sound (`skills/game-design/sound.md`). **Never add a Credits button** in Settings.

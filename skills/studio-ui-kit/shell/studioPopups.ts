@@ -8,7 +8,7 @@
  * - Settings: generous 70 px full-row tap targets with 96x48 ON/OFF pill switches (112x56 hitArea) for
  *   Music, Sound, and Vibration (when the game has it). Each switch is saved independently; the knob slides
  *   in 0.15 s with an ease-out (measured). Supports lobby mode (optional Support/Privacy) and in-game mode
- *   (glossy Continue + Quit buttons, or Continue + Retry while the lobby is closed), plus `createStudioSettingsModule` for plug-and-play sound & save wiring.
+ *   (clean Continue + Quit buttons, or Continue + Retry while the lobby is closed), plus `createStudioSettingsModule` for plug-and-play sound & save wiring.
  * Call update(dt) every frame while a popup is on screen, and resize on every layout change.
  */
 import * as PIXI from 'pixi.js';
@@ -206,8 +206,7 @@ export class StudioToggle extends PIXI.Container {
     const knobR = H / 2 - 4;
     this.knob
       .circle(0, 2, knobR).fill({ color: spec.palette.outline, alpha: 0.35 })
-      .circle(0, 0, knobR).fill(0xfffaf0).stroke({ width: 2.5, color: spec.palette.outline })
-      .circle(0, -4, knobR * 0.42).fill({ color: 0xffffff, alpha: 0.75 });
+      .circle(0, 0, knobR).fill(0xfffaf0).stroke({ width: 2.5, color: spec.palette.outline });
     this.onText.x = -W / 4 + 4;
     this.offText.x = W / 4 - 4;
     this.addChild(this.track, this.onText, this.offText, this.knob);
@@ -242,8 +241,7 @@ export class StudioToggle extends PIXI.Container {
     const p = resolveStudioTheme(this.themeId).palette;
     this.track.clear()
       .roundRect(-W / 2, -H / 2, W, H, H / 2).fill(this.checked ? p.green : p.navy)
-      .stroke({ width: 3, color: this.checked ? p.greenDeep : p.outline })
-      .roundRect(-W / 2 + 6, -H / 2 + 4, W - 12, H * 0.34, H * 0.2).fill({ color: 0xffffff, alpha: this.checked ? 0.22 : 0.1 });
+      .stroke({ width: 3, color: this.checked ? p.greenDeep : p.outline });
     this.onText.visible = this.checked;
     this.offText.visible = !this.checked;
     this.placeKnob();
