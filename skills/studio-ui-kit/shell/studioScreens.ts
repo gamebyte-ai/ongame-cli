@@ -373,8 +373,8 @@ export interface StudioResultOptions {
   continueOffer?: { label: string; price: number };
   /** Fail: false for a game with no lives; hides "You will lose a life". */
   lives?: boolean;
-  /** Win: false hides "CLAIM 2X" at first. Cube Land offers it from level 11 while a rewarded ad is ready;
-   *  keep it live with `bindDoubleOffer`. */
+  /** Win: false hides "CLAIM 2X" at first. The studio's Cube Land baseline offers it from level 11 while a rewarded
+   *  ad is ready (studio ad rules, not re-measured in this repo); keep it live with `bindDoubleOffer`. */
   doubleOffer?: boolean;
   /** Starter theme override ('royal-blue-gold' | 'bead-bay'); defaults to active studio theme. */
   theme?: StudioThemeId;

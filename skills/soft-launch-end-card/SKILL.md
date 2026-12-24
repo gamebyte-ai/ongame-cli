@@ -87,7 +87,7 @@ kerning math, coin bounce physics, and normalized layout ratios below.
 | Milestone icon / crate pop | `2500 ms` | `167 ms` | right-hand forged reward crate pops (`x = 0.795`, `y = 0.692`) |
 | Milestone progress bar reveal | `2700 ms` | `133 ms` | pill track expands right-to-left (`scaleX 0 -> 1`) out from crate |
 | Primary `"Continue"` / `"Claim"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`): `Continue` (levels 1–11 direct-next) -> `Claim` (level 12+ collects coins to top-left HUD pill and returns to Home) |
-| Optional `[video icon] CLAIM 2X` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always the video icon + a short reward label |
+| Optional `[video icon] CLAIM 2X` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always the video icon + a short reward label; timings carried over from the row this replaces, not re-measured in this repo |
 | Milestone fill increment | `3333 ms` | `134 ms` | bar slides `from -> to` (e.g. `8/10 -> 9/10`) with crate glow pulse |
 | Pooled coin-to-HUD-pill flight (`flyCoinsToHud`) | on Claim | `~750 ms` | coins arc from the pile to top-left `hudCoinTarget` with trailing glints, pitir-pitir SFX hooks (`onCoinFlySfx` / `onHudCoinImpact`), and single-shape radial glow + pill punch on each hit |
 

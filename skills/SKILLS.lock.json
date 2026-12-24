@@ -143,9 +143,9 @@
       "lines": 72
     },
     "phases/polish": {
-      "sha256": "f0b41a49762968e33841c0e2815b0e02c91dd2f7a5273ff736c1096094708c3b",
-      "bytes": 59641,
-      "lines": 594
+      "sha256": "3a3e17040b4180bb85e89fcadb88b4580fd9b9b4822566029772db70c108bb74",
+      "bytes": 59691,
+      "lines": 595
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -178,8 +178,8 @@
       "lines": 104
     },
     "soft-launch-end-card": {
-      "sha256": "e83facc499544edfd27c3d14989193bff02722a9eaedaac0615714a82c5dc091",
-      "bytes": 14264,
+      "sha256": "82716b5102d782b677a3913390946b42764a1510410d87d09f5e775b905cb435",
+      "bytes": 14343,
       "lines": 174
     },
     "store-build": {
