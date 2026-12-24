@@ -38,6 +38,17 @@ test('win title is Perfect! and ads are labelled', () => {
   assert.match(theme, /watchAdDouble: 'Watch ad: x2'/);
 });
 
+test('kit paints clean surfaces: no gloss bands and no divider lines', () => {
+  const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
+  const popups = read('skills/studio-ui-kit/shell/studioPopups.ts');
+  assert.doesNotMatch(theme, /headerDivider|panelInnerStrokeAlpha|ribbonGloss/, 'removed spec fields stay removed');
+  assert.doesNotMatch(theme, /alpha: 0\.28\}/, 'button gloss band stays removed');
+  assert.doesNotMatch(theme, /alpha: 0\.24\}/, 'ribbon gloss band stays removed');
+  assert.doesNotMatch(theme, /alpha: 0\.65\}/, 'popup header divider line stays removed');
+  assert.doesNotMatch(popups, /knobR \* 0\.42/, 'toggle knob dot stays removed');
+  assert.doesNotMatch(popups, /0\.22 : 0\.1/, 'toggle track gloss band stays removed');
+});
+
 test('check passes a game without the kit', () => {
   assert.equal(checkGame(makeGame('no-kit')).status, 0);
 });
