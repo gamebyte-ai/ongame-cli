@@ -9,7 +9,8 @@
   "ads": { "firstLevel": 1, "cooldownMs": 0, "placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 } },
   "monetization": {
     "mode": "adaptive",
-    "starter": { "adFreeLevels": 0, "noAdsOfferFreeLevels": 10, "interstitialFreeLevels": 25, "interstitialFreeMinutes": 25 }
+    "starter": { "adFreeLevels": 0, "noAdsOfferFreeLevels": 10, "interstitialFreeLevels": 25, "interstitialFreeMinutes": 25 },
+    "noAdsRewarded": "none"
   },
   "wallet": {
     "currencies": [{ "id": "coins", "start": 100 }],

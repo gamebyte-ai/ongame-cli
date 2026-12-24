@@ -415,9 +415,26 @@ export interface AdImpressionFeedbackEvent extends FeedbackEventBase {
   placement: string;
   revenueSource: RevenueSource;
   revenueUsd: number;
+  /** Ad income the adapter reported in its own currency, never converted. `revenueUsd` is 0 when the
+   * currency is not USD: no rate is invented on the device. */
+  revenueAmount?: number;
+  revenueCurrency?: string;
   ecpmUsd?: number;
   network?: string;
   currency?: string;
+}
+
+/** What the network paid for one ad, as it reported it. A paid report may arrive after the ad closed. */
+export interface AdRevenueFeedbackEvent extends FeedbackEventBase {
+  type: 'ad_revenue';
+  placement: string;
+  format: 'interstitial' | 'rewarded';
+  /** The paid amount in `currency`, as the network reported it. Never converted. */
+  amount: number;
+  /** ISO 4217 code of the payment currency. */
+  currency: string;
+  network?: string;
+  revenueSource: RevenueSource;
 }
 
 export interface AdOutcomeFeedbackEvent extends FeedbackEventBase {
@@ -447,6 +464,8 @@ export interface PurchaseFeedbackEvent extends FeedbackEventBase {
   revenueSource: RevenueSource;
   revenueUsd: number;
   currency: string;
+  /** A store test or sandbox purchase: it never counts as real revenue. */
+  test?: boolean;
   policyId?: string;
   decisionId?: string;
   treatment?: TreatmentArmKind;
@@ -484,6 +503,7 @@ export type MonetizationFeedbackEvent =
   | DecisionFeedbackEvent
   | AdExposureFeedbackEvent
   | AdImpressionFeedbackEvent
+  | AdRevenueFeedbackEvent
   | AdOutcomeFeedbackEvent
   | PurchaseFeedbackEvent
   | ReturnObservationFeedbackEvent;

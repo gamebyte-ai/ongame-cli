@@ -48,7 +48,13 @@ function seededRandom(seed = 42) {
 let compiledDir;
 let mods;
 
+/** The consent answer the shared telemetry seam reports. 'granted' by default so the older tests
+ * measure an agreed player; the consent tests move it. */
+let consentAnswer = 'granted';
+const tracked = [];
+
 before(async () => {
+  globalThis.ongameTelemetry = { consent: () => consentAnswer, track: (name, meta) => tracked.push({ name, meta }) };
   compiledDir = await mkdtemp(join(tmpdir(), 'monetization-sdk-test-'));
   await writeFile(join(compiledDir, 'config.mjs'), `export default ${JSON.stringify(baseConfig)};\n`);
   const sources = [
@@ -74,6 +80,7 @@ before(async () => {
 });
 
 after(async () => {
+  delete globalThis.ongameTelemetry;
   if (compiledDir) await rm(compiledDir, { recursive: true, force: true });
 });
 
@@ -404,6 +411,8 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
         policyEndpoint: 'https://api.example.invalid/monetization/policy',
         appVersion: '1.2.0',
         noAdsEntitlements: ['premium_pass'],
+        noAdsRewarded: 'free',
+        noAdsFreeDailyLimit: 3,
       },
     };
     const res = install(root, cfg, ['ads']);
@@ -416,6 +425,8 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
     assert.match(emittedCfg, /"premium_pass"/);
     assert.match(emittedCfg, /"mode": "standard"/);
     assert.match(emittedCfg, /"interstitialFreeMinutes": 1\.5/);
+    assert.match(emittedCfg, /"noAdsRewarded": "free"/);
+    assert.match(emittedCfg, /"noAdsFreeDailyLimit": 3/);
 
     // Rejects secrets or raw http URLs in static monetization config
     assert.throws(
@@ -450,6 +461,18 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
       () => install(root, { ...cfg, monetization: { ...cfg.monetization, starterLimits: { min: { adFreeLevels: 9 }, max: { adFreeLevels: 3 } } } }, ['ads']),
       /each min must not exceed its max/,
     );
+    // The No Ads owner's rewarded setting takes one of three words, and the daily free limit a whole 0..100.
+    assert.throws(
+      () => install(root, { ...cfg, monetization: { ...cfg.monetization, noAdsRewarded: 'sometimes' } }, ['ads']),
+      /noAdsRewarded must be none, free or watch/,
+    );
+    for (const noAdsFreeDailyLimit of [3.5, -1, 101]) {
+      assert.throws(
+        () => install(root, { ...cfg, monetization: { ...cfg.monetization, noAdsFreeDailyLimit } }, ['ads']),
+        /noAdsFreeDailyLimit must be a whole number from 0 to 100/,
+        `limit ${noAdsFreeDailyLimit}`,
+      );
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -624,7 +647,7 @@ test('a policy request and every event carry the device id, and no consent or au
   assert.equal(requests.at(-1).deviceId, 'gaid-9876-zyxw');
 });
 
-test('Germany gets its policy request and sends its events with no consent answer', async () => {
+test('Germany gets its policy request and sends its events like any other country', async () => {
   const { ads } = mods;
   const requests = [];
   const sent = [];
@@ -1575,4 +1598,323 @@ test('a game sets its own interstitial rules, and an invalid value keeps the stu
   const own = schema.resolveInterstitialRules({ winsBetween: [{ fromLevel: 1, wins: 4 }], maxPerDay: null, sessionFreeWins: -1, payersFree: 'no' });
   assert.deepEqual([own.winsBetween, own.maxPerDay, own.sessionFreeWins, own.payersFree], [[{ fromLevel: 1, wins: 4 }], null, 2, true]);
   assert.deepEqual(schema.resolveInterstitialRules({ winsBetween: [{ fromLevel: 5, wins: 4 }, { fromLevel: 5, wins: 2 }] }).winsBetween, schema.BASE_INTERSTITIAL_RULES.winsBetween);
+});
+
+/** A real adapter the test drives: it captures the observer and the test closes the show itself. */
+function drivenAdapter() {
+  const shows = [];
+  return {
+    shows,
+    adapter: {
+      isReal: true,
+      showRewarded: (placement, observer) => new Promise((resolve) => shows.push({ placement, observer, resolve })),
+      showInterstitial: (placement, observer) => new Promise((resolve) => shows.push({ placement, observer, resolve })),
+    },
+  };
+}
+
+/** A fake-ads runtime wired to the driven adapter, its feedback collected and its clock controllable. */
+function adapterRuntime(startMs, monetizationOptions = {}) {
+  let nowMs = startMs;
+  const { shows, adapter } = drivenAdapter();
+  const sent = [];
+  const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization: openRules }, {
+    storage: memoryStorage(), now: () => nowMs,
+    adAdapter: adapter,
+    monetization: { ...monetizationOptions, feedbackSink: async (batch) => { sent.push(...batch); } },
+  });
+  return { shows, sent, runtime, advance: (ms) => { nowMs += ms; } };
+}
+
+test('no policy request and no event before the player answers consent; analytics off stops both, and the SDK asks nothing itself', async () => {
+  const { ads } = mods;
+  const requests = [];
+  const sent = [];
+  const saved = consentAnswer;
+  try {
+    consentAnswer = 'unknown';
+    tracked.length = 0;
+    const engine = ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(),
+      policyFetcher: async (req) => { requests.push(req); return null; },
+      feedbackSink: async (batch) => { sent.push(...batch); },
+    });
+    engine.recordSessionStart();
+    engine.setLevel(10);
+    engine.evaluateInterstitial('level_complete');
+    await engine.requestPolicySync('session_start', { force: true });
+    await engine.flushFeedback();
+    assert.deepEqual(requests, [], 'no policy request before the answer');
+    assert.deepEqual(engine.getFeedbackQueue(), [], 'nothing was collected before the answer');
+    assert.deepEqual(tracked, [], 'no analytics track before the answer');
+
+    // The player answers yes: the flow starts.
+    consentAnswer = 'granted';
+    engine.recordSessionStart();
+    engine.evaluateInterstitial('level_complete');
+    await engine.requestPolicySync('session_start', { force: true });
+    const flushed = await engine.flushFeedback();
+    assert.ok(requests.length > 0, 'the policy request goes out after a yes');
+    assert.ok(flushed.length > 0, 'the events go out after a yes');
+    assert.ok(tracked.length > 0, 'the analytics mirror runs after a yes');
+
+    // Analytics turns off again: both stop, and nothing collected under off is kept to send later.
+    consentAnswer = 'denied';
+    const requestsBefore = requests.length;
+    tracked.length = 0;
+    engine.recordSessionStart();
+    engine.evaluateInterstitial('level_complete');
+    await engine.requestPolicySync('session_start', { force: true });
+    assert.equal(requests.length, requestsBefore, 'no policy request while analytics is off');
+    assert.equal(tracked.length, 0, 'no analytics track while analytics is off');
+    assert.deepEqual(await engine.flushFeedback(), []);
+    assert.deepEqual(engine.getFeedbackQueue(), []);
+
+    // A game may read the answer its own way: its engine follows that answer, not the global one.
+    const own = ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(), consent: () => 'denied',
+      policyFetcher: async (req) => { requests.push(req); return null; },
+      feedbackSink: async (batch) => { sent.push(...batch); },
+    });
+    own.recordSessionStart();
+    own.evaluateInterstitial('level_complete');
+    await own.requestPolicySync('session_start', { force: true });
+    await own.flushFeedback();
+    assert.equal(requests.length, requestsBefore, 'the per-engine consent answer holds');
+  } finally {
+    consentAnswer = saved;
+  }
+});
+
+test('a real adapter reports opened, paid and closed; a paid report after close is kept in its own currency', async () => {
+  const { shows, sent, runtime } = adapterRuntime(1_700_100_000_000);
+  runtime.setLevel(10);
+  const reward = runtime.showRewarded('revive');
+  assert.equal(shows.length, 1, 'the adapter was asked for the show');
+  shows[0].observer.opened();
+  shows[0].observer.paid({ amount: 0.0187, currency: 'EUR', network: 'testnet' });
+  shows[0].resolve({ closed: 'completed' });
+  assert.equal(await reward, true);
+  await runtime.monetization.flushFeedback();
+  const revenue = sent.filter((e) => e.type === 'ad_revenue');
+  assert.equal(revenue.length, 1);
+  assert.deepEqual(
+    [revenue[0].placement, revenue[0].format, revenue[0].amount, revenue[0].currency, revenue[0].network, revenue[0].revenueSource],
+    ['revive', 'rewarded', 0.0187, 'EUR', 'testnet', 'real'],
+  );
+  const exposure = sent.find((e) => e.type === 'ad_exposure');
+  assert.deepEqual([exposure.shown, exposure.completed], [true, true]);
+
+  // A paid report that arrives after the show closed is recorded whenever it arrives.
+  shows[0].observer.paid({ amount: 4, currency: 'JPY' });
+  await runtime.monetization.flushFeedback();
+  const late = sent.filter((e) => e.type === 'ad_revenue').at(-1);
+  assert.deepEqual([late.amount, late.currency], [4, 'JPY']);
+  assert.equal('network' in late, false, 'a late report without a network invents none');
+});
+
+test('a show that fails, or never opens, pays no reward and leaves no impression', async () => {
+  const { shows, sent, runtime } = adapterRuntime(1_700_100_000_000);
+  runtime.setLevel(10);
+  // Opened, then failed: no reward.
+  let reward = runtime.showRewarded('revive');
+  shows[0].observer.opened();
+  shows[0].resolve({ closed: 'failed' });
+  assert.equal(await reward, false);
+  // Closed as completed but never opened: never shown, so no reward either.
+  reward = runtime.showRewarded('revive');
+  shows[1].resolve({ closed: 'completed' });
+  assert.equal(await reward, false);
+  await runtime.monetization.flushFeedback();
+  assert.deepEqual(
+    sent.filter((e) => e.type === 'ad_exposure').map((e) => [e.shown, e.completed]),
+    [[true, false], [false, false]],
+  );
+  // The show that opened and failed was on screen: one impression, with no income. The show that
+  // never opened leaves none.
+  const impressions = sent.filter((e) => e.type === 'ad_impression');
+  assert.deepEqual(impressions.map((e) => e.revenueUsd), [0]);
+  assert.equal(sent.some((e) => e.type === 'ad_revenue'), false);
+});
+
+test('an interstitial through the adapter counts, and its income goes out in the network currency', async () => {
+  const { shows, sent, runtime, advance } = adapterRuntime(1_700_200_000_000);
+  runtime.monetization.recordSessionStart();
+  runtime.setLevel(10);
+  advance(120_000);
+  const done = runtime.showInterstitial('level_complete');
+  assert.equal(shows.length, 1);
+  shows[0].observer.opened();
+  shows[0].observer.paid({ amount: 0.012, currency: 'USD' });
+  shows[0].resolve({ closed: 'completed' });
+  await done;
+  await runtime.monetization.flushFeedback();
+  const revenue = sent.find((e) => e.type === 'ad_revenue');
+  assert.deepEqual([revenue.format, revenue.placement, revenue.amount, revenue.currency], ['interstitial', 'level_complete', 0.012, 'USD']);
+  // The adapter show leaves no impression revenue of its own: the income lives in the ad_revenue event.
+  const impression = sent.find((e) => e.type === 'ad_impression');
+  assert.equal(impression.revenueUsd, 0);
+});
+
+test('a legacy bridge result may carry ad income in its own currency, and no rate is invented on the device', async () => {
+  const { ads } = mods;
+  const sent = [];
+  const bridge = { isReal: true, showRewarded: async () => ({ shown: true, completed: true, revenue: { amount: 0.02, currency: 'EUR' }, revenueSource: 'real' }) };
+  const runtime = ads.createFakeAds({ ...baseConfig, monetization: openRules }, {
+    storage: memoryStorage(),
+    adBridge: bridge,
+    monetization: { feedbackSink: async (batch) => { sent.push(...batch); } },
+  });
+  runtime.setLevel(10);
+  assert.equal(await runtime.showRewarded('revive'), true);
+  await runtime.monetization.flushFeedback();
+  const eur = sent.find((e) => e.type === 'ad_impression');
+  assert.deepEqual([eur.revenueUsd, eur.revenueAmount, eur.revenueCurrency, eur.currency], [0, 0.02, 'EUR', 'EUR']);
+  // A USD report fills revenueUsd as before.
+  bridge.showRewarded = async () => ({ shown: true, completed: true, revenue: { amount: 0.01, currency: 'USD' }, revenueSource: 'real' });
+  assert.equal(await runtime.showRewarded('revive'), true);
+  await runtime.monetization.flushFeedback();
+  const usd = sent.filter((e) => e.type === 'ad_impression').at(-1);
+  assert.deepEqual([usd.revenueUsd, usd.revenueAmount, usd.revenueCurrency], [0.01, 0.01, 'USD']);
+  // A plain revenueUsd result keeps today's behavior.
+  bridge.showRewarded = async () => ({ shown: true, completed: true, revenueUsd: 0.03, revenueSource: 'real' });
+  assert.equal(await runtime.showRewarded('revive'), true);
+  await runtime.monetization.flushFeedback();
+  const plain = sent.filter((e) => e.type === 'ad_impression').at(-1);
+  assert.deepEqual([plain.revenueUsd, plain.currency], [0.03, 'USD']);
+  assert.equal('revenueAmount' in plain, false);
+});
+
+test('a No Ads owner: free rewards under free up to a per-placement daily limit, videos under watch, nothing under none, and no interstitial under any', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_300_000_000;
+  const sent = [];
+  const make = (monetization, extra = {}) => ads.createFakeAds(
+    { ...baseConfig, monetization: { ...openRules, ...monetization } },
+    {
+      storage: memoryStorage(), now: () => nowMs,
+      monetization: { owns: () => true, feedbackSink: async (batch) => { sent.push(...batch); } },
+      ...extra,
+    },
+  );
+  // none keeps today's behavior for the owner.
+  const none = make({ noAdsRewarded: 'none' });
+  none.monetization.recordSessionStart();
+  none.setLevel(10);
+  assert.equal(none.rewardedReady('revive'), false);
+  assert.equal(await none.showRewarded('revive'), false);
+
+  // free: the reward without an ad, five a day per placement by default.
+  const free = make({ noAdsRewarded: 'free' });
+  free.monetization.recordSessionStart();
+  free.setLevel(10);
+  for (let i = 0; i < 5; i += 1) assert.equal(await free.showRewarded('revive'), true, `free reward ${i + 1}`);
+  assert.equal(free.rewardedReady('revive'), false, 'the daily limit is reached');
+  assert.equal(await free.showRewarded('revive'), false);
+  // Each placement counts on its own, inside its own level.
+  assert.equal(await free.showRewarded('double'), true);
+  // The limit resets the next day.
+  nowMs += 24 * 3_600_000;
+  assert.equal(free.rewardedReady('revive'), true);
+  // No ad was shown, so nothing is recorded as an ad.
+  await free.monetization.flushFeedback();
+  assert.equal(sent.some((e) => ['ad_exposure', 'ad_impression'].includes(e.type) && e.placement === 'revive'), false);
+  // The free reward still waits for the level the rewarded button needs.
+  free.setLevel(0);
+  assert.equal(free.rewardedReady('double'), false);
+  assert.equal(await free.showRewarded('double'), false);
+
+  // A game may set its own limit.
+  const two = make({ noAdsRewarded: 'free', noAdsFreeDailyLimit: 2 });
+  two.setLevel(10);
+  assert.equal(await two.showRewarded('revive'), true);
+  assert.equal(await two.showRewarded('revive'), true);
+  assert.equal(await two.showRewarded('revive'), false);
+
+  // watch: the owner still watches rewarded videos through the adapter.
+  const watch = make({ noAdsRewarded: 'watch' });
+  watch.monetization.recordSessionStart();
+  watch.setLevel(10);
+  assert.equal(watch.rewardedReady('revive'), true);
+  assert.equal(await watch.showRewarded('revive'), false, 'no adapter or bridge is wired, so no video is ready to show');
+
+  // Interstitials stay off for the owner under every setting.
+  assert.equal(free.evaluateInterstitial('level_complete').guardrailBlocked, 'no_ads');
+  assert.equal(none.evaluateInterstitial('level_complete').guardrailBlocked, 'no_ads');
+  assert.equal(two.evaluateInterstitial('level_complete').guardrailBlocked, 'no_ads');
+});
+
+test('a No Ads owner under watch earns the reward from a real video', async () => {
+  const { ads } = mods;
+  const { shows, adapter } = drivenAdapter();
+  const runtime = ads.createFakeAds(
+    { ...baseConfig, monetization: { ...openRules, noAdsRewarded: 'watch' } },
+    { storage: memoryStorage(), adAdapter: adapter, monetization: { owns: () => true } },
+  );
+  runtime.setLevel(10);
+  assert.equal(runtime.rewardedReady('revive'), true);
+  const reward = runtime.showRewarded('revive');
+  shows[0].observer.opened();
+  shows[0].resolve({ closed: 'completed' });
+  assert.equal(await reward, true);
+  // A second show is ready again right away: no free-reward limit applies under watch.
+  assert.equal(runtime.rewardedReady('revive'), true);
+});
+
+test('a player who had the game before the SDK: already paid, with the play time and sessions they had', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_400_000_000;
+  const sent = [];
+  const cfg = { ...baseConfig, monetization: { ...openRules, interstitial: { ...openRules.interstitial, firstSessionFree: true, payersFree: true } } };
+  const engine = ads.createAdaptiveMonetization(cfg, {
+    storage: memoryStorage(), now: () => nowMs,
+    feedbackSink: async (batch) => { sent.push(...batch); },
+  });
+  engine.importPlayer({ paid: true, playTimeMs: 45 * 60_000, sessionsCount: 30 });
+  engine.recordSessionStart();
+  engine.setLevel(40);
+  assert.equal(engine.getRulesView().playTimeMin, 45, 'the imported play time counts at once');
+  nowMs += 120_000;
+  assert.equal(engine.evaluateInterstitial('level_complete').guardrailBlocked, 'payer', 'a payer from before the SDK is a payer now');
+
+  // Without the import the same player is new: the first session blocks, past the warmup.
+  let freshNow = nowMs;
+  const fresh = ads.createAdaptiveMonetization(cfg, { storage: memoryStorage(), now: () => freshNow });
+  fresh.recordSessionStart();
+  fresh.setLevel(40);
+  freshNow += 120_000;
+  assert.equal(fresh.evaluateInterstitial('level_complete').guardrailBlocked, 'first_session');
+
+  // The import only raises numbers: a second call with less changes nothing. The two minutes of
+  // this session still count on top of the imported 45.
+  engine.importPlayer({ paid: true, playTimeMs: 1000, sessionsCount: 2 });
+  assert.equal(engine.getRulesView().playTimeMin, 47);
+  engine.recordSessionStart();
+  await engine.flushFeedback();
+  assert.ok(sent.some((e) => e.type === 'player_signals' && e.signals.realPurchaseCount === 1), 'the payer count went out with the signals');
+});
+
+test('a store test purchase goes out marked and never counts as real revenue or a payer', async () => {
+  const { ads } = mods;
+  let nowMs = 1_700_500_000_000;
+  const sent = [];
+  const engine = ads.createAdaptiveMonetization(
+    { ...baseConfig, monetization: { ...openRules, interstitial: { ...openRules.interstitial, payersFree: true } } },
+    { storage: memoryStorage(), now: () => nowMs, feedbackSink: async (batch) => { sent.push(...batch); } },
+  );
+  engine.recordSessionStart();
+  engine.setLevel(40);
+  engine.recordPurchase({ transactionId: 'tx-test-1', sku: 'coins', productKind: 'consumable', revenueUsd: 9.99, revenueSource: 'real', test: true });
+  await engine.flushFeedback();
+  const testEvent = sent.find((e) => e.type === 'purchase_event');
+  assert.deepEqual([testEvent.revenueSource, testEvent.test, testEvent.revenueUsd], ['fake', true, 9.99]);
+  nowMs += 120_000;
+  assert.notEqual(engine.evaluateInterstitial('level_complete').guardrailBlocked, 'payer', 'a test purchase makes no payer');
+
+  // The real purchase still counts.
+  engine.recordPurchase({ transactionId: 'tx-real-1', sku: 'coins', productKind: 'consumable', revenueUsd: 9.99, revenueSource: 'real' });
+  await engine.flushFeedback();
+  const realEvent = sent.filter((e) => e.type === 'purchase_event').at(-1);
+  assert.deepEqual([realEvent.revenueSource, 'test' in realEvent], ['real', false]);
+  assert.equal(engine.evaluateInterstitial('level_complete').guardrailBlocked, 'payer');
 });
