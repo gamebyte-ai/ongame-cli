@@ -74,10 +74,10 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   entitlement ids that remove ads; `no_ads`, `no-ads`, `remove_ads` and `ad_free` always do). Never store secrets
   or API keys in game config.
   `mode` is `adaptive` (default) or `standard`. `standard` gives every player the game's starter rules and one
-  fixed gap between interstitials, 90 s in the default policy. `adaptive` sets the gap per player.
+  fixed gap between interstitials, 180 s in the default policy. `adaptive` sets the gap per player.
   `starter` holds the game's own starter rules: 4 numbers, 0 turns a rule off. `adFreeLevels`: no ad of any kind,
   rewarded included. `noAdsOfferFreeLevels`: the shop shows no offer that contains No Ads.
-  `interstitialFreeLevels` (default 4) and `interstitialFreeMinutes` (total play time): interstitials start once
+  `interstitialFreeLevels` (default 25) and `interstitialFreeMinutes` (total play time, default 25): interstitials start once
   both have passed. A level rule holds while the player's level is at or below its number.
   In `adaptive` mode a player's starter numbers are the game's numbers times a factor from 0.25 to 4: higher for
   a player ads may drive away or a likely payer, lower for a player who tolerates ads. `starterLimits` (`min` and
@@ -96,8 +96,25 @@ Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the 
 | x2 coins on the win card (`double`) | Not on levels 1-10. Offered from level 11, while a rewarded ad is ready. |
 | Rewarded for lives, boosters and the continue | From level 1. No cooldown between them. |
 | Daily cap on rewarded ads | From level 54: at most 5 a day, counted per UTC day. Before level 54: no cap. |
-| Interstitial | From level 20, after a win's Next, a retry or a quit. None in a session's first 30 s, then at most one per 90 s. Never with No Ads. |
+| Interstitial | The studio base below, not Cube Land's own timing. Never with No Ads. |
 | Banner | None. |
+
+### Interstitials: the studio base
+
+A game that sets nothing gets these rules. They are built into `src/ads.ts` (rules name `v2-baseline`), so no game copies the numbers.
+
+| rule | base | adaptive mode, per player |
+|---|---|---|
+| Start | After level 25 and 25 minutes of play | Level 15-40, minute 15-40 |
+| Wins between two | 7, from level 100 5, from level 200 3 | 5-12, 3-8, 2-5 |
+| Time since the last ad, rewarded included | 180 s | 120-300 s |
+| First session | None | Fixed |
+| First 2 wins of a session | None | Fixed |
+| Per UTC day | At most 8 | Fixed; a policy may ask for fewer |
+| Where | Only after a win | Fixed |
+| A player who paid real money | None | Fixed |
+
+Set `monetization.starter` or `monetization.interstitial` only when the game needs other numbers.
 
 - The x2 button says **"Watch ad: x2"** and doubles only that level's coin reward. Hide it while no ad is ready.
 - Hide each rewarded button while `rewardedReady(placement)` is false.

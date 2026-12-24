@@ -16,11 +16,13 @@ import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-s
 import {
   BUILT_IN_NO_ADS_ENTITLEMENTS,
   DAY_MS,
+  DEFAULT_STARTER_LIMITS,
   DEVICE_ID,
   MAX_STARTER_SCALE,
   MAX_STARTER_VALUE,
   MIN_STARTER_SCALE,
   MONETIZATION_SCHEMA_VERSION,
+  NOT_A_WIN_PLACEMENTS,
   STARTER_BLOCK_REASONS,
   clamp,
   countryToTier,
@@ -29,6 +31,7 @@ import {
   dotProduct,
   formatCohortKey,
   isPostAdQuitOutcome,
+  resolveInterstitialRules,
   resolveStarterPolicy,
   round4,
   sigmoid,
@@ -39,6 +42,7 @@ import {
   type AdOutcomeFeedbackEvent,
   type DecisionFeedbackEvent,
   type FeatureVector,
+  type InterstitialRules,
   type MonetizationFeedbackEvent,
   type MonetizationMode,
   type MonetizationPolicy,
@@ -58,6 +62,7 @@ import {
 } from './ongame-services/monetization-schema';
 
 export type {
+  InterstitialRules,
   MonetizationFeedbackEvent,
   MonetizationMode,
   MonetizationPolicy,
@@ -75,7 +80,10 @@ export interface AdsMonetizationConfig {
   mode?: MonetizationMode;
   /** The game's starter rules. A number left out keeps its default. */
   starter?: Partial<StarterPolicy>;
-  /** Adaptive mode: the lowest and highest number one player may get. A number left out has no limit of its own. */
+  /** The game's interstitial rules. A value left out keeps the studio base. No policy can lift them. */
+  interstitial?: Partial<InterstitialRules>;
+  /** Adaptive mode: the lowest and highest number one player may get. The two interstitial numbers left out keep the
+   * studio limits (15 to 40), moved out to hold the game's own number. Another number left out has no limit. */
   starterLimits?: { min?: Partial<StarterPolicy>; max?: Partial<StarterPolicy> };
   platform?: PlatformKind;
   country?: string;
@@ -172,7 +180,12 @@ export type GuardrailBlockReason =
   | 'session_warmup'
   | 'non_natural_transition'
   | 'cooldown'
-  | 'daily_cap';
+  | 'daily_cap'
+  | 'payer'
+  | 'first_session'
+  | 'session_wins'
+  | 'not_a_win'
+  | 'wins_between';
 
 export interface MonetizationDecision {
   decisionId: string;
@@ -289,6 +302,12 @@ interface StoredMonetizationState {
   interstitialCountToday: number;
   totalInterstitials: number;
   lastInterstitialAt: number | null;
+  /** The last ad of either format. */
+  lastAdAt: number | null;
+  /** Sessions as the interstitial rules count them: a start, or a return after a long break. */
+  playSessions: number;
+  winsSinceInterstitial: number;
+  lastAttemptWon: boolean;
   postAdObservations: number;
   postAdQuits: number;
   postAdResumes: number;
@@ -316,11 +335,19 @@ const MAX_FEEDBACK_QUEUE = 500;
 const MAX_RULES_LOG = 30;
 /** A longer gap between two SDK calls is a break, not play. A chosen value, not measured. */
 const PLAY_TIME_MAX_GAP_MS = 10 * 60_000;
+/** A return after this long in the background is a new session for the interstitial rules. A chosen value. */
+const NEW_SESSION_AWAY_MS = 30 * 60_000;
 /** Interstitials an engaged player sees per day. The churn model predicts churn over the whole policy
  * horizon, so one ad carries only its share of that cost: 1 / (horizonDays * this). */
 const EXPECTED_ADS_PER_DAY = 5;
+/** What the starting model gives a player who wins about 4 levels in 5. Dividing by it leaves that player on the game's
+ * own numbers. From a simulation of the starting model, not from players. */
+const TYPICAL_CAUTION = 0.93;
 /** Empty, or only zeros and hyphens: the device gave no id. */
 const NO_DEVICE_ID = /^[0-]*$/;
+
+/** The lower of two daily limits. Null is no limit. */
+const lowestCap = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
 const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
 
@@ -384,14 +411,20 @@ export function createAdaptiveMonetization(
   const monCfg = settings.monetization ?? {};
   const mode: MonetizationMode = monCfg.mode === 'standard' ? 'standard' : 'adaptive';
   const starter = resolveStarterPolicy(monCfg.starter);
-  const starterLimit = (all: number, own?: Partial<StarterPolicy>): StarterPolicy => resolveStarterPolicy(own, {
-    adFreeLevels: all,
-    noAdsOfferFreeLevels: all,
-    interstitialFreeLevels: all,
-    interstitialFreeMinutes: all,
-  });
-  const starterMin = starterLimit(0, monCfg.starterLimits?.min);
-  const starterMax = starterLimit(MAX_STARTER_VALUE, monCfg.starterLimits?.max);
+  const interstitialRules = resolveInterstitialRules(monCfg.interstitial);
+  const starterLimit = (all: number, side: 'min' | 'max'): StarterPolicy => {
+    const studio = DEFAULT_STARTER_LIMITS[side];
+    const levels = Math[side](studio.interstitialFreeLevels, starter.interstitialFreeLevels);
+    const minutes = Math[side](studio.interstitialFreeMinutes, starter.interstitialFreeMinutes);
+    return resolveStarterPolicy(monCfg.starterLimits?.[side], {
+      adFreeLevels: all,
+      noAdsOfferFreeLevels: all,
+      interstitialFreeLevels: levels,
+      interstitialFreeMinutes: minutes,
+    });
+  };
+  const starterMin = starterLimit(0, 'min');
+  const starterMax = starterLimit(MAX_STARTER_VALUE, 'max');
   const platform: PlatformKind = options.platform ?? monCfg.platform ?? detectDefaultPlatform();
   const country: string | undefined = options.country ?? monCfg.country;
   const acquisitionChannel: AcquisitionChannel = options.acquisitionChannel ?? monCfg.acquisitionChannel ?? 'unknown';
@@ -411,6 +444,8 @@ export function createAdaptiveMonetization(
   let playClockAt = sessionStartedAt;
   /** True from `onAppBackground` to the return. A timer may still send heartbeats there, and that time is not play time. */
   let inBackground = false;
+  let backgroundSince: number | null = null;
+  let sessionWins = 0;
   let sessionInterstitialCount = 0;
   let sessionPolicyRequests = 0;
   let adOverlayActive = false;
@@ -484,6 +519,10 @@ export function createAdaptiveMonetization(
       interstitialCountToday: 0,
       totalInterstitials: 0,
       lastInterstitialAt: null,
+      lastAdAt: null,
+      playSessions: 0,
+      winsSinceInterstitial: 0,
+      lastAttemptWon: false,
       postAdObservations: 0,
       postAdQuits: 0,
       postAdResumes: 0,
@@ -531,7 +570,14 @@ export function createAdaptiveMonetization(
         saveState(cachedState);
         return cachedState;
       }
-      cachedState = { ...freshState(), ...parsed };
+      cachedState = {
+        ...freshState(),
+        // A save from before the interstitial rules: its player is no newcomer.
+        playSessions: parsed.sessionsCount ?? 0,
+        winsSinceInterstitial: parsed.wins ?? 0,
+        lastAdAt: parsed.lastInterstitialAt ?? null,
+        ...parsed,
+      };
       syncDedupSets(cachedState);
       return cachedState;
     } catch {
@@ -939,8 +985,6 @@ export function createAdaptiveMonetization(
   function selectArm(
     policy: MonetizationPolicy,
     state: StoredMonetizationState,
-    features: FeatureVector,
-    estimates: MonetizationEstimates,
   ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
     const arms = policy.experiment.arms;
     // Standard mode runs no experiment: every player gets the plain first arm.
@@ -953,7 +997,7 @@ export function createAdaptiveMonetization(
       : undefined;
     if (kept && keptArm) return { treatment: kept.treatment, arm: keptArm, propensity: kept.propensity };
 
-    const drawn = drawArm(policy, state, features, estimates);
+    const drawn = drawArm(policy, state);
     state.armAssignment = {
       policyId: policy.policyId,
       policyRevision: policy.revision,
@@ -967,8 +1011,6 @@ export function createAdaptiveMonetization(
   function drawArm(
     policy: MonetizationPolicy,
     state: StoredMonetizationState,
-    features: FeatureVector,
-    estimates: MonetizationEstimates,
   ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
     const arms = policy.experiment.arms;
     const baselineArm = arms[0];
@@ -980,20 +1022,9 @@ export function createAdaptiveMonetization(
         propensity: round4(Math.max(0.001, policy.experiment.holdoutRate)),
       };
     }
-    // The arm exploit would pick: the one with the best expected adjusted net LTV utility for this player.
-    const costs = perAdCosts(policy, features, estimates);
-    let bestArm = baselineArm;
-    let bestScore = -Infinity;
-    for (const arm of arms) {
-      const score =
-        estimates.expectedAdRevenueUsd * policy.objective.iaaWeight * arm.pacingScale -
-        costs.churnUsd * Math.pow(arm.pacingScale, 1.35) -
-        costs.payerUsd * Math.max(0.2, arm.pacingScale - arm.iapBoost * 0.5);
-      if (score > bestScore) {
-        bestScore = score;
-        bestArm = arm;
-      }
-    }
+    // The learned group plays the policy's own plain arm. The variants are for `explore`, and the learning loop moves
+    // the policy toward the one that won. An untrained model picked the ad-heavy variant for every player, so nobody
+    // outside the comparison group got the game's own numbers.
     const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
     const exploreProb = arms.length > 1 ? clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9) : 0;
     // The logged chance is that of this draw of this arm. The 2 draws of one arm are 2 treatments:
@@ -1002,18 +1033,18 @@ export function createAdaptiveMonetization(
       const arm = arms[Math.floor(random() * arms.length)];
       return { treatment: 'explore', arm, propensity: round4(Math.max(0.001, (nonHoldoutMass * exploreProb) / arms.length)) };
     }
-    return { treatment: 'exploit', arm: bestArm, propensity: round4(nonHoldoutMass * (1 - exploreProb)) };
+    return { treatment: 'exploit', arm: baselineArm, propensity: round4(nonHoldoutMass * (1 - exploreProb)) };
   }
 
-  /** How careful the policy is with one player: above 1 when ads may drive them away or they are a likely payer,
-   * below 1 when they tolerate ads. */
+  /** How careful the policy is with one player: 1 for a typical one, above 1 when ads may drive them away or they are
+   * a likely payer, below 1 when they tolerate ads. */
   function playerCaution(policy: MonetizationPolicy, estimates: MonetizationEstimates): number {
     // High tolerance + strong ad revenue shrinks cooldown (no arbitrary low fixed ceiling);
     // churn sensitivity or IAP payer value stretches cooldown.
     const toleranceFactor = Math.max(0, 0.12 - estimates.adInducedChurnDelta) * 4 * policy.pacing.highToleranceBoost;
     const churnStretch = estimates.adInducedChurnDelta * 5 * policy.objective.churnPenalty;
     const payerStretch = estimates.iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight;
-    return clamp((1 + churnStretch + payerStretch) / (1 + toleranceFactor), 0.25, 4.0);
+    return clamp((1 + churnStretch + payerStretch) / (1 + toleranceFactor) / TYPICAL_CAUTION, 0.25, 4.0);
   }
 
   function computeDynamicCooldownMs(
@@ -1068,7 +1099,7 @@ export function createAdaptiveMonetization(
     const policy = resolveCohortPolicy(state);
     const { features, sampleCount } = extractFeatures(state);
     const estimates = scoreEstimates(policy, features, sampleCount);
-    const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
+    const { treatment, arm, propensity } = selectArm(policy, state);
     // The rules the policy gives this player. The comparison group keeps the game's own rules, so a policy
     // cannot move the side it is measured against.
     const assigned = treatment === 'holdout' ? gameRules : policy;
@@ -1124,6 +1155,28 @@ export function createAdaptiveMonetization(
     if (!last || rules(last) !== rules(line)) state.rulesLog.push(line);
   }
 
+  /** Wins the player needs between two interstitials now. It moves with the player's own ad gap, so one learned number
+   * paces both. The gap stays inside the game's limits here, whatever limits a policy names. */
+  function winsNeeded(state: StoredMonetizationState, cooldownMs: number): number {
+    const step = interstitialRules.winsBetween.filter((s) => s.fromLevel <= state.level).pop();
+    if (!step) return 0;
+    const g = gameRules.guardrails;
+    const gap = clamp(cooldownMs, g.minInterstitialCooldownMs, g.maxInterstitialCooldownMs);
+    return Math.max(1, Math.round((step.wins * gap) / gameRules.pacing.baseInterstitialCooldownMs));
+  }
+
+  /** The game's own interstitial rule that stops an ad now. The same under every policy and in every group. */
+  function gameBlock(state: StoredMonetizationState, placement: string, cooldownMs: number): GuardrailBlockReason | undefined {
+    const r = interstitialRules;
+    if (r.payersFree && state.realPurchaseCount > 0) return 'payer';
+    if (r.firstSessionFree && state.playSessions <= 1) return 'first_session';
+    if (r.afterWinOnly && (NOT_A_WIN_PLACEMENTS.has(placement) || !state.lastAttemptWon)) return 'not_a_win';
+    if (sessionWins <= r.sessionFreeWins && r.sessionFreeWins > 0) return 'session_wins';
+    if (r.maxPerDay !== null && state.interstitialCountToday >= r.maxPerDay) return 'daily_cap';
+    if (state.winsSinceInterstitial < winsNeeded(state, cooldownMs)) return 'wins_between';
+    return undefined;
+  }
+
   /** The first pacing rule of `rules` that stops an interstitial now, with `cooldownMs` between two ads. */
   function pacingBlock(
     state: StoredMonetizationState,
@@ -1136,8 +1189,9 @@ export function createAdaptiveMonetization(
     if (!g.naturalTransitions.includes(placement)) return 'non_natural_transition';
     if (t - sessionStartedAt < g.sessionWarmupMs) return 'session_warmup';
     if (g.maxDailyInterstitials !== null && state.interstitialCountToday >= g.maxDailyInterstitials) return 'daily_cap';
-    if (state.lastInterstitialAt !== null && t - state.lastInterstitialAt < cooldownMs) return 'cooldown';
-    return undefined;
+    const gap = Math.max(cooldownMs, gameRules.guardrails.minInterstitialCooldownMs);
+    if (state.lastAdAt !== null && t - state.lastAdAt < gap) return 'cooldown';
+    return gameBlock(state, placement, cooldownMs);
   }
 
   function evaluateInterstitial(placement: string): MonetizationDecision {
@@ -1502,6 +1556,9 @@ export function createAdaptiveMonetization(
     sessionStartedAt = t;
     playClockAt = t;
     inBackground = false;
+    backgroundSince = null;
+    state.playSessions += 1;
+    sessionWins = 0;
     sessionInterstitialCount = 0;
     sessionPolicyRequests = 0;
     adOverlayActive = false;
@@ -1583,6 +1640,7 @@ export function createAdaptiveMonetization(
     }
     // Saved every time: the phone may end the game in the background, and the play time must survive.
     saveState(state);
+    if (!inBackground) backgroundSince = t;
     inBackground = true;
   }
 
@@ -1591,8 +1649,15 @@ export function createAdaptiveMonetization(
     // Time in the background is not play time, during an ad too.
     inBackground = false;
     playClockAt = t;
+    const awaySince = backgroundSince;
+    backgroundSince = null;
     if (adOverlayActive) return;
     const state = loadState();
+    if (awaySince !== null && t - awaySince >= NEW_SESSION_AWAY_MS) {
+      state.playSessions += 1;
+      sessionWins = 0;
+      saveState(state);
+    }
     // A guess, not measured: phones may keep the app in memory overnight, so a resume can be a return.
     if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);
     if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null) return;
@@ -1647,8 +1712,11 @@ export function createAdaptiveMonetization(
     const state = loadState();
     state.level = Math.max(state.level, Math.floor(attempt.level));
     state.levelsPlayed += 1;
+    state.lastAttemptWon = attempt.result === 'complete';
     if (attempt.result === 'complete') {
       state.wins += 1;
+      state.winsSinceInterstitial += 1;
+      sessionWins += 1;
       state.consecutiveFails = 0;
     } else if (attempt.result === 'fail') {
       state.fails += 1;
@@ -1757,7 +1825,9 @@ export function createAdaptiveMonetization(
       propensity: params.decision.propensity,
     };
 
+    if (params.result.shown) state.lastAdAt = t;
     if (params.format === 'interstitial' && params.result.shown) {
+      state.winsSinceInterstitial = 0;
       rolloverInterstitialDay(state, t);
       state.interstitialCountToday += 1;
       state.totalInterstitials += 1;
@@ -1885,7 +1955,11 @@ export function createAdaptiveMonetization(
         ...(ctx.ruleBlock ? { blockedBy: ctx.ruleBlock } : {}),
         shownToday: state.interstitialCountToday,
         shownTotal: state.totalInterstitials,
-        dailyCap: ctx.live.guardrails.maxDailyInterstitials,
+        dailyCap: lowestCap(ctx.live.guardrails.maxDailyInterstitials, interstitialRules.maxPerDay),
+        /** The game's own rules, which no policy can lift. */
+        rules: interstitialRules,
+        winsNeeded: winsNeeded(state, ctx.cooldownMs),
+        winsSinceLast: state.winsSinceInterstitial,
       },
       rewarded: {
         /** Set while No Ads or the player's `adFreeLevels` rule keeps rewarded ads off. */

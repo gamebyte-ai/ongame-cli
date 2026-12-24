@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **One studio base for interstitials (`skills/game-services`):** a game that sets nothing now starts interstitials after
+  level 25 and 25 minutes of play, not at level 5, and shows one per 7 wins (5 from level 100, 3 from level 200), at most
+  8 a day, only after a win, none in the first session, in a session's first 2 wins or for a player who paid. The rules
+  live in the game, so no policy can lift them; adaptive mode moves the start and the pace inside limits. New config
+  `monetization.interstitial`. The default gap is 180 s instead of 90 s, 120-300 s per player, and rewarded ads count.
+  Before any learning the adaptive mode now gives a typical player the game's own numbers; it gave every player the
+  ad-heavy variant. The learning loop needs 0.9 confidence instead of 0.4. The built-in rules are named `v2-baseline`.
+  A game that set its own `starter` keeps those numbers but gets the new interstitial rules at its next install.
+
 - **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
   - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).
   - Added `skills/game-design/ui-ux-standards.md` section 9 and `skills/strategy/principles.md` `principles/7` codifying behavioral UX button discipline, sequential 5-star animation, multi-game teardown evidence, and iOS `SKStoreReviewController` vs Android Play In-App Review guidance across `game-rules.md`, `studio-ui-kit/SKILL.md`, `phases/polish/SKILL.md`, and `commands/make-game.md`.
