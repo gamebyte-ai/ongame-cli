@@ -124,7 +124,6 @@ export interface StudioThemePopupSpec {
   readonly header: number;
   readonly headerAlpha: number;
   readonly rim: number;
-  readonly headerDivider: number;
   readonly rowDivider: number;
   readonly rowDividerAlpha: number;
   readonly iconAccent: number;
@@ -161,8 +160,6 @@ export interface StudioThemeSpec {
   readonly frameStops: readonly number[];
   readonly panelStops: readonly number[];
   readonly barStops: readonly number[];
-  readonly panelInnerStrokeAlpha: number;
-  readonly ribbonGloss: boolean;
   readonly frameBorder: number;
   readonly ribbonBorder: number;
   readonly closeFill: number;
@@ -191,8 +188,6 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
     frameStops: [STUDIO_KIT.goldShine, STUDIO_KIT.gold, STUDIO_KIT.goldDeep],
     panelStops: [STUDIO_KIT.royal, STUDIO_KIT.navy],
     barStops: [STUDIO_KIT.sky, STUDIO_KIT.royal],
-    panelInnerStrokeAlpha: 0.6,
-    ribbonGloss: false,
     frameBorder: STUDIO_KIT.goldEdge,
     ribbonBorder: STUDIO_KIT.gold,
     closeFill: 0xd8285a,
@@ -200,7 +195,6 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
       header: STUDIO_KIT.navy,
       headerAlpha: 0.75,
       rim: STUDIO_KIT.gold,
-      headerDivider: STUDIO_KIT.gold,
       rowDivider: STUDIO_KIT.rim,
       rowDividerAlpha: 0.25,
       iconAccent: STUDIO_KIT.rim,
@@ -249,8 +243,6 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
     frameStops: [BEAD_BAY_KIT.goldShine, BEAD_BAY_KIT.driftwood, BEAD_BAY_KIT.driftwoodDeep],
     panelStops: [BEAD_BAY_KIT.surface, BEAD_BAY_KIT.surfaceDeep],
     barStops: [BEAD_BAY_KIT.blue, BEAD_BAY_KIT.royal],
-    panelInnerStrokeAlpha: 0.35,
-    ribbonGloss: true,
     frameBorder: BEAD_BAY_KIT.goldEdge,
     ribbonBorder: BEAD_BAY_KIT.rim,
     closeFill: BEAD_BAY_KIT.red,
@@ -258,7 +250,6 @@ export const STUDIO_THEMES: Readonly<Record<StudioThemeId, StudioThemeSpec>> = O
       header: BEAD_BAY_KIT.royal,
       headerAlpha: 0.96,
       rim: BEAD_BAY_KIT.driftwoodDeep,
-      headerDivider: BEAD_BAY_KIT.driftwood,
       rowDivider: BEAD_BAY_KIT.driftwoodDeep,
       rowDividerAlpha: 0.55,
       iconAccent: BEAD_BAY_KIT.turquoise,
@@ -397,7 +388,7 @@ export function paintStudioPanel(g: PIXI.Graphics, x: number, y: number, w: numb
   const gr = studioGradients(spec.id);
   return g.clear()
     .roundRect(x, y, w, h, radius).fill(gr.frame).stroke({ width: 3, color: spec.frameBorder })
-    .roundRect(x + 9, y + 9, w - 18, h - 18, radius - 7).fill(gr.panel).stroke({ width: 2, color: spec.frameBorder, alpha: spec.panelInnerStrokeAlpha });
+    .roundRect(x + 9, y + 9, w - 18, h - 18, radius - 7).fill(gr.panel);
 }
 
 interface RibbonStyle {
@@ -412,7 +403,6 @@ interface RibbonStyle {
   readonly notchFactor: number;
   readonly overlap: number;
   readonly radiusFactor: number;
-  readonly gloss: boolean;
 }
 
 function drawRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: number, s: RibbonStyle): PIXI.Graphics {
@@ -428,9 +418,6 @@ function drawRibbon(g: PIXI.Graphics, cx: number, cy: number, w: number, h: numb
     ]).fill(s.tail).stroke({ width: s.tailStrokeWidth, color: s.tailStroke });
   }
   g.roundRect(x0, top, w, h, h * s.radiusFactor).fill(s.band).stroke({ width: s.bandStrokeWidth, color: s.bandStroke });
-  if (s.gloss) {
-    g.roundRect(x0 + 8, top + 4, Math.max(8, w - 16), h * 0.3, h * 0.14).fill({ color: 0xffffff, alpha: 0.24 });
-  }
   return g;
 }
 
@@ -451,7 +438,6 @@ export function paintStudioRibbon(g: PIXI.Graphics, cx: number, cy: number, w: n
     notchFactor: 0.3,
     overlap: 10,
     radiusFactor: 0.22,
-    gloss: spec.ribbonGloss,
   });
 }
 
@@ -584,8 +570,8 @@ export function bundleCardMetrics(w: number, h: number, splitRatio = 0.56, radiu
   return { inset, innerW, innerH, innerR, splitY };
 }
 
-/** Two-zone Shop bundle container: thick saturated outer frame, luminous upper showcase (ContentBg),
- *  deeper or warmer lower deck (BottomPayArea), and a crisp specular divider line between zones. */
+/** Two-zone Shop bundle container: thick saturated outer frame, luminous upper showcase (ContentBg)
+ *  and a deeper or warmer lower deck (BottomPayArea). */
 export function paintStudioBundleCard(
   g: PIXI.Graphics,
   x: number,
@@ -616,7 +602,6 @@ export function paintStudioBundleCard(
     .quadraticCurveTo(innerX, bottomY, innerX, bottomY - br)
     .closePath()
     .fill(gr.bottom)
-    .moveTo(innerX + 2, deckY).lineTo(innerX + innerW - 2, deckY).stroke({ width: 1.5, color: 0xffffff, alpha: 0.22 })
     .roundRect(innerX, innerY, innerW, innerH, innerR).stroke({ width: 2, color: t.frameEdge, alpha: 0.55 });
 }
 
@@ -643,7 +628,6 @@ export function paintStudioBundleRibbon(
     notchFactor: 0.26,
     overlap: 8,
     radiusFactor: 0.24,
-    gloss: true,
   });
 }
 
@@ -658,7 +642,6 @@ export function paintStudioPopupFrame(g: PIXI.Graphics, x: number, y: number, w:
     .moveTo(x, y + headerH).lineTo(x, y + r).quadraticCurveTo(x, y, x + r, y)
     .lineTo(x + w - r, y).quadraticCurveTo(x + w, y, x + w, y + r).lineTo(x + w, y + headerH).closePath()
     .fill({ color: spec.popup.header, alpha: spec.popup.headerAlpha })
-    .moveTo(x + 4, y + headerH).lineTo(x + w - 4, y + headerH).stroke({ width: 2, color: spec.popup.headerDivider, alpha: 0.65 })
     .roundRect(x, y, w, h, r).stroke({ width: 4, color: spec.popup.rim });
 }
 
@@ -831,7 +814,8 @@ const PRESS_SHADE = 0.784, PRESS_SECONDS = 0.1;
 /** Idle breathe on a main button (CTA). The curve is code-only in Cube Land, so these two are inferred. */
 const BREATHE_SCALE = 0.05, BREATHE_SECONDS = 1.2;
 
-/** A glossy kit pill button centred on its position. Its hit area is at least 44 px tall.
+/** A clean kit pill button centred on its position: solid gradient face.
+ *  Its hit area is at least 44 px tall.
  *  `icon` (game-owned, centred on 0,0) sits left of the label, for example a video icon on "Watch ad: x2".
  *  A press darkens it to 78% in 0.1 s; it never shrinks. `breathe: true` gives a main button (PLAY, Continue)
  *  its slow idle pulse. It animates on PIXI.Ticker.shared, so there is nothing to call each frame. */
@@ -877,8 +861,7 @@ export class StudioButton extends PIXI.Container {
     const colours = buttonColours(spec.palette);
     const h = this.h, lip = Math.round(h * 0.1);
     this.face.clear().roundRect(-w / 2, -h / 2 + lip, w, h - lip, h * 0.3).fill(colours[this.kind][1])
-      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients(spec.id)[this.kind]).stroke({ width: 3, color: spec.frameBorder })
-      .roundRect(-w / 2 + 8, -h / 2 + 5, w - 16, (h - lip) * 0.36, h * 0.18).fill({ color: 0xffffff, alpha: 0.28 });
+      .roundRect(-w / 2, -h / 2, w, h - lip, h * 0.3).fill(studioGradients(spec.id)[this.kind]).stroke({ width: 3, color: spec.frameBorder });
     const gap = this.icon ? this.icon.width + 8 : 0;
     fitText(this.caption, w - 24 - gap);
     this.caption.position.set(gap / 2, -lip / 2);
