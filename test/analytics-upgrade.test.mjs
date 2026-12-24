@@ -661,7 +661,7 @@ test('the privacy page and the store labels list exactly the registered events',
   const page = fs.readFileSync(path.join(dir, 'public/privacy.html'), 'utf8');
   const labels = read('skills/analytics/store-labels.md');
   const names = REGISTRY.events.map((e) => e.t);
-  assert.equal(names.length, 17);
+  assert.equal(names.length, 32);
   const expected = [...names, ...REGISTRY.device.map((d) => d.k)];
   const inPage = [...page.matchAll(/<tr><td><code>([^<]+)<\/code>/g)].map((m) => m[1].replace('&lt;', '<').replace('&gt;', '>'));
   const inLabels = [...labels.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]);

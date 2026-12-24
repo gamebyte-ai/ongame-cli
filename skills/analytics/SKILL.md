@@ -1,12 +1,103 @@
 ---
 name: analytics
-description: Put onGame analytics (shim v2) into a web game, keep its privacy page and store labels matching what it sends, and record once whether the game is aimed at children. Used by /analytics, the code and polish phases, and /publish.
+description: Make every game send the same core data to onGame's own telemetry (return, play time, levels, coins, ads, sales, campaign), keep the game's own events apart, keep its privacy page and store labels matching, and record once whether the game is aimed at children. Used by /analytics, the code and polish phases, store builds and /publish.
 ---
 
-# Analytics: shim v2, privacy page, audience
+# Analytics: core data, the game's own events, privacy page, audience
 
 A web game reports play through `src/telemetry.ts` (the shim). Version 2 adds screens, taps, level attempts,
 currency and tutorial steps. The published page's `sdk.js` does the sending; the shim does nothing until then.
+
+## Every game sends the same core data
+
+Do this while you build the game, not at release. Every new game sends the core list below to onGame's own telemetry,
+under exactly these names. What only this game has goes into its own short list (next section). Never mix the two: a
+core event under another name still arrives, but no report counts it.
+
+| the question | what answers it |
+|---|---|
+| Do players come back (day 1, day 7)? How long do they play? | comes by itself: `session_start`, `session_end`, `engagement` |
+| Which screens and buttons do they use? | `screen(id)`; taps come by themselves from the `label` |
+| Where do they get stuck? | `levelStart(n)`, `levelEnd(a, 'complete' \| 'fail' \| 'quit', { reason, progress, moves, score })` |
+| Do they finish the first lessons? | `tutorial(step, done)` |
+| Where do coins come from and go? | `moved(currency, delta, balance, source)` |
+| Do they watch ads? What does an ad earn? | `adResult(format, placement, status)`, `adRevenue(format, placement, amount, currency)` |
+| Do they buy? Why does a purchase not finish? | `sale(item, amount, currency)`, `saleLost(item, status, reason)` |
+| Which campaign brings good players? | `campaign(source, name)` |
+| Does the game run well? | comes by itself: `error`, and the frame rate in `engagement` |
+
+`screen`, `levelStart`, `levelEnd` and `tutorial` come from `src/telemetry.ts`. `moved`, `adResult`, `adRevenue`, `sale`,
+`saleLost` and `campaign` come from `src/game-data.ts`: copy `<pluginRoot>/skills/analytics/game-data.ts` there.
+
+Rules:
+- **One call for one thing.** Coins change in one place in the code, and that place calls `moved`. The store adapter
+  calls `sale`, the ad adapter calls `adResult` and `adRevenue`. Never call from the button too.
+- **Every attempt ends.** A loss is `'fail'`, a retry before the end is `'fail'` with `reason: 'restart'`, going back
+  to the menu is `'quit'`. With no end call, a loss is counted as a level the player walked away from.
+- **`n` is a number.** An idle game passes its zone or stage number. A game with no levels passes the run number.
+- **Real money only.** `sale` and `adRevenue` carry the amount and currency the store or ad network gave. Never
+  convert, never send a test purchase, never send a restore.
+- **One source of ad income.** A game that forwards the ads package's events (`monetization.flushFeedback()`, each sent
+  as `ongameTelemetry.track(event.type, event)`) does not call `adRevenue`.
+- **Use the named calls before `track`:** `booster`, `rewardClaim`, `offer`, `notification`, `setting`, `checkpoint`
+  (all in `src/telemetry.ts`). They join across games.
+
+## The game's own events
+
+Ask first: which decision about this game's design needs a number that the core list does not give? Each answer is one
+event. No question, no event.
+
+- Send it with `track(name, meta)`: at most 8 keys, numbers, yes/no or short codes. It arrives as `design:<name>`.
+- Prefer one summary when a level ends over one event per move. Put a plain count in `levelEnd` (`moves`), not in an event.
+- At most 10 of them. Name them `<thing>_<what_happened>`: `crate_packed`, `tower_captured`.
+- When a second game needs the same event, it belongs in the core list. Propose it instead of copying it.
+- Write `docs/EVENTS.md` in the game: one table, `event | when | keys | the question it answers`. List only the
+  game's own events there and link to this skill for the rest.
+
+Examples:
+
+| game type | its own events |
+|---|---|
+| sort puzzle | `level_flow`: moves refused, longest pause, times stuck |
+| tower battle | `battle_flow`: attacks, towers captured, towers lost, first capture second |
+| aim and shoot | `shot_summary`: shots, hits, balls left |
+
+## The store app keeps the same data
+
+The Android and iOS builds send the same list. This is where the data is usually lost, so check it on every store build:
+
+- The store build keeps the `<!-- ongame-telemetry -->` settings block. Never strip it.
+- **Day 1 and day 7 need the random install id.** With `privacyMode: 'anonymous'` every launch looks like a new player, so
+  neither can be measured. Use it only when the publisher chose it for this game, and say what is lost. A Unity
+  project has the same setting in `OngameTelemetry/config.json`.
+- Where the store release added a consent step (Google's form, for example), load the SDK after it and forward the answer
+  with `setConsent(true | false)`. The settings block then carries `"consentFrom": "app"`. With `"consentDefault": "ask"`
+  nothing is sent until that call. Never add such a step to the game yourself.
+- `appVersion` is the store version, so releases can be compared.
+- Firebase, GameAnalytics and the attribution SDK are copies for ad networks. Feed them from the same calls. Never
+  write a second event list for them:
+
+| ours | Firebase name |
+|---|---|
+| `level_start` / `level_complete`, `level_fail`, `level_quit` | `level_start` / `level_end` with `success` 1 or 0 and `result` |
+| `economy` earn / spend | `earn_virtual_currency` / `spend_virtual_currency` |
+| `tutorial_step` | `tutorial_begin`, `tutorial_step`, `tutorial_complete` |
+| `purchase` | not sent: Firebase records store sales by itself |
+
+**Unity:** the package `com.ongame.telemetry` has `Screen`, `LevelStart`, `LevelEnd`, `Economy`, `Tutorial`, `Revenue`
+(a sale) and `Attribution` (a campaign). It has no call for ads yet: use `Track("ad_break", …)` and
+`Track("ad_impression", …)` with the keys `game-data.ts` uses. They arrive as `design:ad_break` and
+`design:ad_impression`, so a report must read both names.
+
+## Prove the core data
+
+1. `node <pluginRoot>/skills/analytics/check-core.mjs {gameDir}` must exit 0. It reads the code and names every missing
+   call. For a game without ads, purchases, coins, lessons or levels add `--no-ads`, `--no-iap`, `--no-currency`,
+   `--no-tutorial` or `--no-levels`. Never add a flag to get past a missing call.
+2. Play once with `?test=1`: win a level, lose one, leave one, spend coins, watch an ad, make a test purchase. The posts to
+   `/ingest` answer 200 with `accepted` above 0 and nothing in `rejected`. Test rounds are left out of the numbers.
+3. On a store build, do the same on a phone, close the app and open it again. Both launches must carry the same
+   `installId`.
 
 ## Unrelated local edits
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Every game sends the same core data (`skills/analytics`):** one list for all games: return and play time, screens, levels, coins, tutorial, ads,
+  sales and campaign, under fixed names. New `game-data.ts` holds the calls the shim lacks (ad results, ad income, sales, coin balances, campaign), and
+  `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
+  store labels now cover all 32 events.
+
 - **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
   - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).
   - Added `skills/game-design/ui-ux-standards.md` section 9 and `skills/strategy/principles.md` `principles/7` codifying behavioral UX button discipline, sequential 5-star animation, multi-game teardown evidence, and iOS `SKStoreReviewController` vs Android Play In-App Review guidance across `game-rules.md`, `studio-ui-kit/SKILL.md`, `phases/polish/SKILL.md`, and `commands/make-game.md`.
