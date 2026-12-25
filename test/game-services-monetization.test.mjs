@@ -1703,6 +1703,7 @@ test('a real adapter reports opened, paid and closed; a paid report after close 
     ['revive', 'rewarded', 0.0187, 'EUR', 'testnet', 'real'],
   );
   const exposure = sent.find((e) => e.type === 'ad_exposure');
+  assert.deepEqual([revenue[0].decisionId, revenue[0].propensity], [exposure.decisionId, exposure.propensity], 'the income names its decision');
   assert.deepEqual([exposure.shown, exposure.completed], [true, true]);
 
   // A paid report that arrives after the show closed is recorded whenever it arrives.
@@ -1712,6 +1713,30 @@ test('a real adapter reports opened, paid and closed; a paid report after close 
   assert.deepEqual([late.amount, late.currency], [4, 'JPY']);
   assert.equal('network' in late, false, 'a late report without a network invents none');
 });
+
+for (const [currency, revenueUsd] of [['USD', 0.03], ['EUR', 0]]) {
+  test(`income in ${currency} after the ad was recorded names that ad and adds no second impression`, async () => {
+    const sent = [];
+    const engine = mods.ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(), consent: () => 'granted', policyFetcher: async () => null,
+      feedbackSink: async (batch) => { sent.push(...batch); },
+    });
+    engine.setLevel(10);
+    const decision = engine.evaluateRewarded('revive');
+    const ad = { decision, format: 'rewarded', placement: 'revive' };
+    const exposureId = engine.recordAdShown({ ...ad, result: { shown: true, completed: true, revenueSource: 'real' } });
+    engine.recordAdRevenue({ ...ad, exposureId, amount: 0.03, currency });
+    await engine.flushFeedback();
+    const impressions = sent.filter((e) => e.type === 'ad_impression');
+    assert.equal(impressions.length, 1);
+    assert.equal('currency' in impressions[0], false, 'no income yet, so no currency is claimed');
+    const income = sent.filter((e) => e.type === 'ad_revenue');
+    assert.deepEqual(
+      income.map((e) => [e.exposureId, e.decisionId, e.amount, e.currency, e.revenueUsd]),
+      [[impressions[0].exposureId, decision.decisionId, 0.03, currency, revenueUsd]],
+    );
+  });
+}
 
 test('a show that fails, or never opens, pays no reward and leaves no impression', async () => {
   const { shows, sent, runtime } = adapterRuntime(1_700_100_000_000);

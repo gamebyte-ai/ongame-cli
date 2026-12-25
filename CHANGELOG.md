@@ -8,6 +8,10 @@
   `skills/juice/LICENSE` and `NOTICE`). Agents can run `motion.py` during build and polish to measure animation
   position tracks for sudden speed jumps, peak jerk, contact slide, and loop seams before review; it is an author tool,
   not a publish gate.
+- **Late ad income names its ad (`skills/game-services`):** `recordAdShown` returns the exposure id, and
+  `recordAdRevenue` takes it with the ad's decision. The `ad_revenue` event then carries what the caller passed, plus
+  `revenueUsd` (0 for income in another currency). The built-in `ongameAdsAdapter` path passes the decision only.
+  An `ad_impression` sent before any income report names no currency.
 
 ## 1.7.161 — 2026-12-25
 
