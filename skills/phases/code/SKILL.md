@@ -8,6 +8,9 @@ Goal: a **clean-room, tech-debt-free, 60fps mobile-first** playable game. Compos
 as inspiration; do not copy blindly. Every unit is **single-responsibility**, NodeNext +
 `.js`-extension imports. The phase does NOT END without `tsc --noEmit` clean.
 
+Before gameplay, implement the first-launch **Accept** screen in `skills/game-design/onboarding.md`.
+Use the boot template in `skills/analytics/SKILL.md` on every launch.
+
 > **GRAYBOX-FIRST.** This is the *playable mechanic* step — it runs BEFORE `assets`. You
 > build a fully-playable game with PLACEHOLDER art (the scaffold's `PIXI.Graphics` shapes) and a **minimal feel layer**
 > (basic tap/hit response, a simple tween/score-pop — enough that the mechanic is READABLE; zero juice makes a mechanic
