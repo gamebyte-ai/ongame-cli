@@ -76,6 +76,13 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   screen; without it the show pays nothing), `paid({ amount, currency })` (network income, whenever it arrives,
   also after close) and closes with `{ closed: 'completed' }` or `{ closed: 'failed' }`. A `failed` close pays no
   reward. Income goes out as `ad_revenue` events in the network's own currency; nothing is converted on the device.
+  `src/ads.ts` includes built-in native adapters for AppLovin MAX (`createAppLovinMaxAdapter`), Google AdMob
+  (`createAdMobAdapter`) and Unity Ads (`createUnityAdsAdapter`), plus `createAdNetworkAdapter` and
+  `attachAdNetworkProvider` to turn a network on from build-time env keys without changing any game call or ad rule.
+  None of the three ships a browser/web SDK: on web every provider is a clean no-op (`supportedOnWeb: false`).
+  When no key is set, `createAdNetworkAdapter` and `attachAdNetworkProvider` return `null` and the game behaves
+  identically to today. Never place keys in `config.json`, code, logs or comments. See `references/ad-rules.md`
+  section 3a for the Capacitor plugin setup and env-key wiring.
   A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward; it may add
   `revenue: { amount, currency }`, which goes out on its `ad_impression`, never converted.
   Dispose readiness subscriptions when their UI is removed.

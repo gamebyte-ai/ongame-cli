@@ -407,12 +407,7 @@ const lowestCap = (a: number | null, b: number | null): number | null => (a === 
 const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
 
 function detectDefaultPlatform(): PlatformKind {
-  try {
-    const cap = (globalThis as { Capacitor?: { getPlatform?: () => string } }).Capacitor;
-    const p = cap?.getPlatform?.();
-    if (p === 'ios' || p === 'android') return p;
-  } catch { /* fall through */ }
-  return 'web';
+  return detectAdPlatform();
 }
 
 function defaultOwnsReader(entitlement: string): boolean {
@@ -2275,6 +2270,1722 @@ export function createAdaptiveMonetization(
 
 export type AdaptiveMonetizationEngine = ReturnType<typeof createAdaptiveMonetization>;
 
+// ---------------------------------------------------------------------------
+// Native ad network providers (AppLovin MAX, Google AdMob, Unity Ads)
+//
+// All three networks ship native iOS/Android SDKs only — none has an official
+// browser/web SDK. On web they are clean no-ops (`supportedOnWeb: false`).
+// A game that sets no key creates no provider and behaves identically to today.
+// No key or ad unit ID is ever written to logs or comments.
+// ---------------------------------------------------------------------------
+
+export type AdNetworkProviderId = 'applovin_max' | 'admob' | 'unity_ads';
+export type AdPlatform = 'ios' | 'android' | 'web';
+export type PlatformUnitId = string | { ios?: string; android?: string };
+
+export interface AdNetworkInitResult {
+  initialized: boolean;
+  provider: AdNetworkProviderId;
+  reason: 'ok' | 'missing_key' | 'web_unsupported' | 'plugin_missing' | 'init_failed';
+}
+
+export interface AdNetworkAdapter extends RealAdsAdapter {
+  readonly provider: AdNetworkProviderId;
+  readonly isReal: true;
+  /** AppLovin MAX, Google AdMob, and Unity Ads have no official browser/web SDK. */
+  readonly supportedOnWeb: false;
+  readonly configured: boolean;
+  isInitialized: () => boolean;
+  initialize: () => Promise<AdNetworkInitResult>;
+  preload: (format?: 'rewarded' | 'interstitial' | 'all', placement?: string) => Promise<void>;
+  dispose: () => void;
+}
+
+export interface ListenerHandleLike {
+  remove: () => void | Promise<void>;
+}
+
+export interface EventTargetLike {
+  addEventListener: (type: string, listener: (event: unknown) => void) => void;
+  removeEventListener: (type: string, listener: (event: unknown) => void) => void;
+}
+
+export interface AppLovinMaxAdInfo {
+  adUnitId?: string;
+  networkName?: string;
+  placement?: string;
+  creativeId?: string;
+  adReviewCreativeId?: string;
+  impressionId?: string;
+  revenue?: number;
+  revenuePrecision?: string;
+  currency?: string;
+}
+
+export interface AppLovinMaxPluginLike {
+  initialize: (sdkKey: string, callback?: (configuration?: Record<string, unknown>) => void) => void | Promise<unknown>;
+  isInitialized?: () => boolean | Promise<boolean>;
+  loadRewardedAd: (adUnitId: string) => void | Promise<void>;
+  isRewardedAdReady?: (adUnitId: string) => boolean | Promise<boolean>;
+  showRewardedAd: (adUnitId: string, placement?: string | null) => void | Promise<void>;
+  loadInterstitial: (adUnitId: string) => void | Promise<void>;
+  isInterstitialReady?: (adUnitId: string) => boolean | Promise<boolean>;
+  showInterstitial: (adUnitId: string, placement?: string | null) => void | Promise<void>;
+  setHasUserConsent?: (hasConsent: boolean) => void | Promise<void>;
+  setDoNotSell?: (doNotSell: boolean) => void | Promise<void>;
+  setMuted?: (muted: boolean) => void | Promise<void>;
+  hasCmpFlow?: () => boolean;
+  showCmpForExistingUser?: () => void | Promise<void>;
+  addListener?: (
+    eventName: string,
+    listener: (info?: AppLovinMaxAdInfo) => void,
+  ) => ListenerHandleLike | Promise<ListenerHandleLike>;
+}
+
+export interface BaseAdProviderConfig {
+  rewardedAdUnitId?: PlatformUnitId;
+  interstitialAdUnitId?: PlatformUnitId;
+  rewardedUnitIds?: Record<string, PlatformUnitId>;
+  interstitialUnitIds?: Record<string, PlatformUnitId>;
+  platform?: AdPlatform | (() => AdPlatform);
+  autoPreload?: boolean;
+}
+
+export interface AppLovinMaxProviderConfig extends BaseAdProviderConfig {
+  /** AppLovin MAX SDK key (string or per-platform `{ ios, android }`). Required to activate. */
+  sdkKey?: PlatformUnitId;
+  hasUserConsent?: boolean;
+  doNotSell?: boolean;
+  muted?: boolean;
+  plugin?: AppLovinMaxPluginLike | null;
+  eventTarget?: EventTargetLike | null;
+}
+
+export interface AdMobRevenueDataLike {
+  adUnitId?: string;
+  valueMicros?: number;
+  currencyCode?: string;
+  precision?: number;
+  networkName?: string;
+}
+
+export interface AdMobConsentInfoLike {
+  status?: string;
+  isConsentFormAvailable?: boolean;
+  canRequestAds?: boolean;
+  privacyOptionsRequirementStatus?: string;
+}
+
+export interface AdMobPluginLike {
+  initialize: (options?: {
+    testingDevices?: string[];
+    initializeForTesting?: boolean;
+    tagForChildDirectedTreatment?: boolean;
+    tagForUnderAgeOfConsent?: boolean;
+    maxAdContentRating?: 'General' | 'ParentalGuidance' | 'Teen' | 'MatureAudience';
+  }) => Promise<void> | void;
+  prepareInterstitial: (options: { adId: string; isTesting?: boolean; npa?: boolean }) => Promise<unknown>;
+  showInterstitial: (options?: { adId?: string }) => Promise<void>;
+  prepareRewardVideoAd: (options: { adId: string; isTesting?: boolean; npa?: boolean }) => Promise<unknown>;
+  showRewardVideoAd: (options?: { adId?: string }) => Promise<{ type?: string; amount?: number } | void>;
+  requestConsentInfo?: (options?: Record<string, unknown>) => Promise<AdMobConsentInfoLike>;
+  showPrivacyOptionsForm?: () => Promise<void>;
+  addListener?: (
+    eventName: string,
+    listener: (payload?: unknown) => void,
+  ) => ListenerHandleLike | Promise<ListenerHandleLike>;
+}
+
+export interface AdMobProviderConfig extends BaseAdProviderConfig {
+  initializeForTesting?: boolean;
+  testingDevices?: string[];
+  tagForChildDirectedTreatment?: boolean;
+  tagForUnderAgeOfConsent?: boolean;
+  maxAdContentRating?: 'General' | 'ParentalGuidance' | 'Teen' | 'MatureAudience';
+  npa?: boolean;
+  /** Query UMP consent info on initialize to detect `privacyOptionsRequired()` (never opens a dialog). */
+  checkPrivacyOptions?: boolean;
+  plugin?: AdMobPluginLike | null;
+}
+
+export interface UnityAdsEventPayloadLike {
+  adUnitId?: string;
+  placementId?: string;
+  state?: 'COMPLETED' | 'SKIPPED' | string;
+  error?: string;
+  message?: string;
+  revenue?: number;
+  currency?: string;
+  network?: string;
+}
+
+export interface UnityAdsPluginLike {
+  /** `@openanime/capacitor-plugin-unityads` initialization call. */
+  initAds?: (options: { unityGameId: string; testMode: boolean }) => void | Promise<void>;
+  /** Alternative Capacitor Unity Ads initialization call. */
+  initialize?: (options: { gameId: string; testMode?: boolean }) => void | Promise<void>;
+  /** `@openanime/capacitor-plugin-unityads` load call. */
+  loadAds?: (options: { adUnitId: string }) => void | Promise<void>;
+  /** Alternative Capacitor Unity Ads load call. */
+  load?: (options: { adUnitId: string }) => void | Promise<void>;
+  /** `@openanime/capacitor-plugin-unityads` display call. */
+  displayAd?: (options?: { adUnitId?: string }) => void | Promise<void>;
+  /** Alternative Capacitor Unity Ads show call. */
+  show?: (options: { adUnitId: string }) => void | Promise<void>;
+  addListener?: (
+    eventName: string,
+    listener: (payload?: UnityAdsEventPayloadLike | null) => void,
+  ) => ListenerHandleLike | Promise<ListenerHandleLike>;
+}
+
+export interface UnityAdsProviderConfig extends BaseAdProviderConfig {
+  /** Unity Ads Game ID (string or `{ ios, android }`). Required to activate. */
+  gameId?: PlatformUnitId;
+  testMode?: boolean;
+  /** Native Capacitor bridge variant (`'unityads_plugin'` = `initAds`/`loadAds`/`displayAd`,
+   * `'multi_slot'` = `initialize`/`load`/`show`). Auto-detected safely when omitted. */
+  apiVariant?: 'unityads_plugin' | 'multi_slot';
+  plugin?: UnityAdsPluginLike | null;
+}
+
+export interface AdNetworkProvidersConfig {
+  /** Selection order when multiple providers have keys. Default: `['applovin_max', 'admob', 'unity_ads']`. */
+  priority?: AdNetworkProviderId[];
+  applovinMax?: AppLovinMaxProviderConfig;
+  admob?: AdMobProviderConfig;
+  unityAds?: UnityAdsProviderConfig;
+  platform?: AdPlatform | (() => AdPlatform);
+  autoPreload?: boolean;
+}
+
+export type AdNetworkProviderConfig =
+  | ({ provider: 'applovin_max' } & AppLovinMaxProviderConfig)
+  | ({ provider: 'admob' } & AdMobProviderConfig)
+  | ({ provider: 'unity_ads' } & UnityAdsProviderConfig)
+  | AdNetworkProvidersConfig;
+
+export interface AttachAdNetworkOptions {
+  /** Replace an already-attached `globalThis.ongameAdsAdapter` (default `false`). */
+  replace?: boolean;
+  /** Start `adapter.initialize()` automatically on native platforms (default `true`). */
+  autoInitialize?: boolean;
+  /** Attach the no-op adapter onto `globalThis.ongameAdsAdapter` on web too (default `false`). */
+  attachOnWeb?: boolean;
+}
+
+type AdFormatKind = 'rewarded' | 'interstitial';
+
+interface ActiveAdShow {
+  format: AdFormatKind;
+  adUnitId: string;
+  impressionId?: string;
+  observer: AdShowObserver;
+  opened: boolean;
+  rewardEarned: boolean;
+  paidReported: boolean;
+  settle: (outcome: AdShowOutcome) => void;
+}
+
+interface LastClosedAdShow {
+  adUnitId: string;
+  impressionId?: string;
+  observer: AdShowObserver;
+}
+
+interface AdShowSlot {
+  active: () => ActiveAdShow | null;
+  start: (
+    format: AdFormatKind,
+    adUnitId: string,
+    observer: AdShowObserver,
+    run: (show: ActiveAdShow) => void,
+  ) => Promise<AdShowOutcome>;
+  markOpened: (adUnitId?: string, impressionId?: string) => boolean;
+  markReward: (adUnitId?: string) => void;
+  reportPaid: (
+    adUnitId: string | undefined,
+    amount: unknown,
+    currency: unknown,
+    network: string,
+    impressionId?: string,
+  ) => void;
+  finish: (outcome: AdShowOutcome, reload: boolean) => void;
+  reset: () => void;
+}
+
+function cleanAdKey(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function detectAdPlatform(override?: AdPlatform | (() => AdPlatform)): AdPlatform {
+  if (typeof override === 'function') return override();
+  if (override === 'ios' || override === 'android' || override === 'web') return override;
+  try {
+    const root = globalThis as {
+      Capacitor?: { getPlatform?: () => string; isNativePlatform?: () => boolean };
+      cordova?: { platformId?: unknown };
+    };
+    const cap = root.Capacitor;
+    const plat = cap?.getPlatform?.();
+    if (plat === 'ios' || plat === 'android') return plat;
+    if (cap?.isNativePlatform?.() === true) {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      return /iPhone|iPad|iPod/i.test(ua) ? 'ios' : 'android';
+    }
+    const cordovaPlat = root.cordova?.platformId;
+    if (cordovaPlat === 'ios' || cordovaPlat === 'android') return cordovaPlat;
+  } catch { /* default to web */ }
+  return 'web';
+}
+
+function resolvePlatformKey(value: PlatformUnitId | undefined, platform: AdPlatform): string | null {
+  if (typeof value === 'string') return cleanAdKey(value);
+  if (value && typeof value === 'object') {
+    if (platform === 'ios') return cleanAdKey(value.ios);
+    if (platform === 'android') return cleanAdKey(value.android);
+  }
+  return null;
+}
+
+function hasKeyForPlatform(value: PlatformUnitId | undefined, platform?: AdPlatform): boolean {
+  if (platform === 'ios' || platform === 'android') return resolvePlatformKey(value, platform) !== null;
+  return resolvePlatformKey(value, 'ios') !== null || resolvePlatformKey(value, 'android') !== null;
+}
+
+function resolveFormatUnitId(
+  cfg: BaseAdProviderConfig,
+  format: AdFormatKind,
+  placement: string | undefined,
+  platform: AdPlatform,
+): string | null {
+  const defaultUnit = format === 'rewarded' ? cfg.rewardedAdUnitId : cfg.interstitialAdUnitId;
+  const placementUnits = format === 'rewarded' ? cfg.rewardedUnitIds : cfg.interstitialUnitIds;
+  if (placement && placementUnits && Object.prototype.hasOwnProperty.call(placementUnits, placement)) {
+    const mapped = resolvePlatformKey(placementUnits[placement], platform);
+    if (mapped) return mapped;
+  }
+  return resolvePlatformKey(defaultUnit, platform);
+}
+
+function collectFormatUnits(cfg: BaseAdProviderConfig, format: AdFormatKind, platform: AdPlatform): string[] {
+  const defaultUnit = format === 'rewarded' ? cfg.rewardedAdUnitId : cfg.interstitialAdUnitId;
+  const placementUnits = format === 'rewarded' ? cfg.rewardedUnitIds : cfg.interstitialUnitIds;
+  const seen = new Set<string>();
+  const primary = resolvePlatformKey(defaultUnit, platform);
+  if (primary) seen.add(primary);
+  if (placementUnits) {
+    const keys = Object.keys(placementUnits);
+    for (let i = 0; i < keys.length; i += 1) {
+      const id = resolvePlatformKey(placementUnits[keys[i]], platform);
+      if (id) seen.add(id);
+    }
+  }
+  return Array.from(seen);
+}
+
+function hasUnitInFormat(
+  defaultUnit: PlatformUnitId | undefined,
+  placementUnits: Record<string, PlatformUnitId> | undefined,
+  platform?: AdPlatform,
+): boolean {
+  if (hasKeyForPlatform(defaultUnit, platform)) return true;
+  if (!placementUnits) return false;
+  const keys = Object.keys(placementUnits);
+  for (let i = 0; i < keys.length; i += 1) {
+    if (hasKeyForPlatform(placementUnits[keys[i]], platform)) return true;
+  }
+  return false;
+}
+
+function hasAnyFormatUnit(cfg: BaseAdProviderConfig, platform?: AdPlatform): boolean {
+  return hasUnitInFormat(cfg.rewardedAdUnitId, cfg.rewardedUnitIds, platform)
+    || hasUnitInFormat(cfg.interstitialAdUnitId, cfg.interstitialUnitIds, platform);
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return !!value && (typeof value === 'object' || typeof value === 'function')
+    && typeof (value as { then?: unknown }).then === 'function';
+}
+
+function createAdShowSlot(onReload: (format: AdFormatKind, adUnitId: string) => void): AdShowSlot {
+  let current: ActiveAdShow | null = null;
+  const pendingClosed: LastClosedAdShow[] = [];
+  const paidImpressionIds: string[] = [];
+
+  function matches(adUnitId: string | undefined, targetId: string): boolean {
+    return !adUnitId || adUnitId === targetId;
+  }
+
+  function recordPaidImpression(impressionId?: string): void {
+    if (!impressionId) return;
+    paidImpressionIds.push(impressionId);
+    if (paidImpressionIds.length > 32) paidImpressionIds.shift();
+  }
+
+  return {
+    active: () => current,
+    start(format, adUnitId, observer, run) {
+      return new Promise<AdShowOutcome>((resolve) => {
+        const show: ActiveAdShow = {
+          format,
+          adUnitId,
+          observer,
+          opened: false,
+          rewardEarned: false,
+          paidReported: false,
+          settle: resolve,
+        };
+        current = show;
+        run(show);
+      });
+    },
+    markOpened(adUnitId, impressionId) {
+      if (!current || !matches(adUnitId, current.adUnitId)) return false;
+      if (impressionId && !current.impressionId) current.impressionId = impressionId;
+      if (!current.opened) {
+        current.opened = true;
+        current.observer.opened();
+      }
+      return true;
+    },
+    markReward(adUnitId) {
+      if (current && matches(adUnitId, current.adUnitId)) current.rewardEarned = true;
+    },
+    reportPaid(adUnitId, amount, currency, network, impressionId) {
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) return;
+      const curr = cleanAdKey(currency);
+      if (!curr) return;
+      if (impressionId && paidImpressionIds.includes(impressionId)) return;
+
+      // Exact impressionId correlation always wins (even when a newer show is active).
+      if (impressionId) {
+        const closedIdx = pendingClosed.findIndex((entry) => entry.impressionId === impressionId);
+        if (closedIdx >= 0) {
+          const [closed] = pendingClosed.splice(closedIdx, 1);
+          recordPaidImpression(impressionId);
+          closed.observer.paid({ amount, currency: curr, network });
+          return;
+        }
+        if (current && current.impressionId === impressionId) {
+          if (!current.paidReported) {
+            current.paidReported = true;
+            recordPaidImpression(impressionId);
+            current.observer.paid({ amount, currency: curr, network });
+          }
+          return;
+        }
+      }
+
+      // Only credit the current show once it has opened and matches this unit/impression.
+      const currentMatches = current
+        && current.opened
+        && !current.paidReported
+        && matches(adUnitId, current.adUnitId)
+        && (!impressionId || !current.impressionId || current.impressionId === impressionId);
+      if (currentMatches && current) {
+        current.paidReported = true;
+        recordPaidImpression(impressionId ?? current.impressionId);
+        current.observer.paid({ amount, currency: curr, network });
+        return;
+      }
+
+      // Otherwise attribute to the oldest closed show awaiting its late revenue callback,
+      // never matching an entry whose known impressionId conflicts with the incoming callback.
+      const fallbackIdx = pendingClosed.findIndex((entry) =>
+        matches(adUnitId, entry.adUnitId)
+        && (!impressionId || !entry.impressionId || entry.impressionId === impressionId));
+      if (fallbackIdx >= 0) {
+        const [closed] = pendingClosed.splice(fallbackIdx, 1);
+        recordPaidImpression(impressionId ?? closed.impressionId);
+        closed.observer.paid({ amount, currency: curr, network });
+      }
+    },
+    finish(outcome, reload) {
+      const show = current;
+      if (!show) return;
+      current = null;
+      if (show.opened && !show.paidReported) {
+        pendingClosed.push({ adUnitId: show.adUnitId, impressionId: show.impressionId, observer: show.observer });
+        if (pendingClosed.length > 16) pendingClosed.shift();
+      }
+      show.settle(outcome);
+      if (reload) onReload(show.format, show.adUnitId);
+    },
+    reset() {
+      this.finish({ closed: 'failed' }, false);
+      pendingClosed.length = 0;
+      paidImpressionIds.length = 0;
+    },
+  };
+}
+
+function detachListeners(removers: Array<() => void>): void {
+  while (removers.length > 0) {
+    const remove = removers.pop();
+    try { remove?.(); } catch { /* ignore */ }
+  }
+}
+
+function registerPluginListener<T>(
+  plugin: { addListener?: (name: string, fn: (payload?: T) => void) => ListenerHandleLike | Promise<ListenerHandleLike> },
+  eventName: string,
+  handler: (payload?: T) => void,
+  removers: Array<() => void>,
+): Promise<boolean> {
+  if (typeof plugin.addListener !== 'function') return Promise.resolve(false);
+  try {
+    const handleOrPromise = plugin.addListener(eventName, handler);
+    if (isThenable(handleOrPromise)) {
+      let removed = false;
+      let resolved: ListenerHandleLike | null = null;
+      removers.push(() => {
+        removed = true;
+        try { void resolved?.remove?.(); } catch { /* ignore */ }
+      });
+      return Promise.resolve(handleOrPromise).then((handle) => {
+        if (removed) {
+          try { void handle?.remove?.(); } catch { /* ignore */ }
+          return false;
+        }
+        resolved = handle;
+        return true;
+      }, () => false);
+    }
+    if (handleOrPromise && typeof handleOrPromise.remove === 'function') {
+      removers.push(() => {
+        try { void handleOrPromise.remove(); } catch { /* ignore */ }
+      });
+    }
+    return Promise.resolve(true);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+function resolveGlobalPlugin<T>(capacitorKeys: string[], globalKey?: string): T | null {
+  try {
+    const root = globalThis as Record<string, unknown>;
+    if (globalKey && root[globalKey]) return root[globalKey] as T;
+    const plugins = (root.Capacitor as { Plugins?: Record<string, unknown> } | undefined)?.Plugins;
+    if (plugins) {
+      for (let i = 0; i < capacitorKeys.length; i += 1) {
+        if (plugins[capacitorKeys[i]]) return plugins[capacitorKeys[i]] as T;
+      }
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+interface NativeAdProviderDriver<TPlugin> {
+  provider: AdNetworkProviderId;
+  config: BaseAdProviderConfig;
+  configured: boolean;
+  getPlugin: () => TPlugin | null;
+  hasRequiredKey: (platform: AdPlatform) => boolean;
+  canInitPlugin: (plugin: TPlugin) => boolean;
+  initPlugin: (plugin: TPlugin, platform: AdPlatform) => Promise<boolean>;
+  preloadUnits: (plugin: TPlugin, format: 'rewarded' | 'interstitial' | 'all', platform: AdPlatform, placement?: string) => Promise<void>;
+  isUnitReady: (plugin: TPlugin, format: AdFormatKind, unitId: string) => boolean;
+  showUnit: (plugin: TPlugin, format: AdFormatKind, unitId: string, placement: string, observer: AdShowObserver) => Promise<AdShowOutcome>;
+  privacyOptionsRequired?: (plugin: TPlugin | null) => boolean;
+  showPrivacyOptions?: (plugin: TPlugin | null) => Promise<void>;
+  cleanup: () => void;
+}
+
+function hasDeclaredMethod(obj: unknown, key: string): boolean {
+  let cur: unknown = obj;
+  while (cur && typeof cur === 'object' && cur !== Object.prototype) {
+    const desc = Object.getOwnPropertyDescriptor(cur, key);
+    if (desc) return typeof desc.value === 'function' || typeof desc.get === 'function';
+    cur = Object.getPrototypeOf(cur);
+  }
+  return false;
+}
+
+function isUnimplementedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const rec = err as { code?: unknown; message?: unknown };
+  if (rec.code === 'UNIMPLEMENTED') return true;
+  return typeof rec.message === 'string' && /unimplemented|not implemented/i.test(rec.message);
+}
+
+function createNativeAdAdapter<TPlugin>(driver: NativeAdProviderDriver<TPlugin>): AdNetworkAdapter {
+  const autoPreload = driver.config.autoPreload !== false;
+  let initialized = false;
+  let lifecycleEpoch = 0;
+  let initPromise: Promise<AdNetworkInitResult> | null = null;
+  const getPlatform = () => detectAdPlatform(driver.config.platform);
+
+  async function preload(format: 'rewarded' | 'interstitial' | 'all' = 'all', placement?: string): Promise<void> {
+    const platform = getPlatform();
+    if (platform === 'web' || !initialized) return;
+    const plugin = driver.getPlugin();
+    if (!plugin) return;
+    await driver.preloadUnits(plugin, format, platform, placement);
+  }
+
+  async function initialize(): Promise<AdNetworkInitResult> {
+    if (initialized) return { initialized: true, provider: driver.provider, reason: 'ok' };
+    if (initPromise) return initPromise;
+
+    const platform = getPlatform();
+    if (platform === 'web') {
+      return { initialized: false, provider: driver.provider, reason: 'web_unsupported' };
+    }
+    if (!driver.hasRequiredKey(platform) || !hasAnyFormatUnit(driver.config, platform)) {
+      return { initialized: false, provider: driver.provider, reason: 'missing_key' };
+    }
+    const plugin = driver.getPlugin();
+    if (!plugin || !driver.canInitPlugin(plugin)) {
+      return { initialized: false, provider: driver.provider, reason: 'plugin_missing' };
+    }
+
+    const epoch = lifecycleEpoch;
+    initPromise = (async (): Promise<AdNetworkInitResult> => {
+      try {
+        const ok = await driver.initPlugin(plugin, platform);
+        if (epoch !== lifecycleEpoch) {
+          // dispose() already cleaned up this epoch; never touch a newer initialize() session.
+          return { initialized: false, provider: driver.provider, reason: 'init_failed' };
+        }
+        if (!ok) {
+          driver.cleanup();
+          initPromise = null;
+          return { initialized: false, provider: driver.provider, reason: 'init_failed' };
+        }
+        initialized = true;
+        if (autoPreload) void preload('all');
+        return { initialized: true, provider: driver.provider, reason: 'ok' };
+      } catch {
+        if (epoch === lifecycleEpoch) {
+          driver.cleanup();
+          initPromise = null;
+        }
+        return { initialized: false, provider: driver.provider, reason: 'init_failed' };
+      }
+    })();
+    return initPromise;
+  }
+
+  function readyFor(format: AdFormatKind, placement?: string): boolean {
+    const platform = getPlatform();
+    if (platform === 'web' || !initialized) return false;
+    const unitId = resolveFormatUnitId(driver.config, format, placement, platform);
+    const plugin = driver.getPlugin();
+    if (!unitId || !plugin) return false;
+    return driver.isUnitReady(plugin, format, unitId);
+  }
+
+  async function showFor(format: AdFormatKind, placement: string, observer: AdShowObserver): Promise<AdShowOutcome> {
+    const platform = getPlatform();
+    if (platform === 'web' || !initialized) return { closed: 'failed' };
+    const unitId = resolveFormatUnitId(driver.config, format, placement, platform);
+    const plugin = driver.getPlugin();
+    if (!unitId || !plugin || !driver.isUnitReady(plugin, format, unitId)) return { closed: 'failed' };
+    return driver.showUnit(plugin, format, unitId, placement, observer);
+  }
+
+  return {
+    provider: driver.provider,
+    isReal: true,
+    supportedOnWeb: false,
+    configured: driver.configured,
+    isInitialized: () => initialized,
+    initialize,
+    preload,
+    rewardedReady: (placement?: string) => readyFor('rewarded', placement),
+    interstitialReady: (placement?: string) => readyFor('interstitial', placement),
+    showRewarded: (placement: string, observer: AdShowObserver) => showFor('rewarded', placement, observer),
+    showInterstitial: (placement: string, observer: AdShowObserver) => showFor('interstitial', placement, observer),
+    privacyOptionsRequired: () => {
+      if (getPlatform() === 'web' || !initialized) return false;
+      return driver.privacyOptionsRequired ? driver.privacyOptionsRequired(driver.getPlugin()) : false;
+    },
+    showPrivacyOptions: async () => {
+      if (getPlatform() === 'web' || !initialized) return;
+      if (driver.showPrivacyOptions) await driver.showPrivacyOptions(driver.getPlugin());
+    },
+    dispose: () => {
+      lifecycleEpoch += 1;
+      initialized = false;
+      initPromise = null;
+      driver.cleanup();
+    },
+  };
+}
+
+/** AppLovin MAX native adapter (`AppLovin/AppLovin-MAX-Cordova` or Capacitor bridge).
+ * Clean no-op on web and when no SDK key / unit ID is configured. */
+export function createAppLovinMaxAdapter(providerConfig: AppLovinMaxProviderConfig = {}): AdNetworkAdapter {
+  const autoPreload = providerConfig.autoPreload !== false;
+  const loaded: Record<AdFormatKind, Set<string>> = { rewarded: new Set(), interstitial: new Set() };
+  const removers: Array<() => void> = [];
+  let listenersAttached = false;
+  let syncReadyProbeAllowed = true;
+
+  const getPlugin = (): AppLovinMaxPluginLike | null =>
+    providerConfig.plugin !== undefined
+      ? providerConfig.plugin
+      : resolveGlobalPlugin<AppLovinMaxPluginLike>(['AppLovinMAX', 'AppLovinMax'], 'AppLovinMAX');
+
+  function reloadUnit(format: AdFormatKind, adUnitId: string): void {
+    if (!autoPreload) return;
+    const plugin = getPlugin();
+    if (!plugin) return;
+    try {
+      const result = format === 'rewarded' ? plugin.loadRewardedAd(adUnitId) : plugin.loadInterstitial(adUnitId);
+      if (isThenable(result)) void result.then(undefined, () => { /* ignore */ });
+    } catch { /* ignore */ }
+  }
+
+  const slots: Record<AdFormatKind, AdShowSlot> = {
+    rewarded: createAdShowSlot(reloadUnit),
+    interstitial: createAdShowSlot(reloadUnit),
+  };
+
+  function extractInfo(event: unknown): AppLovinMaxAdInfo {
+    if (!event || typeof event !== 'object') return {};
+    const record = event as { detail?: unknown } & AppLovinMaxAdInfo;
+    return record.detail && typeof record.detail === 'object' ? (record.detail as AppLovinMaxAdInfo) : record;
+  }
+
+  function extractImpressionId(info: AppLovinMaxAdInfo): string | undefined {
+    return cleanAdKey(info.impressionId ?? info.adReviewCreativeId ?? info.creativeId) ?? undefined;
+  }
+
+  function reportMaxRevenue(format: AdFormatKind, info: AppLovinMaxAdInfo): void {
+    const network = cleanAdKey(info.networkName) ?? 'applovin_max';
+    const currency = cleanAdKey(info.currency) ?? 'USD';
+    slots[format].reportPaid(
+      cleanAdKey(info.adUnitId) ?? undefined,
+      info.revenue,
+      currency,
+      network,
+      extractImpressionId(info),
+    );
+  }
+
+  async function attachEventListeners(plugin: AppLovinMaxPluginLike): Promise<boolean> {
+    if (listenersAttached) return true;
+    listenersAttached = true;
+
+    const pending: Array<Promise<boolean>> = [];
+    const target = providerConfig.eventTarget !== undefined
+      ? providerConfig.eventTarget
+      : (typeof (globalThis as { addEventListener?: unknown }).addEventListener === 'function'
+        ? (globalThis as unknown as EventTargetLike)
+        : null);
+
+    const attachToTarget = (eventName: string, fn: (info: AppLovinMaxAdInfo) => void): boolean => {
+      if (!target) return false;
+      const listener = (evt: unknown) => fn(extractInfo(evt));
+      target.addEventListener(eventName, listener);
+      removers.push(() => {
+        try { target.removeEventListener(eventName, listener); } catch { /* ignore */ }
+      });
+      return true;
+    };
+
+    const subscribe = (eventName: string, fn: (info: AppLovinMaxAdInfo) => void) => {
+      if (typeof plugin.addListener === 'function') {
+        pending.push(
+          registerPluginListener<AppLovinMaxAdInfo>(plugin, eventName, (info) => fn(extractInfo(info)), removers)
+            .then((ok) => ok || attachToTarget(eventName, fn)),
+        );
+        return;
+      }
+      pending.push(Promise.resolve(attachToTarget(eventName, fn)));
+    };
+
+    const bindFormat = (format: AdFormatKind, events: {
+      loaded: string;
+      loadFailed: string;
+      displayed: string;
+      revenue: string;
+      displayFailed: string[];
+      hidden: string;
+      reward?: string;
+    }) => {
+      const slot = slots[format];
+      const loadedSet = loaded[format];
+      subscribe(events.loaded, (info) => {
+        const unitId = cleanAdKey(info.adUnitId);
+        if (unitId) loadedSet.add(unitId);
+      });
+      subscribe(events.loadFailed, (info) => {
+        const unitId = cleanAdKey(info.adUnitId);
+        if (unitId) loadedSet.delete(unitId);
+      });
+      subscribe(events.displayed, (info) => {
+        const unitId = cleanAdKey(info.adUnitId) ?? undefined;
+        if (unitId) loadedSet.delete(unitId);
+        slot.markOpened(unitId, extractImpressionId(info));
+        reportMaxRevenue(format, info);
+      });
+      subscribe(events.revenue, (info) => {
+        reportMaxRevenue(format, info);
+      });
+      if (events.reward) {
+        subscribe(events.reward, (info) => {
+          slot.markReward(cleanAdKey(info.adUnitId) ?? undefined);
+          reportMaxRevenue(format, info);
+        });
+      }
+      const onDisplayFailed = (info: AppLovinMaxAdInfo) => {
+        const unitId = cleanAdKey(info.adUnitId) ?? undefined;
+        if (unitId) loadedSet.delete(unitId);
+        const active = slot.active();
+        if (active && (!unitId || active.adUnitId === unitId)) {
+          slot.finish({ closed: 'failed' }, true);
+        }
+      };
+      for (let i = 0; i < events.displayFailed.length; i += 1) {
+        subscribe(events.displayFailed[i], onDisplayFailed);
+      }
+      subscribe(events.hidden, (info) => {
+        const unitId = cleanAdKey(info.adUnitId) ?? undefined;
+        reportMaxRevenue(format, info);
+        const active = slot.active();
+        if (active && (!unitId || active.adUnitId === unitId)) {
+          const completed = format === 'rewarded' ? active.opened && active.rewardEarned : active.opened;
+          slot.finish({ closed: completed ? 'completed' : 'failed' }, true);
+        }
+      });
+    };
+
+    bindFormat('interstitial', {
+      loaded: 'OnInterstitialLoadedEvent',
+      loadFailed: 'OnInterstitialLoadFailedEvent',
+      displayed: 'OnInterstitialDisplayedEvent',
+      revenue: 'OnInterstitialAdRevenuePaidEvent',
+      displayFailed: ['OnInterstitialAdFailedToDisplayEvent'],
+      hidden: 'OnInterstitialHiddenEvent',
+    });
+    bindFormat('rewarded', {
+      loaded: 'OnRewardedAdLoadedEvent',
+      loadFailed: 'OnRewardedAdLoadFailedEvent',
+      displayed: 'OnRewardedAdDisplayedEvent',
+      revenue: 'OnRewardedAdRevenuePaidEvent',
+      displayFailed: ['OnRewardedAdFailedToDisplayEvent', 'OnRewardedAdAdFailedToDisplayEvent'],
+      hidden: 'OnRewardedAdHiddenEvent',
+      reward: 'OnRewardedAdReceivedRewardEvent',
+    });
+
+    const results = await Promise.all(pending);
+    return results.length > 0 && results.every(Boolean);
+  }
+
+  return createNativeAdAdapter<AppLovinMaxPluginLike>({
+    provider: 'applovin_max',
+    config: providerConfig,
+    configured: hasKeyForPlatform(providerConfig.sdkKey) && hasAnyFormatUnit(providerConfig),
+    getPlugin,
+    hasRequiredKey: (platform) => resolvePlatformKey(providerConfig.sdkKey, platform) !== null,
+    canInitPlugin: (plugin) => typeof plugin.initialize === 'function',
+    async initPlugin(plugin, platform) {
+      const sdkKey = resolvePlatformKey(providerConfig.sdkKey, platform)!;
+      // Apply privacy and audio flags before SDK startup so mediated SDKs observe them at init.
+      const preInit: Array<Promise<unknown>> = [];
+      if (typeof providerConfig.hasUserConsent === 'boolean' && typeof plugin.setHasUserConsent === 'function') {
+        preInit.push(Promise.resolve().then(() => plugin.setHasUserConsent!(providerConfig.hasUserConsent!)).catch(() => {}));
+      }
+      if (typeof providerConfig.doNotSell === 'boolean' && typeof plugin.setDoNotSell === 'function') {
+        preInit.push(Promise.resolve().then(() => plugin.setDoNotSell!(providerConfig.doNotSell!)).catch(() => {}));
+      }
+      if (typeof providerConfig.muted === 'boolean' && typeof plugin.setMuted === 'function') {
+        preInit.push(Promise.resolve().then(() => plugin.setMuted!(providerConfig.muted!)).catch(() => {}));
+      }
+      if (preInit.length > 0) await Promise.all(preInit);
+
+      const listenersOk = await attachEventListeners(plugin);
+      if (!listenersOk) return false;
+      await new Promise<void>((resolve, reject) => {
+        let done = false;
+        const finish = () => {
+          if (!done) { done = true; resolve(); }
+        };
+        const result = plugin.initialize(sdkKey, finish);
+        if (isThenable(result)) {
+          result.then(finish, (err) => {
+            if (!done) { done = true; reject(err); }
+          });
+        } else if (plugin.initialize.length === 1) {
+          finish();
+        }
+      });
+      return true;
+    },
+    async preloadUnits(plugin, format, platform) {
+      const tasks: Array<Promise<unknown>> = [];
+      if (format === 'rewarded' || format === 'all') {
+        const units = collectFormatUnits(providerConfig, 'rewarded', platform);
+        for (let i = 0; i < units.length; i += 1) {
+          tasks.push(Promise.resolve().then(() => plugin.loadRewardedAd(units[i])).catch(() => {}));
+        }
+      }
+      if (format === 'interstitial' || format === 'all') {
+        const units = collectFormatUnits(providerConfig, 'interstitial', platform);
+        for (let i = 0; i < units.length; i += 1) {
+          tasks.push(Promise.resolve().then(() => plugin.loadInterstitial(units[i])).catch(() => {}));
+        }
+      }
+      if (tasks.length > 0) await Promise.all(tasks);
+    },
+    isUnitReady(plugin, format, unitId) {
+      if (slots[format].active()) return false;
+      if (loaded[format].has(unitId)) return true;
+      if (!syncReadyProbeAllowed) return false;
+      try {
+        const ready = format === 'rewarded'
+          ? plugin.isRewardedAdReady?.(unitId)
+          : plugin.isInterstitialReady?.(unitId);
+        if (isThenable(ready)) {
+          syncReadyProbeAllowed = false;
+          void ready.then(undefined, () => { /* ignore */ });
+          return false;
+        }
+        return ready === true;
+      } catch {
+        return false;
+      }
+    },
+    showUnit(plugin, format, unitId, placement, observer) {
+      const showFn = format === 'rewarded' ? plugin.showRewardedAd : plugin.showInterstitial;
+      if (typeof showFn !== 'function') return Promise.resolve({ closed: 'failed' });
+      const slot = slots[format];
+      return slot.start(format, unitId, observer, () => {
+        try {
+          const result = showFn.call(plugin, unitId, placement);
+          if (isThenable(result)) {
+            result.then(undefined, () => slot.finish({ closed: 'failed' }, true));
+          }
+        } catch {
+          slot.finish({ closed: 'failed' }, true);
+        }
+      });
+    },
+    privacyOptionsRequired(plugin) {
+      try { return plugin?.hasCmpFlow?.() === true; } catch { return false; }
+    },
+    async showPrivacyOptions(plugin) {
+      try { await plugin?.showCmpForExistingUser?.(); } catch { /* ignore */ }
+    },
+    cleanup() {
+      slots.rewarded.reset();
+      slots.interstitial.reset();
+      detachListeners(removers);
+      listenersAttached = false;
+      syncReadyProbeAllowed = true;
+      loaded.rewarded.clear();
+      loaded.interstitial.clear();
+    },
+  });
+}
+
+/** Google AdMob native adapter (`@capacitor-community/admob`).
+ * Clean no-op on web and when no ad unit ID is configured. */
+export function createAdMobAdapter(providerConfig: AdMobProviderConfig = {}): AdNetworkAdapter {
+  const autoPreload = providerConfig.autoPreload !== false;
+  // `@capacitor-community/admob` holds one prepared ad per format (rewarded / interstitial).
+  const preparedUnit: Record<AdFormatKind, string | null> = { rewarded: null, interstitial: null };
+  const failedUnits: Record<AdFormatKind, Set<string>> = { rewarded: new Set(), interstitial: new Set() };
+  const preparing: Record<AdFormatKind, boolean> = { rewarded: false, interstitial: false };
+  const prepareChain: Record<AdFormatKind, Promise<void>> = {
+    rewarded: Promise.resolve(),
+    interstitial: Promise.resolve(),
+  };
+  const retryTimers: Record<AdFormatKind, ReturnType<typeof setTimeout> | null> = {
+    rewarded: null,
+    interstitial: null,
+  };
+  const retryAttempts: Record<AdFormatKind, number> = { rewarded: 0, interstitial: 0 };
+  const removers: Array<() => void> = [];
+  let listenersAttached = false;
+  let hasListeners = false;
+  let privacyRequired = false;
+  let canRequestAds = true;
+  let generation = 0;
+
+  const getPlatform = () => detectAdPlatform(providerConfig.platform);
+  const getPlugin = (): AdMobPluginLike | null =>
+    providerConfig.plugin !== undefined
+      ? providerConfig.plugin
+      : resolveGlobalPlugin<AdMobPluginLike>(['AdMob']);
+
+  function clearRetryTimer(format: AdFormatKind): void {
+    const timer = retryTimers[format];
+    if (timer !== null) {
+      clearTimeout(timer);
+      retryTimers[format] = null;
+    }
+  }
+
+  function scheduleRetry(format: AdFormatKind, adUnitId: string, gen: number): void {
+    if (!autoPreload || !canRequestAds || gen !== generation || retryAttempts[format] >= 5) return;
+    clearRetryTimer(format);
+    const delayMs = Math.min(60_000, 2_000 * Math.pow(2, retryAttempts[format]));
+    retryAttempts[format] += 1;
+    retryTimers[format] = setTimeout(() => {
+      retryTimers[format] = null;
+      if (gen !== generation || !canRequestAds || preparedUnit[format] !== null || slots[format].active()) return;
+      const primary = collectFormatUnits(providerConfig, format, getPlatform())[0] ?? adUnitId;
+      void prepareUnit(format, primary);
+    }, delayMs);
+  }
+
+  function prepareUnit(format: AdFormatKind, adUnitId: string): Promise<void> {
+    if (!canRequestAds) return Promise.resolve();
+    const gen = generation;
+    const run = async () => {
+      if (gen !== generation || !canRequestAds) return;
+      const plugin = getPlugin();
+      if (!plugin) return;
+      const opts: { adId: string; isTesting?: boolean; npa?: boolean } = { adId: adUnitId };
+      if (typeof providerConfig.initializeForTesting === 'boolean') opts.isTesting = providerConfig.initializeForTesting;
+      if (typeof providerConfig.npa === 'boolean') opts.npa = providerConfig.npa;
+      const call = format === 'rewarded' ? plugin.prepareRewardVideoAd : plugin.prepareInterstitial;
+      if (typeof call !== 'function') return;
+      clearRetryTimer(format);
+      preparing[format] = true;
+      failedUnits[format].delete(adUnitId);
+      preparedUnit[format] = null;
+      try {
+        await call.call(plugin, opts);
+        if (gen === generation && canRequestAds) {
+          failedUnits[format].delete(adUnitId);
+          retryAttempts[format] = 0;
+          preparedUnit[format] = adUnitId;
+        }
+      } catch {
+        if (gen === generation) {
+          if (preparedUnit[format] === adUnitId) preparedUnit[format] = null;
+          failedUnits[format].add(adUnitId);
+          scheduleRetry(format, adUnitId, gen);
+        }
+      } finally {
+        if (gen === generation) preparing[format] = false;
+      }
+    };
+    const next = prepareChain[format].then(run, run);
+    prepareChain[format] = next;
+    return next;
+  }
+
+  function reloadFormatPrimary(format: AdFormatKind, fallbackUnitId: string): void {
+    if (!autoPreload || !canRequestAds) return;
+    const primary = collectFormatUnits(providerConfig, format, getPlatform())[0] ?? fallbackUnitId;
+    void prepareUnit(format, primary);
+  }
+
+  function applyConsentInfo(info: AdMobConsentInfoLike | null | undefined, requireExplicit = false): boolean {
+    const previouslyAllowed = canRequestAds;
+    privacyRequired = info?.privacyOptionsRequirementStatus === 'REQUIRED';
+    if (typeof info?.canRequestAds === 'boolean') {
+      canRequestAds = info.canRequestAds;
+    } else if (requireExplicit) {
+      canRequestAds = info != null;
+    }
+    if (!canRequestAds) {
+      preparedUnit.rewarded = null;
+      preparedUnit.interstitial = null;
+      clearRetryTimer('rewarded');
+      clearRetryTimer('interstitial');
+    }
+    return !previouslyAllowed && canRequestAds;
+  }
+
+  const slots: Record<AdFormatKind, AdShowSlot> = {
+    rewarded: createAdShowSlot((format, adUnitId) => { reloadFormatPrimary(format, adUnitId); }),
+    interstitial: createAdShowSlot((format, adUnitId) => { reloadFormatPrimary(format, adUnitId); }),
+  };
+
+  function reportAdMobRevenue(format: AdFormatKind, raw: unknown): void {
+    if (!raw || typeof raw !== 'object') return;
+    const data = raw as AdMobRevenueDataLike;
+    if (typeof data.valueMicros !== 'number' || !Number.isFinite(data.valueMicros) || data.valueMicros < 0) return;
+    const currency = cleanAdKey(data.currencyCode);
+    if (!currency) return;
+    const network = cleanAdKey(data.networkName) ?? 'admob';
+    slots[format].reportPaid(cleanAdKey(data.adUnitId) ?? undefined, data.valueMicros / 1_000_000, currency, network);
+  }
+
+  async function attachEventListeners(plugin: AdMobPluginLike, gen: number): Promise<void> {
+    if (listenersAttached) return;
+    listenersAttached = true;
+    if (typeof plugin.addListener !== 'function') {
+      hasListeners = false;
+      return;
+    }
+
+    const pending: Array<Promise<boolean>> = [];
+    const sub = (eventName: string, fn: (payload?: unknown) => void) => {
+      pending.push(registerPluginListener(plugin, eventName, fn, removers));
+    };
+
+    const bindFormat = (format: AdFormatKind, events: {
+      loaded: string;
+      failedToLoad: string;
+      showed: string;
+      failedToShow: string;
+      dismissed: string;
+      impression: string;
+      reward?: string;
+    }) => {
+      const slot = slots[format];
+      sub(events.loaded, (payload) => {
+        const adUnitId = cleanAdKey((payload as { adUnitId?: string } | undefined)?.adUnitId);
+        if (adUnitId && canRequestAds) {
+          failedUnits[format].delete(adUnitId);
+          retryAttempts[format] = 0;
+          preparedUnit[format] = adUnitId;
+        }
+      });
+      sub(events.failedToLoad, (payload) => {
+        const adUnitId = cleanAdKey((payload as { adUnitId?: string } | undefined)?.adUnitId);
+        if (adUnitId) failedUnits[format].add(adUnitId);
+        if (!adUnitId || preparedUnit[format] === adUnitId) preparedUnit[format] = null;
+      });
+      sub(events.showed, () => {
+        const active = slot.active();
+        if (active) {
+          preparedUnit[format] = null;
+          slot.markOpened();
+        }
+      });
+      if (events.reward) {
+        sub(events.reward, () => { slot.markReward(); });
+      }
+      sub(events.failedToShow, () => {
+        const active = slot.active();
+        if (active) {
+          preparedUnit[format] = null;
+          slot.finish({ closed: 'failed' }, true);
+        }
+      });
+      sub(events.dismissed, () => {
+        const active = slot.active();
+        if (active) {
+          const completed = format === 'rewarded' ? active.opened && active.rewardEarned : active.opened;
+          slot.finish({ closed: completed ? 'completed' : 'failed' }, true);
+        }
+      });
+      sub(events.impression, (payload) => {
+        reportAdMobRevenue(format, payload);
+      });
+    };
+
+    bindFormat('interstitial', {
+      loaded: 'interstitialAdLoaded',
+      failedToLoad: 'interstitialAdFailedToLoad',
+      showed: 'interstitialAdShowed',
+      failedToShow: 'interstitialAdFailedToShow',
+      dismissed: 'interstitialAdDismissed',
+      impression: 'interstitialAdImpression',
+    });
+    bindFormat('rewarded', {
+      loaded: 'onRewardedVideoAdLoaded',
+      failedToLoad: 'onRewardedVideoAdFailedToLoad',
+      showed: 'onRewardedVideoAdShowed',
+      failedToShow: 'onRewardedVideoAdFailedToShow',
+      dismissed: 'onRewardedVideoAdDismissed',
+      impression: 'onRewardedVideoAdImpression',
+      reward: 'onRewardedVideoAdReward',
+    });
+
+    const results = await Promise.all(pending);
+    if (gen === generation) {
+      hasListeners = results.length > 0 && results.every(Boolean);
+    }
+  }
+
+  return createNativeAdAdapter<AdMobPluginLike>({
+    provider: 'admob',
+    config: providerConfig,
+    configured: hasAnyFormatUnit(providerConfig),
+    getPlugin,
+    hasRequiredKey: () => true,
+    canInitPlugin: (plugin) => typeof plugin.initialize === 'function',
+    async initPlugin(plugin) {
+      const gen = generation;
+      await attachEventListeners(plugin, gen);
+      if (gen !== generation) return false;
+      const initOpts: {
+        testingDevices?: string[];
+        initializeForTesting?: boolean;
+        tagForChildDirectedTreatment?: boolean;
+        tagForUnderAgeOfConsent?: boolean;
+        maxAdContentRating?: 'General' | 'ParentalGuidance' | 'Teen' | 'MatureAudience';
+      } = {};
+      if (typeof providerConfig.initializeForTesting === 'boolean') {
+        initOpts.initializeForTesting = providerConfig.initializeForTesting;
+      }
+      if (Array.isArray(providerConfig.testingDevices)) initOpts.testingDevices = providerConfig.testingDevices;
+      if (typeof providerConfig.tagForChildDirectedTreatment === 'boolean') {
+        initOpts.tagForChildDirectedTreatment = providerConfig.tagForChildDirectedTreatment;
+      }
+      if (typeof providerConfig.tagForUnderAgeOfConsent === 'boolean') {
+        initOpts.tagForUnderAgeOfConsent = providerConfig.tagForUnderAgeOfConsent;
+      }
+      if (providerConfig.maxAdContentRating) initOpts.maxAdContentRating = providerConfig.maxAdContentRating;
+      await plugin.initialize(initOpts);
+      if (gen !== generation) return false;
+      if (providerConfig.checkPrivacyOptions && typeof plugin.requestConsentInfo === 'function') {
+        // Fail closed until UMP confirms consent eligibility.
+        canRequestAds = false;
+        try {
+          const info = await plugin.requestConsentInfo();
+          if (gen !== generation) return false;
+          applyConsentInfo(info, true);
+        } catch {
+          if (gen !== generation) return false;
+          canRequestAds = false;
+        }
+      }
+      return gen === generation;
+    },
+    async preloadUnits(_plugin, format, platform, placement) {
+      if (!canRequestAds) return;
+      const tasks: Array<Promise<void>> = [];
+      if (format === 'rewarded' || format === 'all') {
+        const unit = (placement ? resolveFormatUnitId(providerConfig, 'rewarded', placement, platform) : null)
+          ?? collectFormatUnits(providerConfig, 'rewarded', platform)[0];
+        if (unit) tasks.push(prepareUnit('rewarded', unit));
+      }
+      if (format === 'interstitial' || format === 'all') {
+        const unit = (placement ? resolveFormatUnitId(providerConfig, 'interstitial', placement, platform) : null)
+          ?? collectFormatUnits(providerConfig, 'interstitial', platform)[0];
+        if (unit) tasks.push(prepareUnit('interstitial', unit));
+      }
+      if (tasks.length > 0) await Promise.all(tasks);
+    },
+    isUnitReady(_plugin, format, unitId) {
+      if (!canRequestAds || slots[format].active() || preparing[format]) return false;
+      if (preparedUnit[format] === unitId) return true;
+      // Single-slot per format: once any unit is filled, alternate placement units can switch on demand.
+      return preparedUnit[format] !== null && !failedUnits[format].has(unitId);
+    },
+    async showUnit(plugin, format, unitId, _placement, observer) {
+      if (!canRequestAds || slots[format].active() || preparing[format]) return { closed: 'failed' };
+      const showFn = format === 'rewarded' ? plugin.showRewardVideoAd : plugin.showInterstitial;
+      if (typeof showFn !== 'function') return { closed: 'failed' };
+      const slot = slots[format];
+      if (preparedUnit[format] !== unitId) {
+        const showGen = generation;
+        await prepareUnit(format, unitId);
+        if (showGen !== generation || !canRequestAds || preparedUnit[format] !== unitId || slot.active()) {
+          reloadFormatPrimary(format, unitId);
+          return { closed: 'failed' };
+        }
+      }
+      return slot.start(format, unitId, observer, (show) => {
+        Promise.resolve()
+          .then(() => showFn.call(plugin, { adId: unitId }))
+          .then((rewardItem) => {
+            if (slot.active() !== show) return;
+            if (format === 'rewarded' && rewardItem && typeof rewardItem === 'object') {
+              const item = rewardItem as AdMobRewardItemLike;
+              const hasAmount = typeof item.amount === 'number' && Number.isFinite(item.amount) && item.amount > 0;
+              const hasType = cleanAdKey(item.type) !== null;
+              if (hasAmount || hasType) slot.markReward();
+            }
+            if (!hasListeners) {
+              preparedUnit[format] = null;
+              slot.markOpened();
+              const completed = format === 'rewarded' ? show.rewardEarned : true;
+              slot.finish({ closed: completed ? 'completed' : 'failed' }, true);
+            }
+          })
+          .catch(() => {
+            preparedUnit[format] = null;
+            if (slot.active() === show) slot.finish({ closed: 'failed' }, true);
+          });
+      });
+    },
+    privacyOptionsRequired: () => privacyRequired,
+    async showPrivacyOptions(plugin) {
+      if (!plugin || typeof plugin.showPrivacyOptionsForm !== 'function') return;
+      const gen = generation;
+      try {
+        await plugin.showPrivacyOptionsForm();
+        if (gen !== generation) return;
+        if (typeof plugin.requestConsentInfo === 'function') {
+          const info = await plugin.requestConsentInfo();
+          if (gen !== generation) return;
+          const becameEligible = applyConsentInfo(info, true);
+          if (becameEligible && autoPreload) {
+            const platform = getPlatform();
+            const rew = collectFormatUnits(providerConfig, 'rewarded', platform)[0];
+            const inter = collectFormatUnits(providerConfig, 'interstitial', platform)[0];
+            if (rew) void prepareUnit('rewarded', rew);
+            if (inter) void prepareUnit('interstitial', inter);
+          }
+        }
+      } catch { /* ignore */ }
+    },
+    cleanup() {
+      generation += 1;
+      clearRetryTimer('rewarded');
+      clearRetryTimer('interstitial');
+      retryAttempts.rewarded = 0;
+      retryAttempts.interstitial = 0;
+      slots.rewarded.reset();
+      slots.interstitial.reset();
+      detachListeners(removers);
+      listenersAttached = false;
+      hasListeners = false;
+      preparedUnit.rewarded = null;
+      preparedUnit.interstitial = null;
+      failedUnits.rewarded.clear();
+      failedUnits.interstitial.clear();
+      preparing.rewarded = false;
+      preparing.interstitial = false;
+      privacyRequired = false;
+      canRequestAds = true;
+    },
+  });
+}
+
+/** Unity Ads native adapter (Capacitor Unity Ads bridge / `@openanime/capacitor-plugin-unityads`).
+ * Clean no-op on web and when no Game ID / unit ID is configured. */
+export function createUnityAdsAdapter(providerConfig: UnityAdsProviderConfig = {}): AdNetworkAdapter {
+  const autoPreload = providerConfig.autoPreload !== false;
+  const loadedUnits = new Set<string>();
+  const failedUnits = new Set<string>();
+  const removers: Array<() => void> = [];
+  let listenersAttached = false;
+  let hasListeners = false;
+  let detectedVariant: 'unityads_plugin' | 'multi_slot' | null = providerConfig.apiVariant ?? null;
+  let generation = 0;
+  let pendingInitResolve: ((ok: boolean) => void) | null = null;
+  let pendingLoadUnitId: string | null = null;
+  let pendingLoadWaiter: { unitId: string; resolve: (ok: boolean) => void } | null = null;
+
+  const getPlatform = () => detectAdPlatform(providerConfig.platform);
+  const getPlugin = (): UnityAdsPluginLike | null =>
+    providerConfig.plugin !== undefined
+      ? providerConfig.plugin
+      : resolveGlobalPlugin<UnityAdsPluginLike>(['UnityAds', 'UnityAdsPlugin']);
+
+  function resolveVariant(plugin: UnityAdsPluginLike): 'unityads_plugin' | 'multi_slot' {
+    if (detectedVariant) return detectedVariant;
+    // Never probe Capacitor's Proxy via `typeof plugin.show`: Proxy returns callable wrappers for
+    // every property name. Check own/prototype descriptors and default to `unityads_plugin`.
+    if (hasDeclaredMethod(plugin, 'load') && hasDeclaredMethod(plugin, 'show')) {
+      return 'multi_slot';
+    }
+    return 'unityads_plugin';
+  }
+
+  function settlePendingLoad(unitId: string | null, ok: boolean): void {
+    const waiter = pendingLoadWaiter;
+    if (!waiter) return;
+    if (!unitId || waiter.unitId === unitId) {
+      pendingLoadWaiter = null;
+      waiter.resolve(ok);
+    }
+  }
+
+  function loadUnit(adUnitId: string, waitForEvent = false): Promise<boolean> {
+    const plugin = getPlugin();
+    if (!plugin) return Promise.resolve(false);
+    const variant = resolveVariant(plugin);
+    const call = variant === 'multi_slot' ? plugin.load : plugin.loadAds;
+    if (typeof call !== 'function') return Promise.resolve(false);
+
+    const gen = generation;
+    failedUnits.delete(adUnitId);
+    pendingLoadUnitId = adUnitId;
+
+    const invoke = () => Promise.resolve().then(() => call.call(plugin, { adUnitId }));
+    if (waitForEvent && hasListeners) {
+      return new Promise<boolean>((resolve) => {
+        let done = false;
+        const finish = (ok: boolean) => {
+          if (!done) {
+            done = true;
+            if (pendingLoadWaiter?.resolve === finish) pendingLoadWaiter = null;
+            resolve(ok);
+          }
+        };
+        pendingLoadWaiter = { unitId: adUnitId, resolve: finish };
+        invoke().catch(() => {
+          if (gen === generation) {
+            loadedUnits.delete(adUnitId);
+            failedUnits.add(adUnitId);
+            if (pendingLoadUnitId === adUnitId) pendingLoadUnitId = null;
+          }
+          finish(false);
+        });
+      });
+    }
+
+    return invoke()
+      .then(() => {
+        if (gen !== generation) return false;
+        if (!hasListeners) loadedUnits.add(adUnitId);
+        return true;
+      })
+      .catch(() => {
+        if (gen === generation) {
+          loadedUnits.delete(adUnitId);
+          failedUnits.add(adUnitId);
+          if (pendingLoadUnitId === adUnitId) pendingLoadUnitId = null;
+        }
+        return false;
+      });
+  }
+
+  function reloadAfterShow(adUnitId: string): void {
+    if (!autoPreload) return;
+    const plugin = getPlugin();
+    if (!plugin) return;
+    if (resolveVariant(plugin) === 'unityads_plugin') {
+      const rewardedUnits = collectFormatUnits(providerConfig, 'rewarded', getPlatform());
+      void loadUnit(rewardedUnits[0] ?? adUnitId);
+      return;
+    }
+    void loadUnit(adUnitId);
+  }
+
+  const showSlot = createAdShowSlot((_format, adUnitId) => {
+    reloadAfterShow(adUnitId);
+  });
+
+  function reportUnityRevenue(payload?: UnityAdsEventPayloadLike | null): void {
+    if (!payload || typeof payload !== 'object') return;
+    const unitId = cleanAdKey(payload.adUnitId ?? payload.placementId) ?? undefined;
+    const network = cleanAdKey(payload.network) ?? 'unity_ads';
+    showSlot.reportPaid(unitId, payload.revenue, payload.currency, network);
+  }
+
+  async function attachEventListeners(plugin: UnityAdsPluginLike, gen: number): Promise<void> {
+    if (listenersAttached) return;
+    listenersAttached = true;
+    if (typeof plugin.addListener !== 'function') {
+      hasListeners = false;
+      return;
+    }
+
+    const pending: Array<Promise<boolean>> = [];
+    const sub = (eventName: string, fn: (payload?: UnityAdsEventPayloadLike | null) => void) => {
+      pending.push(registerPluginListener(plugin, eventName, fn, removers));
+    };
+
+    sub('initialized', () => {
+      const resolve = pendingInitResolve;
+      pendingInitResolve = null;
+      resolve?.(true);
+    });
+    sub('initializationError', () => {
+      const resolve = pendingInitResolve;
+      pendingInitResolve = null;
+      resolve?.(false);
+    });
+    sub('adLoaded', (payload) => {
+      const explicitId = cleanAdKey(payload?.adUnitId ?? payload?.placementId);
+      const unitId = explicitId ?? pendingLoadUnitId;
+      if (unitId) {
+        if (resolveVariant(plugin) === 'unityads_plugin') {
+          // Single-slot displayAd plugins only hold the most recently loaded unit.
+          loadedUnits.clear();
+        }
+        failedUnits.delete(unitId);
+        loadedUnits.add(unitId);
+        if (pendingLoadUnitId === unitId) pendingLoadUnitId = null;
+        settlePendingLoad(unitId, true);
+      }
+    });
+    sub('adLoadError', (payload) => {
+      const unitId = cleanAdKey(payload?.adUnitId ?? payload?.placementId) ?? pendingLoadUnitId;
+      if (unitId) {
+        loadedUnits.delete(unitId);
+        failedUnits.add(unitId);
+      }
+      if (pendingLoadUnitId === unitId) pendingLoadUnitId = null;
+      settlePendingLoad(unitId, false);
+    });
+    sub('adShowStart', (payload) => {
+      const unitId = cleanAdKey(payload?.adUnitId ?? payload?.placementId) ?? undefined;
+      const active = showSlot.active();
+      if (active && (!unitId || active.adUnitId === unitId)) {
+        loadedUnits.delete(active.adUnitId);
+        showSlot.markOpened(unitId);
+      }
+    });
+    sub('adShown', (payload) => {
+      reportUnityRevenue(payload);
+      const unitId = cleanAdKey(payload?.adUnitId ?? payload?.placementId) ?? undefined;
+      const active = showSlot.active();
+      if (!active || (unitId && active.adUnitId !== unitId)) return;
+      const state = typeof payload?.state === 'string' ? payload.state.toUpperCase() : '';
+      const completed = active.format === 'rewarded'
+        ? active.opened && state === 'COMPLETED'
+        : active.opened && (state === 'COMPLETED' || state === 'SKIPPED' || state === '');
+      showSlot.finish({ closed: completed ? 'completed' : 'failed' }, true);
+    });
+    sub('adShowError', (payload) => {
+      const unitId = cleanAdKey(payload?.adUnitId ?? payload?.placementId) ?? undefined;
+      const active = showSlot.active();
+      if (active && (!unitId || active.adUnitId === unitId)) {
+        loadedUnits.delete(active.adUnitId);
+        showSlot.finish({ closed: 'failed' }, true);
+      }
+    });
+    sub('adRevenue', (payload) => {
+      reportUnityRevenue(payload);
+    });
+
+    const results = await Promise.all(pending);
+    if (gen === generation) {
+      hasListeners = results.length > 0 && results.every(Boolean);
+    }
+  }
+
+  return createNativeAdAdapter<UnityAdsPluginLike>({
+    provider: 'unity_ads',
+    config: providerConfig,
+    configured: hasKeyForPlatform(providerConfig.gameId) && hasAnyFormatUnit(providerConfig),
+    getPlugin,
+    hasRequiredKey: (platform) => resolvePlatformKey(providerConfig.gameId, platform) !== null,
+    canInitPlugin: (plugin) => {
+      if (providerConfig.apiVariant === 'multi_slot') return typeof plugin.initialize === 'function';
+      if (providerConfig.apiVariant === 'unityads_plugin') return typeof plugin.initAds === 'function';
+      return typeof plugin.initAds === 'function' || typeof plugin.initialize === 'function';
+    },
+    async initPlugin(plugin, platform) {
+      const gen = generation;
+      const gameId = resolvePlatformKey(providerConfig.gameId, platform)!;
+      await attachEventListeners(plugin, gen);
+      if (gen !== generation) return false;
+      const testMode = providerConfig.testMode === true;
+      const variant = resolveVariant(plugin);
+
+      if (variant === 'unityads_plugin' && typeof plugin.initAds === 'function') {
+        let fallbackToMultiSlot = false;
+        if (hasListeners) {
+          const ok = await new Promise<boolean>((resolve) => {
+            let done = false;
+            const finish = (value: boolean) => {
+              if (!done) { done = true; pendingInitResolve = null; resolve(value); }
+            };
+            pendingInitResolve = finish;
+            Promise.resolve()
+              .then(() => plugin.initAds!({ unityGameId: gameId, testMode }))
+              .catch((err) => {
+                if (!providerConfig.apiVariant && isUnimplementedError(err) && typeof plugin.initialize === 'function') {
+                  fallbackToMultiSlot = true;
+                }
+                finish(false);
+              });
+          });
+          if (ok) {
+            detectedVariant = 'unityads_plugin';
+            return true;
+          }
+          if (!fallbackToMultiSlot) return false;
+        } else {
+          try {
+            await plugin.initAds({ unityGameId: gameId, testMode });
+            detectedVariant = 'unityads_plugin';
+            return true;
+          } catch (err) {
+            if (!providerConfig.apiVariant && isUnimplementedError(err) && typeof plugin.initialize === 'function') {
+              fallbackToMultiSlot = true;
+            } else {
+              throw err;
+            }
+          }
+        }
+        if (!fallbackToMultiSlot) return false;
+      }
+
+      if (typeof plugin.initialize !== 'function') return false;
+      detectedVariant = 'multi_slot';
+      await plugin.initialize({ gameId, testMode });
+      return true;
+    },
+    async preloadUnits(plugin, format, platform, placement) {
+      const units: string[] = [];
+      if (placement && format !== 'all') {
+        const mapped = resolveFormatUnitId(providerConfig, format, placement, platform);
+        if (mapped) units.push(mapped);
+      } else {
+        if (format === 'rewarded' || format === 'all') {
+          const rewarded = collectFormatUnits(providerConfig, 'rewarded', platform);
+          for (let i = 0; i < rewarded.length; i += 1) units.push(rewarded[i]);
+        }
+        if (format === 'interstitial' || format === 'all') {
+          const interstitial = collectFormatUnits(providerConfig, 'interstitial', platform);
+          for (let i = 0; i < interstitial.length; i += 1) units.push(interstitial[i]);
+        }
+      }
+      if (units.length === 0) return;
+      if (resolveVariant(plugin) === 'multi_slot') {
+        await Promise.all(units.map((unit) => loadUnit(unit)));
+      } else {
+        await loadUnit(units[0]);
+      }
+    },
+    isUnitReady(plugin, _format, unitId) {
+      if (showSlot.active() || pendingLoadWaiter) return false;
+      if (loadedUnits.has(unitId)) return true;
+      // Single-slot plugins preload the primary unit first; once filled, any alternate
+      // rewarded or interstitial unit can switch the slot on demand unless it failed to fill.
+      return resolveVariant(plugin) === 'unityads_plugin'
+        && loadedUnits.size > 0
+        && !failedUnits.has(unitId);
+    },
+    async showUnit(plugin, format, unitId, _placement, observer) {
+      if (showSlot.active() || pendingLoadWaiter) return { closed: 'failed' };
+      const variant = resolveVariant(plugin);
+      const showFn = variant === 'multi_slot' ? plugin.show : plugin.displayAd;
+      if (typeof showFn !== 'function') return { closed: 'failed' };
+      // Never pay a rewarded ad when the plugin cannot emit COMPLETED vs SKIPPED.
+      if (format === 'rewarded' && !hasListeners) return { closed: 'failed' };
+      if (variant === 'unityads_plugin' && !loadedUnits.has(unitId)) {
+        const showGen = generation;
+        const loadedOk = await loadUnit(unitId, true);
+        if (showGen !== generation) return { closed: 'failed' };
+        if (!loadedOk || !loadedUnits.has(unitId) || showSlot.active()) {
+          reloadAfterShow(unitId);
+          return { closed: 'failed' };
+        }
+      }
+      return showSlot.start(format, unitId, observer, (show) => {
+        Promise.resolve()
+          .then(() => showFn.call(plugin, { adUnitId: unitId }))
+          .then(() => {
+            if (showSlot.active() !== show || hasListeners) return;
+            loadedUnits.delete(unitId);
+            showSlot.markOpened();
+            showSlot.finish({ closed: 'completed' }, true);
+          })
+          .catch(() => {
+            loadedUnits.delete(unitId);
+            if (showSlot.active() === show) showSlot.finish({ closed: 'failed' }, true);
+          });
+      });
+    },
+    cleanup() {
+      generation += 1;
+      const resolveInit = pendingInitResolve;
+      pendingInitResolve = null;
+      resolveInit?.(false);
+      settlePendingLoad(null, false);
+      showSlot.reset();
+      detachListeners(removers);
+      listenersAttached = false;
+      hasListeners = false;
+      detectedVariant = providerConfig.apiVariant ?? null;
+      loadedUnits.clear();
+      failedUnits.clear();
+      pendingLoadUnitId = null;
+    },
+  });
+}
+
+const DEFAULT_AD_PROVIDER_PRIORITY: AdNetworkProviderId[] = ['applovin_max', 'admob', 'unity_ads'];
+
+function isProviderConfiguredForPlatform(
+  id: AdNetworkProviderId,
+  cfg: BaseAdProviderConfig,
+  platform: AdPlatform,
+): boolean {
+  const scope = platform === 'web' ? undefined : platform;
+  if (!hasAnyFormatUnit(cfg, scope)) return false;
+  if (id === 'applovin_max') return hasKeyForPlatform((cfg as AppLovinMaxProviderConfig).sdkKey, scope);
+  if (id === 'unity_ads') return hasKeyForPlatform((cfg as UnityAdsProviderConfig).gameId, scope);
+  return true;
+}
+
+function getMultiProviderChild(
+  multi: AdNetworkProvidersConfig,
+  id: AdNetworkProviderId,
+): BaseAdProviderConfig | undefined {
+  if (id === 'applovin_max') return multi.applovinMax;
+  if (id === 'admob') return multi.admob;
+  if (id === 'unity_ads') return multi.unityAds;
+  return undefined;
+}
+
+function instantiateProvider(id: AdNetworkProviderId, cfg: BaseAdProviderConfig): AdNetworkAdapter {
+  if (id === 'applovin_max') return createAppLovinMaxAdapter(cfg as AppLovinMaxProviderConfig);
+  if (id === 'admob') return createAdMobAdapter(cfg as AdMobProviderConfig);
+  return createUnityAdsAdapter(cfg as UnityAdsProviderConfig);
+}
+
+/** Create an ad network adapter from explicit or multi-provider config.
+ * Returns `null` when no provider has a key configured so games behave identically to today. */
+export function createAdNetworkAdapter(providerConfig?: AdNetworkProviderConfig | null): AdNetworkAdapter | null {
+  if (!providerConfig || typeof providerConfig !== 'object') return null;
+  if ('provider' in providerConfig && providerConfig.provider) {
+    const id = providerConfig.provider;
+    if (id !== 'applovin_max' && id !== 'admob' && id !== 'unity_ads') return null;
+    const platform = detectAdPlatform(providerConfig.platform);
+    return isProviderConfiguredForPlatform(id, providerConfig, platform)
+      ? instantiateProvider(id, providerConfig)
+      : null;
+  }
+
+  const multi = providerConfig as AdNetworkProvidersConfig;
+  const order = Array.isArray(multi.priority) && multi.priority.length > 0
+    ? multi.priority
+    : DEFAULT_AD_PROVIDER_PRIORITY;
+
+  for (let i = 0; i < order.length; i += 1) {
+    const id = order[i];
+    const child = getMultiProviderChild(multi, id);
+    if (!child) continue;
+    const platform = detectAdPlatform(child.platform ?? multi.platform);
+    if (!isProviderConfiguredForPlatform(id, child, platform)) continue;
+    return instantiateProvider(id, {
+      platform: multi.platform,
+      autoPreload: multi.autoPreload,
+      ...child,
+    });
+  }
+  return null;
+}
+
+function resolveEffectivePlatform(
+  providerConfig: AdNetworkProviderConfig,
+  selectedProvider: AdNetworkProviderId,
+): AdPlatform {
+  if ('provider' in providerConfig && providerConfig.provider) {
+    return detectAdPlatform(providerConfig.platform);
+  }
+  const multi = providerConfig as AdNetworkProvidersConfig;
+  const child = getMultiProviderChild(multi, selectedProvider);
+  return detectAdPlatform(child?.platform ?? multi.platform);
+}
+
+/** Resolve the configured ad network provider and register it on `globalThis.ongameAdsAdapter`
+ * on native platforms. Returns `null` when no key is set; returns the clean no-op adapter on web
+ * without replacing web preview behavior. */
+export function attachAdNetworkProvider(
+  providerConfig?: AdNetworkProviderConfig | null,
+  options: AttachAdNetworkOptions = {},
+): AdNetworkAdapter | null {
+  const adapter = createAdNetworkAdapter(providerConfig);
+  if (!adapter || !providerConfig) return null;
+
+  const platform = resolveEffectivePlatform(providerConfig, adapter.provider);
+  if (platform === 'web' && options.attachOnWeb !== true) {
+    return adapter;
+  }
+
+  const host = globalThis as { ongameAdsAdapter?: RealAdsAdapter };
+  if (options.replace === true || !host.ongameAdsAdapter) {
+    host.ongameAdsAdapter = adapter;
+    if (platform !== 'web' && options.autoInitialize !== false) {
+      void adapter.initialize();
+    }
+  }
+  return adapter;
+}
+
 function normalizeAdResult(
   raw: boolean | AdShowResult | void,
   defaultSource: RevenueSource,
@@ -2300,6 +4011,8 @@ export function createFakeAds(settings: AdsConfig, options: {
   adBridge?: ExternalAdsBridge | null;
   /** The real ad adapter contract (opened, paid, closed). Wins over `adBridge`. */
   adAdapter?: RealAdsAdapter | null;
+  /** Optional ad network provider config (AppLovin MAX, AdMob, Unity Ads). Ignored when no key is set. */
+  provider?: AdNetworkProviderConfig | null;
   monetization?: AdaptiveMonetizationOptions;
 } = {}) {
   const confirm = options.confirm ?? confirmTest;
@@ -2321,14 +4034,30 @@ export function createFakeAds(settings: AdsConfig, options: {
     ...(options.monetization ?? {}),
   });
 
+  let providerAdapter: AdNetworkAdapter | null | undefined;
+  function ensureProviderAdapter(): AdNetworkAdapter | null {
+    if (options.adAdapter !== undefined || !options.provider || !native()) return null;
+    if (providerAdapter === undefined) {
+      providerAdapter = createAdNetworkAdapter(options.provider);
+      if (providerAdapter) void providerAdapter.initialize();
+    }
+    return providerAdapter;
+  }
+  if (options.adAdapter === undefined && options.provider && native()) {
+    ensureProviderAdapter();
+  }
+
   function resolveBridge(): ExternalAdsBridge | null {
     if (options.adBridge !== undefined) return options.adBridge;
     return getGlobalAdsBridge();
   }
 
   function resolveAdapter(): RealAdsAdapter | null {
-    if (options.adAdapter !== undefined) return options.adAdapter;
-    return getGlobalAdsAdapter();
+    const candidate = options.adAdapter !== undefined
+      ? options.adAdapter
+      : (ensureProviderAdapter() ?? getGlobalAdsAdapter());
+    if (candidate && candidate.supportedOnWeb === false && !native()) return null;
+    return candidate;
   }
 
   /** What would show this format, or `null` when nothing can. The adapter wins over the legacy bridge. */

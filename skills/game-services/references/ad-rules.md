@@ -120,6 +120,68 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
   By default, 45 s without either after an ad reads as "left after the ad" at the next start.
 - `src/player-profile.ts` has calls with the same names. They are separate. A game that uses both makes both calls.
 
+## 3a. Turn on AppLovin MAX, Google AdMob or Unity Ads by adding a key
+
+`src/ads.ts` ships three native adapters behind `RealAdsAdapter`. All ad rules (`starter`, `interstitial`, `dailyCap`,
+`cooldownMs`, `no_ads`, consent and `ad_revenue`) stay unchanged.
+
+| Network | Capacitor / Cordova plugin | Required keys (from build env) | Web support |
+|---|---|---|---|
+| AppLovin MAX | `AppLovin-MAX-Cordova` (`globalThis.AppLovinMAX`) or Capacitor bridge | `sdkKey` + at least one ad unit id | None (clean no-op) |
+| Google AdMob | `@capacitor-community/admob` (`Capacitor.Plugins.AdMob`) + native App ID in `Info.plist` / `AndroidManifest.xml` | At least one ad unit id | None (clean no-op) |
+| Unity Ads | `@openanime/capacitor-plugin-unityads` or Capacitor Unity Ads bridge (`Capacitor.Plugins.UnityAds`) | `gameId` + at least one ad unit id | None (clean no-op) |
+
+Call `attachAdNetworkProvider` once at boot, reading keys from build-time environment variables (never from `config.json`,
+source literals, logs or comments):
+
+```ts
+import { attachAdNetworkProvider } from './ads';
+
+attachAdNetworkProvider({
+  applovinMax: {
+    sdkKey: import.meta.env.VITE_APPLOVIN_MAX_SDK_KEY,
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_APPLOVIN_MAX_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_APPLOVIN_MAX_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_APPLOVIN_MAX_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_APPLOVIN_MAX_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+  admob: {
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_ADMOB_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_ADMOB_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_ADMOB_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_ADMOB_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+  unityAds: {
+    gameId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_GAME_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_GAME_ID,
+    },
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+});
+```
+
+- When no key is set, `attachAdNetworkProvider` returns `null` and leaves the game behaving identically to today.
+- When multiple networks have keys, `priority` picks the first configured one (default: `['applovin_max', 'admob', 'unity_ads']`).
+- On the web, all three providers are clean no-ops (`supportedOnWeb: false`) and never overwrite web preview behavior.
+- You can also construct one provider directly with `createAppLovinMaxAdapter`, `createAdMobAdapter`, `createUnityAdsAdapter` or `createAdNetworkAdapter`.
+- Use `rewardedUnitIds` / `interstitialUnitIds` to map individual placements (for example `double` or `revive`) to separate unit IDs.
+
 ## 4. No Ads
 
 A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monetization.noAdsEntitlements` never sees an interstitial.
