@@ -1626,6 +1626,42 @@ function adapterRuntime(startMs, monetizationOptions = {}) {
   return { shows, sent, runtime, advance: (ms) => { nowMs += ms; } };
 }
 
+const webOn = { consentDefault: 'on' };
+for (const [label, config, answer, sends, savedConsent] of [
+  ['on', webOn, 'unknown', true],
+  ['omitted mode', {}, 'unknown', true],
+  ['ask', { consentDefault: 'ask' }, 'unknown', false],
+  ['off', { consentDefault: 'off' }, 'unknown', false],
+  ['app', { consentFrom: 'app' }, 'unknown', false],
+  ['no config', undefined, 'unknown', false],
+  ['refusal', webOn, 'denied', false],
+  ['saved refusal', webOn, 'unknown', false, false],
+  ['missing handle', webOn, undefined, false],
+]) {
+  test(`web analytics controls feedback and policy requests: ${label}`, async (t) => {
+    const telemetry = globalThis.ongameTelemetry;
+    t.after(() => {
+      globalThis.ongameTelemetry = telemetry;
+      delete globalThis.__ONGAME_TELEMETRY__;
+      delete globalThis.__ongameConsent;
+    });
+    globalThis.__ONGAME_TELEMETRY__ = config;
+    globalThis.ongameTelemetry = answer ? { consent: () => answer } : undefined;
+    globalThis.__ongameConsent = savedConsent;
+    const sent = [];
+    const requests = [];
+    const engine = mods.ads.createAdaptiveMonetization(baseConfig, {
+      storage: memoryStorage(),
+      policyFetcher: async (req) => { requests.push(req); return null; },
+      feedbackSink: async (batch) => { sent.push(...batch); },
+    });
+    engine.recordSessionStart();
+    await engine.requestPolicySync('session_start', { force: true });
+    await engine.flushFeedback();
+    assert.deepEqual([sent.length > 0, requests.length > 0], [sends, sends]);
+  });
+}
+
 test('no policy request and no event before the player answers consent; analytics off stops both, and the SDK asks nothing itself', async () => {
   const { ads } = mods;
   const requests = [];
