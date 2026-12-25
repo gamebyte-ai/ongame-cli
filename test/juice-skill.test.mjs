@@ -261,7 +261,7 @@ test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT 
   const dir = mkdtempSync(join(tmpdir(), 'juice-motion-'));
   const file = join(dir, 'track.json');
   const run = (data, args = []) => {
-    writeFileSync(file, JSON.stringify(data));
+    writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
     const res = spawnSync(python, [script, file, ...args], { encoding: 'utf8' });
     return { code: res.status, out: res.stdout };
   };
@@ -305,10 +305,9 @@ test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT 
     const raggedFail = run({ fps: 60, tracks: { piece: [[0, 0], [0], [0, 100]] } });
     assert.equal(raggedFail.code, 1, raggedFail.out);
     assert.match(raggedFail.out, /piece: FAIL, invalid or inconsistent samples/);
-    writeFileSync(file, '{"fps":60,"tracks":{"piece":[[0],[1e400],[1]]}}');
-    const infFail = spawnSync(python, [script, file], { encoding: 'utf8' });
-    assert.equal(infFail.status, 1, infFail.stdout);
-    assert.match(infFail.stdout, /piece: FAIL, invalid or inconsistent samples/);
+    const infFail = run('{"fps":60,"tracks":{"piece":[[0],[1e400],[1]]}}');
+    assert.equal(infFail.code, 1, infFail.out);
+    assert.match(infFail.out, /piece: FAIL, invalid or inconsistent samples/);
 
     // --loop passes a smooth periodic orbit and catches an open seam.
     const orbit = Array.from({ length: 61 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * 50, Math.sin((i / 60) * Math.PI * 2) * 50]);
