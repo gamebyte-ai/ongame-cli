@@ -91,9 +91,11 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
 | The player taps a rewarded button | `if (await showRewarded(placement)) grantReward()` |
 | The shop opens | `monetization.recordShopEvent('view')`, then `evaluateIapOffers(offers)` |
 | The player taps or leaves an offer | `monetization.recordShopEvent('click')` or `('cancel')` |
-| A purchase is granted | `monetization.recordPurchase({ transactionId, sku, productKind, entitlement, revenueUsd, revenueSource })` |
+| A purchase is granted | `monetization.recordPurchase({ transactionId, sku, productKind, entitlement, revenueUsd, revenueSource })`, with `test: true` for a store test purchase |
 | The app goes to the background, then returns | `monetization.onAppBackground()`, `monetization.onAppResume()` |
 | The page closes (`pagehide`) | `monetization.recordSessionEnd()` |
+| The player had the game before this SDK | `monetization.importPlayer({ paid, playTimeMs, sessionsCount })` once, at start |
+| A real ad SDK is attached | set `globalThis.ongameAdsAdapter` before the first call (see below) |
 
 - An interstitial `placement` must be one of `level_end`, `level_complete`, `level_fail`, `retry`, `quit`, `stage_clear`.
   Call `showInterstitial` at every such break. The rules decide whether an ad shows.
@@ -103,7 +105,14 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
   Draw only the returned offers, in the returned order. It leaves out No Ads offers while they are hidden.
   Set `category: 'no_ads'` on a No Ads product and `includesNoAds: true` on a bundle that contains it.
 - `productKind` is `consumable` or `entitlement`. `revenueSource` is `fake` for a test purchase and `real` for a paid one.
-  Only `real` revenue reaches the learning. A `transactionId` counts once.
+  Only `real` revenue reaches the learning. A `transactionId` counts once. A purchase recorded with `test: true` is
+  never real revenue: it makes no payer.
+- A real adapter is `globalThis.ongameAdsAdapter` with `rewardedReady(placement)`, `interstitialReady(placement)`,
+  `showRewarded(placement, observer)`, `showInterstitial(placement, observer)` and the privacy pair. It wins over the
+  legacy `globalThis.ongameAds` bridge. One show reports through the observer: `opened()` when the ad reaches the
+  screen, `paid({ amount, currency, network })` when the network pays — also after the show closed — and closes with
+  `{ closed: 'completed' }` or `{ closed: 'failed' }`. Without `opened()` the show pays nothing. Income goes out as
+  `ad_revenue` events in the network's own currency; nothing is converted on the device.
 - `rewardedReady` asks the rules and the ad adapter. For the rules alone, call
   `monetization.rewardedUnlocked(placement, watchedToday)`. It records nothing, so a game may poll it.
 - `recordAction` and `recordHeartbeat` tell the rules that the player kept playing after an ad.
@@ -112,8 +121,15 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
 
 ## 4. No Ads
 
-A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monetization.noAdsEntitlements` sees no interstitial and no rewarded ad.
-`rewardedReady` is false and `showRewarded` resolves false, so hide the rewarded buttons. The player's events still go out, marked `noAds: true`.
+A player who owns `no_ads`, `no-ads`, `remove_ads`, `ad_free` or an id in `monetization.noAdsEntitlements` never sees an interstitial.
+What they get from a rewarded placement is `monetization.noAdsRewarded`:
+
+- `none` (default): no rewarded ad. `rewardedReady` is false and `showRewarded` resolves false, so hide the rewarded buttons.
+- `free`: the reward without an ad. `rewardedReady` is true and `showRewarded` resolves true without showing anything,
+  at most `monetization.noAdsFreeDailyLimit` (default 5) times per placement per UTC day. Keep the button drawn.
+- `watch`: rewarded videos stay, through the adapter or bridge, with the game's own rules.
+
+The player's events still go out, marked `noAds: true`.
 
 - With the installed store, the ads package asks the store what the player owns. Nothing to wire.
 - With another store, call `monetization.setNoAds(true)` at each start while the player owns No Ads. The package does not save it.
@@ -129,6 +145,8 @@ Null, an empty id or an all-zero id means the device has none. The call then dro
 
 - `const events = await monetization.flushFeedback()` returns the waiting events and empties the queue.
   Send them to your server after each level and when the app goes to the background.
+  Nothing is collected or sent before the player answers the analytics consent question, and nothing while
+  analytics is off: `flushFeedback` returns an empty list then. The ads package asks no consent question of its own.
   The queue lives in memory and keeps the newest 500 events. Events not flushed before the page closes are lost.
   Keep a batch your server did not accept and send it again. Each event carries an `eventId`, so your server can count it once.
 - For `adaptive` mode set `monetization.policyEndpoint` to a relative or `https:` address.

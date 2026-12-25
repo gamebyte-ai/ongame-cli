@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Ads package: real adapter contract, ad income in its own currency, consent-gated flow, No Ads owner modes,
+  pre-SDK player import, and marked test purchases (`skills/game-services`):**
+  - A real ad adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy
+    `ongameAds` bridge. One show reports `opened()`, `paid({ amount, currency, network })` — also after the show
+    closed — and closes with `{ closed: 'completed' }` or `{ closed: 'failed' }`. A show that never opened pays
+    nothing; a failed close pays no reward.
+  - Network income goes out as new `ad_revenue` events, in the network's own currency, never converted on the
+    device. `ad_impression` events may carry `revenueAmount` and `revenueCurrency` beside `revenueUsd`; a report in
+    another currency leaves `revenueUsd` at 0 instead of inventing a rate.
+  - The ads package now follows the analytics consent answer: before the player answers, and while analytics is off,
+    it requests no policy and collects, tracks and sends no event. It still asks no consent question of its own.
+  - New `monetization.noAdsRewarded` for a No Ads owner: `none` (default, unchanged), `free` (the reward without an
+    ad, at most `monetization.noAdsFreeDailyLimit`, default 5, per placement per UTC day) or `watch` (rewarded videos
+    stay). Interstitials stay off for an owner under every setting.
+  - `monetization.importPlayer({ paid, playTimeMs, sessionsCount })` passes what a game knows about a player who had
+    it before this SDK: an already-paid player is a payer at once, and old play time and sessions keep the starter
+    and first-session rules from treating them as a newcomer. It only raises numbers.
+  - A purchase recorded with `test: true` goes out marked and never counts as real revenue or a payer,
+    whatever its `revenueSource` says.
+
 - **One studio base for interstitials (`skills/game-services`):** a game that sets nothing now starts interstitials after
   level 25 and 25 minutes of play, not at level 5, and shows one per 7 wins (5 from level 100, 3 from level 200), at most
   8 a day, only after a win, none in the first session, in a session's first 2 wins or for a player who paid. The rules

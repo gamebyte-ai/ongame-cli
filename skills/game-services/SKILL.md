@@ -63,10 +63,19 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
   `rollbackPolicy`). The policy format, the request a game sends and the events it reports are defined in
   `skills/game-services/monetization/policy-schema.ts`.
-  The ads package has no consent gate, no country gate and no children audience of its own: it requests its policy
-  and sends its events in every country. Never add a consent dialog around it. The holdout group plays the game's
-  standard rules. `standard` mode requests no policy and refuses a remote one; its events still go out.
-  A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward.
+  The ads package has no country gate and no children audience of its own: it requests its policy and sends its
+  events in every country. It follows the analytics package's consent answer (the `consent` option, or
+  `globalThis.ongameTelemetry.consent()`): before the player answers, and while analytics is off, it requests no
+  policy and collects, tracks and sends no event. It asks no consent question of its own — never add one around it.
+  The holdout group plays the game's standard rules. `standard` mode requests no policy and refuses a remote one;
+  its events still go out.
+  A real adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy
+  `globalThis.ongameAds` bridge. One show reports through the observer it gets: `opened()` (the ad reached the
+  screen; without it the show pays nothing), `paid({ amount, currency })` (network income, whenever it arrives,
+  also after close) and closes with `{ closed: 'completed' }` or `{ closed: 'failed' }`. A `failed` close pays no
+  reward. Income goes out as `ad_revenue` events in the network's own currency; nothing is converted on the device.
+  A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward; it may add
+  `revenue: { amount, currency }`, which goes out on its `ad_impression`, never converted.
   Dispose readiness subscriptions when their UI is removed.
   Config `ads`: `firstLevel`, `cooldownMs`, optional `placements` (a placement's own first level) and optional
   `dailyCap` (`count` a UTC day once the player reaches `fromLevel`). Optional `monetization`: `mode`, `starter`,
@@ -82,7 +91,15 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   In `adaptive` mode a player's starter numbers are the game's numbers times a factor from 0.25 to 4: higher for
   a player ads may drive away or a likely payer, lower for a player who tolerates ads. `starterLimits` (`min` and
   `max`, each with the same 4 numbers) bounds what one player gets.
-  A No Ads owner sees no interstitial and no rewarded ad: `rewardedReady` is false and `showRewarded` resolves false. `monetization.setDeviceId(id)` adds a device
+  A No Ads owner never sees an interstitial. What they get from a rewarded placement is `monetization.noAdsRewarded`:
+  `none` (default) — `rewardedReady` is false and `showRewarded` resolves false; `free` — the reward without an ad,
+  at most `noAdsFreeDailyLimit` (default 5) per placement per UTC day, and `showRewarded` resolves true without
+  showing anything; `watch` — rewarded videos stay, through the adapter or bridge. `monetization.importPlayer({
+  paid, playTimeMs, sessionsCount })` passes what the game knows about a player who had it before this SDK: it marks
+  an already-paid player as a payer and keeps the starter and first-session rules from treating them as a newcomer;
+  it only raises numbers, so calling it again changes nothing. A store test purchase is recorded with
+  `test: true`: it goes out marked, and never counts as real revenue or a payer.
+  `monetization.setDeviceId(id)` adds a device
   id to the events beside the install id; the package reads no id from the device itself. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
   placement not in `placements` uses `firstLevel`.
 
