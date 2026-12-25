@@ -194,6 +194,41 @@ directory and run `node <pluginRoot>/skills/game-services/install.mjs --rollback
 Recovery refuses files edited since the interruption. Preserve those edits and reconcile them before retrying;
 do not delete the journal to bypass the check. The lock prevents cooperating installer runs from overlapping.
 
+## Optional Firebase Analytics and Remote Config
+
+Enable either service independently. Leave it unregistered without its project configuration.
+Keep credentials outside source and logs. Review the audience, disclosures and consent before enabling collection.
+Skip Analytics for children. Disable automatic collection before startup and honor opt-out in Firebase too.
+
+**Web and Capacitor WebView.** Install `firebase` in the game. Initialize the app once with the
+Firebase console's web configuration from the deployment environment. Include the Analytics measurement ID.
+Use each module's `isSupported()` first. Skip unsupported modules and catch setup failures.
+With the initialized `app`, use the following bindings in the game's startup code.
+
+```ts
+import * as analytics from 'firebase/analytics';
+import * as rc from 'firebase/remote-config';
+import { setFirebaseAnalytics } from './telemetry';
+import { setFirebaseRemoteConfig } from './remote-config';
+
+// After consent is granted. On withdrawal, unregister and disable collection.
+const events = analytics.getAnalytics(app);
+setFirebaseAnalytics((name, params) => analytics.logEvent(events, name, params));
+// Before loadConfig(), independently of the event binding.
+const settings = rc.getRemoteConfig(app);
+setFirebaseRemoteConfig({
+  fetchAndActivate: () => rc.fetchAndActivate(settings),
+  getString: key => rc.getString(settings, key),
+});
+```
+
+On opt-out call `setFirebaseAnalytics()` and `analytics.setAnalyticsCollectionEnabled(events, false)`.
+Re-enable collection only after permission returns. Keep calling the shim once per event.
+The mirror requires granted onGame consent. It maps `design:bonus` to `design_bonus` and booleans to 0/1.
+Automatic SDK events stay separate. Publish the existing revision/values/cohorts JSON as the
+`ongame_config` string parameter. A valid Firebase revision takes priority. Missing or invalid
+data falls back to the game file within the same boot deadline, then cache or defaults.
+
 ## Optional Firebase Crashlytics
 
 Keep Sentry and the shared SDK's boot and consent paths intact. Reuse the game's Firebase project.

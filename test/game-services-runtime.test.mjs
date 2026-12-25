@@ -275,3 +275,27 @@ test('importing ads when localStorage throws still starts and pays a watched rew
     if (oldConfirm) Object.defineProperty(globalThis, 'confirm', oldConfirm); else delete globalThis.confirm;
   }
 });
+
+test('Firebase mirrors granted events once and cannot break onGame calls', async t => {
+  const code = stripTypeScriptTypes(await readFile(new URL('../skills/game-services/packages/analytics/index.ts', import.meta.url), 'utf8'));
+  const api = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}#firebase`);
+  const primary = [], events = [];
+  let answer = 'unknown';
+  t.after(() => { delete globalThis.ongameTelemetry; });
+  globalThis.ongameTelemetry = {
+    consent: () => answer, track: name => primary.push(name), levelStart: () => 'attempt',
+    setConsent: on => { answer = on ? 'granted' : 'denied'; },
+  };
+  api.setFirebaseAnalytics((name, params) => events.push([name, params]));
+  api.track('early');
+  api.setConsent(true);
+  api.track('bonus', { won: true });
+  assert.equal(api.levelStart(2), 'attempt');
+  api.setFirebaseAnalytics(() => { throw Error('offline'); });
+  api.track('offline');
+  api.setFirebaseAnalytics(name => events.push(name));
+  api.setConsent(false);
+  api.track('late');
+  assert.deepEqual(primary, ['design:early', 'design:bonus', 'design:offline', 'design:late']);
+  assert.deepEqual(events, [['design_bonus', { won: 1 }], ['level_start', { level: 2 }]]);
+});

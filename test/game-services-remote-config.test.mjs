@@ -95,3 +95,32 @@ test('remote-config starts and loads config when localStorage throws', async () 
     if (oldStorage) Object.defineProperty(globalThis, 'localStorage', oldStorage); else delete globalThis.localStorage;
   }
 });
+
+test('Firebase JSON uses the same validation, server fallback and session freeze', () => withRemote(async ({ createRemoteConfig }) => {
+  const storage = memory();
+  const server = serve({ revision: 'file', values: { prices: { hammer: 4 } } });
+  const firebase = {
+    fetchAndActivate: async () => false,
+    getString: key => key === 'ongame_config' ? JSON.stringify({ revision: 'firebase', values: { prices: { hammer: 7 } } }) : '',
+  };
+  const rc = make(createRemoteConfig, storage, server, { firebase });
+  assert.equal((await rc.loadConfig()).revision, 'firebase');
+  assert.equal(rc.configValues().prices.hammer, 7);
+  firebase.getString = () => '{"revision":"bad","values":{"prices":{"hammer":-1}}}';
+  assert.equal((await make(createRemoteConfig, storage, server, { firebase }).loadConfig()).revision, 'file');
+  firebase.fetchAndActivate = offline;
+  assert.equal((await make(createRemoteConfig, storage, offline, { firebase }).loadConfig()).source, 'cache');
+  assert.equal(rc.configValues().prices.hammer, 7);
+}));
+
+test('boot uses the registered Firebase settings and reads the active value only once', () => withRemote(async api => {
+  let calls = 0;
+  api.setFirebaseRemoteConfig({
+    fetchAndActivate: async () => { calls++; return true; },
+    getString: () => '{"revision":"active","values":{"unlocks":{"shop":8}}}',
+  });
+  assert.equal((await api.loadConfig()).revision, 'active');
+  await api.loadConfig();
+  assert.equal(api.configValues().unlocks.shop, 8);
+  assert.equal(calls, 1);
+}));
