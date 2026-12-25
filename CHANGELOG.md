@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.163 — 2026-12-25
+
+- **Every ad price arrives (`skills/game-services`):** ad income is kept to the millionth, so a view that pays less
+  than 0.00005 is no longer 0. A price that `ongameAdsAdapter` reports after the ad closed now names its ad.
+
 ## 1.7.162 — 2026-12-25
 
 - **Late ad income names its ad (`skills/game-services`):** `recordAdShown` returns the exposure id, and
