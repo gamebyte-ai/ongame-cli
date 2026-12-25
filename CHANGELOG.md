@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.160 — 2026-12-25
 
 - **Ads package: real adapter contract, ad income in its own currency, consent-gated flow, No Ads owner modes,
   pre-SDK player import, and marked test purchases (`skills/game-services`):**
