@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.163 — 2026-12-25
+
+- **Motion weight, timing guidance, and `motion.py` measurement tool (`skills/juice`, `commands/make-game`, `skills/phases/polish`):**
+  extended `skills/juice/SKILL.md` with weight and timing guidance plus `skills/juice/motion.py` (adapted from
+  `seeconever/motion-studio` at commit `b9628049fbd71cc316b143e0f7120264e000cf0a`, MIT license preserved in
+  `skills/juice/LICENSE` and `NOTICE`). Agents can run `motion.py` during build and polish to measure animation
+  position tracks for sudden speed jumps, peak jerk, contact slide, and loop seams before review; it is an author tool,
+  not a publish gate.
+
 ## 1.7.162 — 2026-12-25
 
 - **Late ad income names its ad (`skills/game-services`):** `recordAdShown` returns the exposure id, and
