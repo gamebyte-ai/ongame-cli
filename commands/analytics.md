@@ -22,8 +22,8 @@ analytics.
 2. Children: `node <pluginRoot>/skills/analytics/unity.mjs {projectDir} --audience children`. Do not provision. Go to
    step 5.
 3. General audience: settings has no analytics switch → add **Analytics** on/off calling
-   `OngameTelemetry.SetConsent(on)`. The package saves the answer and applies it at the next start, so no boot code
-   is needed. Then `telemetry_provision({gameId: <slug>, gameTitle: <visible title>, appVersion: <bundleVersion in
+   `OngameTelemetry.SetConsent(on)`. Apply the effective answer on every launch and after Accept, following
+   "Audience and consent" in `skills/analytics/SKILL.md`. Then `telemetry_provision({gameId: <slug>, gameTitle: <visible title>, appVersion: <bundleVersion in
    ProjectSettings/ProjectSettings.asset>})`, and run `node <pluginRoot>/skills/analytics/unity.mjs {projectDir}
    --sdk-url <sdkUrl> --ingest-key <ingestKey> --endpoint <endpoint> --game-id <slug> --opt-out yes` with its
    answer (`--opt-out no` if the game keeps no switch; the privacy page promises the switch only with yes).
