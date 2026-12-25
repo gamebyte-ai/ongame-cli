@@ -21,6 +21,8 @@ including the early levels that finish in seconds. Use a named player script and
 These are scripted timings, not human play-time or retention measurements. Choose modest cumulative time targets
 that spread new features across early sessions; explain the targets in `docs/GAME_DESIGN.md`. Do not open every
 feature at once, hard-code arbitrary level numbers, or invent one universal delay for every genre.
+Boosters are the exception: they open on the fixed levels in `ui-ux-standards.md` section 6, from level 4, and stay
+out of this model's `features`.
 
 Save `onboarding.model.json` in the game and import `unlockSchedule` from
 `skills/game-verify/onboarding.mjs` into its normal progression tests. Schema:
