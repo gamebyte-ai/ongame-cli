@@ -116,7 +116,7 @@ A game that sets nothing gets these rules. They are built into `src/ads.ts` (rul
 
 Set `monetization.starter` or `monetization.interstitial` only when the game needs other numbers.
 
-- The x2 button says **"Watch ad: x2"** and doubles only that level's coin reward. Hide it while no ad is ready.
+- The x2 button says **"CLAIM 2X"** beside the video icon (`skills/game-design/ui-ux-standards.md` section 10) and doubles only that level's coin reward. Hide it while no ad is ready.
 - Hide each rewarded button while `rewardedReady(placement)` is false.
 - The fake package does not open interstitial modals without a real `globalThis.ongameAds` adapter; when a real adapter is attached, `src/ads.ts` enforces the adaptive policy and hard guardrails automatically.
 - `src/wallet.ts`: `grant`, `spend`, `balance`, `canAfford`, `hasClaimed`, `lives`, `useLife`, `onChange`.

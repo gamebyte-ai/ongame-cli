@@ -35,7 +35,7 @@ test('win title is Perfect! and ads are labelled', () => {
   const theme = read('skills/studio-ui-kit/shell/studioKitTheme.ts');
   assert.match(theme, /STUDIO_FONT = '"onGame Curve", "OnGame Play", "Lilita One"/);
   assert.match(theme, /win: 'Perfect!'/);
-  assert.match(theme, /watchAdDouble: 'Watch ad: x2'/);
+  assert.match(theme, /watchAdDouble: 'CLAIM 2X'/);
 });
 
 test('kit paints clean surfaces: no gloss bands and no divider lines', () => {

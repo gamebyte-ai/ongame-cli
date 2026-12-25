@@ -87,7 +87,7 @@ kerning math, coin bounce physics, and normalized layout ratios below.
 | Milestone icon / crate pop | `2500 ms` | `167 ms` | right-hand forged reward crate pops (`x = 0.795`, `y = 0.692`) |
 | Milestone progress bar reveal | `2700 ms` | `133 ms` | pill track expands right-to-left (`scaleX 0 -> 1`) out from crate |
 | Primary `"Continue"` / `"Claim"` CTA pop | `2833 ms` | `133 ms` | forged pill CTA (`y = 0.785`, hit >= `44 px`): `Continue` (levels 1–11 direct-next) -> `Claim` (level 12+ collects coins to top-left HUD pill and returns to Home) |
-| Optional `"Watch ad: 2x"` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always labelled `"Watch ad: ..."` |
+| Optional `[video icon] CLAIM 2X` CTA pop | `2913 ms` | `133 ms` | forged secondary pill CTA (`y = 0.870`), always the video icon + a short reward label; timings carried over from the row this replaces, not re-measured in this repo |
 | Milestone fill increment | `3333 ms` | `134 ms` | bar slides `from -> to` (e.g. `8/10 -> 9/10`) with crate glow pulse |
 | Pooled coin-to-HUD-pill flight (`flyCoinsToHud`) | on Claim | `~750 ms` | coins arc from the pile to top-left `hudCoinTarget` with trailing glints, pitir-pitir SFX hooks (`onCoinFlySfx` / `onHudCoinImpact`), and single-shape radial glow + pill punch on each hit |
 
@@ -139,7 +139,7 @@ endCard.show({
   },
   milestone: { from: 8, to: 9, total: 10 },
   // Only pass watchAdOffer when the game's 2X rewarded-ad rule enables it on this level:
-  watchAdOffer: show2xOffer ? { label: 'Watch ad: 2x', multiplier: 2, onWatchAd: () => runRewarded2x() } : undefined,
+  watchAdOffer: show2xOffer ? { multiplier: 2, onWatchAd: () => runRewarded2x() } : undefined,
 });
 
 // In your frame loop (dt in seconds):
@@ -148,7 +148,8 @@ endCard.update(dt);
 
 - Every soft glow, radial flash, button face and bar fill uses **one shape with one `FillGradient`** (`skills/gradients/SKILL.md`).
 - Honour `prefers-reduced-motion` via `endCard.setReducedMotion(true)`.
-- An optional rewarded-ad offer must always state `Watch ad` and name its reward (`normalizeWatchAdLabel` enforces this).
+- An optional rewarded-ad offer shows the video icon and a short reward label, never `Watch ad` (`skills/game-design/ui-ux-standards.md`
+  section 10). The card draws the icon (`adIconTexture` replaces it) and defaults to `CLAIM 2X`.
 - **End-card audio continuity (`skills/game-design/sound.md` section 5):** keep the gameplay audio context while the
   End Card is open (duck/fade gameplay BGM for the win fanfare and 3-beat reward claim SFX, never jump to `music-menu`,
   and let active SFX tails finish across Continue/Next).

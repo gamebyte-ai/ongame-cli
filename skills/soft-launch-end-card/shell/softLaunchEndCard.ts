@@ -151,7 +151,7 @@ export interface MilestoneProgress {
 }
 
 export interface WatchAdOffer {
-  /** Always contains "Watch ad" and names the reward (default: "Watch ad: 2x"). */
+  /** Short reward label beside the video icon, never "Watch ad" (default: "CLAIM 2X"). */
   label?: string;
   multiplier?: number;
   onWatchAd: () => void;
@@ -194,6 +194,8 @@ export interface SoftLaunchEndCardSlots {
   continueButtonTexture?: PIXI.Texture;
   /** Game-owned forged rewarded-ad CTA button texture (replaces primitive fallback pill). */
   watchAdButtonTexture?: PIXI.Texture;
+  /** Forged video icon on the rewarded-ad button. Defaults to a drawn one. */
+  adIconTexture?: PIXI.Texture;
   /** Game-owned forged milestone reward icon/crate centred on (0, 0). */
   milestoneIcon?: PIXI.Container;
   /** Game-specific pre-end-card logo transition. Defaults to DimensionalLogoIntro using `logo`. */
@@ -312,12 +314,9 @@ function createFittedSprite(texture: PIXI.Texture, maxW: number, maxH: number): 
   return { sprite, baseScale: sprite.scale.x };
 }
 
-/** Ensures a rewarded-ad label always names the ad requirement (standing rule). */
+/** The offer's own label, else "CLAIM 2X" at its multiplier. The video icon on the button says that an ad plays. */
 export function normalizeWatchAdLabel(offer: WatchAdOffer): string {
-  const mult = offer.multiplier ?? 2;
-  const raw = offer.label?.trim();
-  if (!raw) return `Watch ad: ${mult}x`;
-  return /watch\s+ad/i.test(raw) ? raw : `Watch ad: ${raw}`;
+  return offer.label?.trim() || `CLAIM ${offer.multiplier ?? 2}X`;
 }
 
 /** A single line of individually-animated characters with guaranteed non-overlapping kerning. */
@@ -415,6 +414,15 @@ class LetterPopLine extends PIXI.Container {
 }
 
 /** Glossy 3D pill CTA button with press feedback, optional forged texture, and >= 44 px mobile hit area. */
+const AD_ICON_W = 28;
+
+/** Video icon centred on (0, 0): the mark of a button that plays a rewarded ad. */
+function drawAdIcon(ink: number): PIXI.Graphics {
+  return new PIXI.Graphics()
+    .roundRect(-AD_ICON_W / 2, -11, AD_ICON_W, 22, 6).fill(0xffffff).stroke({ width: 2, color: ink })
+    .poly([-4, -6, 6, 0, -4, 6]).fill(ink);
+}
+
 class GlossyPillButton extends PIXI.Container {
   public onPress: () => void = () => {};
   private readonly face: PIXI.Graphics | null;
@@ -422,6 +430,7 @@ class GlossyPillButton extends PIXI.Container {
   private readonly caption: PIXI.Text;
   private readonly fillGrad: PIXI.FillGradient | null;
   private readonly lipColor: number;
+  private readonly adIcon?: PIXI.Container;
   private baseScale = 1;
   private buttonWidth = 0;
 
@@ -435,6 +444,8 @@ class GlossyPillButton extends PIXI.Container {
       deepColor?: number;
       lipColor?: number;
       textColor?: number;
+      /** Marks a button that plays a rewarded ad: `true` draws the video icon, a texture replaces it. */
+      adIcon?: true | PIXI.Texture;
     } = {},
   ) {
     super();
@@ -465,6 +476,10 @@ class GlossyPillButton extends PIXI.Container {
       this.faceSprite = null;
       this.addChild(this.face, this.caption);
     }
+    if (opts.adIcon) {
+      this.adIcon = opts.adIcon === true ? drawAdIcon(this.lipColor) : createFittedSprite(opts.adIcon, AD_ICON_W, AD_ICON_W).sprite;
+      this.addChild(this.adIcon);
+    }
     this.eventMode = 'none';
     this.cursor = 'pointer';
     this.on('pointerdown', () => { if (this.eventMode === 'static') this.scale.set(this.baseScale * 0.94); });
@@ -480,9 +495,12 @@ class GlossyPillButton extends PIXI.Container {
 
   private fitCaption(): void {
     if (this.buttonWidth <= 0) return;
+    const gap = this.adIcon ? AD_ICON_W + 8 : 0;
     this.caption.scale.set(1);
-    const maxTextW = Math.max(40, this.buttonWidth - 28);
+    const maxTextW = Math.max(40, this.buttonWidth - 28 - gap);
     this.caption.scale.set(Math.min(1, maxTextW / Math.max(1, this.caption.width)));
+    this.caption.x = gap / 2;
+    if (this.adIcon) this.adIcon.x = this.caption.x - this.caption.width / 2 - 8 - AD_ICON_W / 2;
   }
 
   public setInteractive(ready: boolean): void {
@@ -517,7 +535,8 @@ class GlossyPillButton extends PIXI.Container {
     const fontSize = Math.round(Math.max(18, Math.min(30, h * 0.44)));
     this.caption.style.fontSize = fontSize;
     this.fitCaption();
-    this.caption.position.set(0, this.faceSprite ? 0 : -lip / 2);
+    this.caption.y = this.faceSprite ? 0 : -lip / 2;
+    if (this.adIcon) this.adIcon.y = this.caption.y;
     const hitH = Math.max(44, h);
     this.hitArea = new PIXI.Rectangle(-w / 2, -hitH / 2, w, hitH);
   }
@@ -1888,7 +1907,8 @@ export class SoftLaunchEndCard extends PIXI.Container {
       textColor: this.palette.white,
     });
     this.continueButton.onPress = () => this.handleContinuePress();
-    this.watchAdButton = new GlossyPillButton('Watch ad: 2x', 'blue', {
+    this.watchAdButton = new GlossyPillButton('CLAIM 2X', 'blue', {
+      adIcon: slots.adIconTexture ?? true,
       texture: slots.watchAdButtonTexture,
       fontFamily: this.fontFamily,
       topColor: this.palette.blueTop,

@@ -8,8 +8,8 @@
  *
  * TWO RULES, both load-bearing:
  *
- * 1. Call these from the player's tap (the "Next level" or "Watch ad" button handler). Ad networks refuse an ad that
- *    no user action started, silently.
+ * 1. Call these from the player's tap (the "Next level" or rewarded-ad button handler). Ad networks are expected to
+ *    refuse an ad that no user action started, silently (studio rule, not measured in this repo).
  * 2. AWAIT them, and keep the game paused and muted until they resolve. A rewarded ad gives the reward only when it
  *    resolves `true`; never grant it on `false`.
  */
@@ -63,7 +63,7 @@ export function watchRewardedReady(onChange: (ready: boolean) => void): () => vo
   return () => clearInterval(timer);
 }
 
-/** From the "Watch an ad" tap. Resolves `true` only when the player earned the reward. */
+/** From the tap on a button with the video icon and a short reward label, never "Watch ad". Resolves `true` only when the player earned the reward. */
 export async function showRewarded(placement: string): Promise<boolean> {
   try {
     return (await handle()?.rewarded(placement)) === true;

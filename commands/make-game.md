@@ -432,7 +432,7 @@ From level 12, `Claim` collects coins and returns to Home (`skills/game-design/u
 the win celebration at its peak and look at the frame before calling it done. When `knowledge_get` is available,
 `pattern:celebration-and-reward-art` has the layers and checks.
 Light rays behind the end card fade from bright at the centre to transparent at the edge: fill them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code. Every earned star and coin on the end card sparkles at random with
-`StudioRewardSparkle` (`skills/studio-effects/SKILL.md`), never a static glint. The win card's "Watch ad: x2" follows
+`StudioRewardSparkle` (`skills/studio-effects/SKILL.md`), never a static glint. The win card's "CLAIM 2X" ad button follows
 the Cube Land ad rules in `skills/game-services/SKILL.md`: not before level 11.
 
 **Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
