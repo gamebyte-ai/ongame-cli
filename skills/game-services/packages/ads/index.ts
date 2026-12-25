@@ -1423,9 +1423,17 @@ export function createAdaptiveMonetization(
     saveState(state);
   }
 
+  function attributionOf(decision: MonetizationDecision): AttributionSnapshot {
+    const { policyId, policyRevision, decisionId, treatment, armId, propensity } = decision;
+    return { policyId, policyRevision, decisionId, treatment, armId, propensity };
+  }
+
   /** Ad income as the network reported it, in its own currency, never converted. A paid report may
-   * arrive after the ad closed; it is recorded whenever it arrives. */
+   * arrive after the ad closed; it is recorded whenever it arrives. It is never a second impression:
+   * `decision` and `exposureId` (from `recordAdShown`) tie it to the ad it pays for. */
   function recordAdRevenue(report: {
+    decision?: MonetizationDecision;
+    exposureId?: string;
     placement: string;
     format: 'interstitial' | 'rewarded';
     amount: number;
@@ -1440,10 +1448,13 @@ export function createAdaptiveMonetization(
       eventId: makeId('rev', now, random, ++seq),
       type: 'ad_revenue',
       ...eventMeta(state, t),
+      ...(report.decision ? attributionOf(report.decision) : {}),
+      ...(report.exposureId ? { exposureId: report.exposureId } : {}),
       placement: report.placement,
       format: report.format,
       amount: round4(amount),
       currency: report.currency,
+      revenueUsd: report.currency === 'USD' ? round4(amount) : 0,
       ...(report.network ? { network: report.network } : {}),
       revenueSource: report.revenueSource ?? 'real',
     };
@@ -1990,25 +2001,19 @@ export function createAdaptiveMonetization(
     adOverlayClosedAt = now();
   }
 
+  /** Returns the exposure id, which `recordAdRevenue` takes when the income arrives later. */
   function recordAdShown(params: {
     decision: MonetizationDecision;
     format: 'interstitial' | 'rewarded';
     placement: string;
     result: AdShowResult;
-  }): void {
+  }): string {
     const state = loadState();
     const t = now();
     const revenueSource: RevenueSource = params.result.revenueSource ?? 'fake';
     const sinceLastAdMs = state.lastInterstitialAt !== null ? Math.max(0, t - state.lastInterstitialAt) : null;
     const exposureId = makeId('exp', now, random, ++seq);
-    const attr: AttributionSnapshot = {
-      policyId: params.decision.policyId,
-      policyRevision: params.decision.policyRevision,
-      decisionId: params.decision.decisionId,
-      treatment: params.decision.treatment,
-      armId: params.decision.armId,
-      propensity: params.decision.propensity,
-    };
+    const attr = attributionOf(params.decision);
 
     if (params.result.shown) state.lastAdAt = t;
     if (params.format === 'interstitial' && params.result.shown) {
@@ -2067,6 +2072,9 @@ export function createAdaptiveMonetization(
       const legacyUsd = typeof params.result.revenueUsd === 'number' && Number.isFinite(params.result.revenueUsd) && params.result.revenueUsd >= 0
         ? params.result.revenueUsd
         : (revenueSource === 'real' && typeof params.result.ecpmUsd === 'number' ? params.result.ecpmUsd / 1000 : 0);
+      // Without any income report the currency is unknown: it may still arrive through `recordAdRevenue`.
+      const currency = pair?.currency ?? params.result.currency
+        ?? (params.result.revenueUsd !== undefined || params.result.ecpmUsd !== undefined ? 'USD' : undefined);
       const revenueUsd = pair
         ? (pair.currency === 'USD' ? Math.max(0, pair.amount) : 0)
         : legacyUsd;
@@ -2078,12 +2086,13 @@ export function createAdaptiveMonetization(
         ...(pair ? { revenueAmount: round4(Math.max(0, pair.amount)), revenueCurrency: pair.currency } : {}),
         ...(params.result.ecpmUsd !== undefined ? { ecpmUsd: params.result.ecpmUsd } : {}),
         ...(params.result.network ? { network: params.result.network } : {}),
-        currency: pair ? pair.currency : (params.result.currency ?? 'USD'),
+        ...(currency ? { currency } : {}),
       };
       emitFeedback(state, impressionEvent);
     }
 
     saveState(state);
+    return exposureId;
   }
 
   async function flushFeedback(): Promise<MonetizationFeedbackEvent[]> {
@@ -2294,6 +2303,7 @@ export function createFakeAds(settings: AdsConfig, options: {
    * legacy bridge through its result object. Returns `null` when no source can show this format;
    * a throwing bridge show propagates so the caller's catch handles it like a failed show. */
   async function showThroughSource(
+    decision: MonetizationDecision,
     format: 'interstitial' | 'rewarded',
     placement: string,
   ): Promise<AdShowResult | null> {
@@ -2307,7 +2317,7 @@ export function createFakeAds(settings: AdsConfig, options: {
       const observer: AdShowObserver = {
         opened: () => { opened = true; },
         paid: ({ amount, currency, network }) => monetization.recordAdRevenue({
-          placement, format, amount, currency, network, revenueSource: source,
+          decision, placement, format, amount, currency, network, revenueSource: source,
         }),
       };
       let outcome: AdShowOutcome | null = null;
@@ -2380,7 +2390,7 @@ export function createFakeAds(settings: AdsConfig, options: {
     busy = true;
     monetization.beginAdOverlay();
     try {
-      const result = await showThroughSource('rewarded', placement);
+      const result = await showThroughSource(decision, 'rewarded', placement);
       if (result) monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
       if (result?.shown && result.completed === true) {
         recordRewardedSuccess();
@@ -2421,7 +2431,7 @@ export function createFakeAds(settings: AdsConfig, options: {
     busy = true;
     monetization.beginAdOverlay();
     try {
-      const result = await showThroughSource('interstitial', placement);
+      const result = await showThroughSource(decision, 'interstitial', placement);
       if (result) monetization.recordAdShown({ decision, format: 'interstitial', placement, result });
     } catch {
       /* ad failure must never crash the game */
