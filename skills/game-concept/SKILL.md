@@ -45,7 +45,9 @@ Concept pictures keep the chosen template's screen layout and are checked agains
 2. Generate a **light GDD** from CONCEPT.md: core loop, entities, controls, win/lose, screens (menu/play/gameover).
 3. Output: `docs/GAME_DESIGN.md` (short, actionable — the anchor for the code phase).
    If it has coins, include the economy plan and runway proof from `skills/game-design/economy.md`: no needed-item
-   shortage before 12 completed sessions AND 3 full elapsed days. Check the plan with `economy-check.mjs` before code.
+   shortage before 12 completed sessions AND 3 full elapsed days. Check the early limit with `economy-check.mjs` before code.
+   If the game sells coins, use `pattern:level-design` Step 6 to show when each group first runs short.
+   A late or missing shortage fails the plan.
 3a. **Label every number.** Each number in GAME_DESIGN.md is marked measured, set by the user, or a starting guess with
    the range to tune within. An unlabeled number reads as measured, and nobody tunes it. Before writing the numbers,
    read `knowledge_get({ key: 'pattern:design-numbers' })`. Before step 4, check that no number is left unlabeled.

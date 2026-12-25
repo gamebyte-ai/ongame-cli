@@ -44,6 +44,8 @@ reward, unlock or booster changes.
 with the assertion from `skills/game-design/economy.md`. Early shortages must fail its normal test command.
 A D1 profile or a short level list does not waive the 12-session AND 3-day default; extend the simulated content
 horizon or report it unverified. Include the report with the economy files in the levels review.
+If the game sells coins, also follow `pattern:level-design` Step 6. Reject a curve where any group
+runs short too late or never runs short, even if the early check passes.
 
 ## D1 / D7 / D30 logic (profile selection)
 
