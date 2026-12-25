@@ -9,6 +9,7 @@ type Json = string | number | boolean | { [key: string]: Json };
 type Cohort = { id: string; weight: number; values?: Json };
 type Payload = { revision: string; values?: Json; cohorts?: Cohort[] };
 export type ConfigSession = { revision: string; cohort: string; source: 'defaults' | 'cache' | 'server' };
+type FirebaseConfig = { fetchAndActivate(): Promise<boolean>; getString(key: string): string };
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
 
 /** Every key and type must already exist in the defaults; numbers are finite and not negative. */
@@ -41,6 +42,7 @@ function merge<T>(base: T, patch: Json | undefined): T {
 
 export function createRemoteConfig<T extends object>(shape: T, options: {
   key: string; url: string; timeoutMs?: number;
+  firebase?: FirebaseConfig;
   storage?: Storage | null; fetch?: typeof fetch; random?: () => number;
   track?: (name: string, meta: Record<string, string>) => void;
 }) {
@@ -74,12 +76,23 @@ export function createRemoteConfig<T extends object>(shape: T, options: {
     values = merge(merge(shape, p.values), cohort?.values);
     return { revision: p.revision, cohort: cohort?.id ?? 'base', source };
   }
+  async function readFirebase(sdk: FirebaseConfig): Promise<Payload | null> {
+    try {
+      await sdk.fetchAndActivate();
+      const p = JSON.parse(sdk.getString('ongame_config'));
+      return valid(p, shape) ? p : null;
+    } catch { return null; }
+  }
   async function download(): Promise<Payload | null> {
     try {
-      const res = await (options.fetch ?? globalThis.fetch)(options.url, { cache: 'no-cache' });
-      if (!res.ok) return null;
-      const p = await res.json();
-      if (!valid(p, shape)) return null;
+      let p = options.firebase ? await readFirebase(options.firebase) : null;
+      if (!p) {
+        const res = await (options.fetch ?? globalThis.fetch)(options.url, { cache: 'no-cache' });
+        if (!res.ok) return null;
+        const body = await res.json();
+        if (!valid(body, shape)) return null;
+        p = body;
+      }
       store()?.setItem(options.key, JSON.stringify(p));
       return p;
     } catch { return null; }
@@ -101,7 +114,13 @@ export function createRemoteConfig<T extends object>(shape: T, options: {
   return { loadConfig, configValues: () => values, configSession: () => current };
 }
 
+let firebase: FirebaseConfig | undefined;
+export function setFirebaseRemoteConfig(sdk?: FirebaseConfig): void {
+  firebase = sdk;
+}
+
 const remote = createRemoteConfig(defaults, {
+  get firebase() { return firebase; },
   key: `ongame:${config.gameId}:${config.storageNamespace}:remote-config`,
   url: config.remoteConfig.url,
   timeoutMs: config.remoteConfig.timeoutMs,

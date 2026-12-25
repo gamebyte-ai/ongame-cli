@@ -8,6 +8,26 @@ type LevelMeta = Meta & { level_id?: string; difficulty?: string };
 type LevelResult = 'complete' | 'fail' | 'quit';
 export type Consent = 'granted' | 'denied' | 'unknown';
 
+type FirebaseLog = (name: string, params: Record<string, string | number>) => void;
+let firebaseLog: FirebaseLog | undefined;
+
+export function setFirebaseAnalytics(logEvent?: FirebaseLog): void {
+  firebaseLog = logEvent;
+}
+
+function mirror(name: string, meta?: Record<string, unknown>): void {
+  if (!firebaseLog || consent() !== 'granted') return;
+  try {
+    const params: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(meta ?? {})) {
+      if (typeof value === 'boolean') params[key] = Number(value);
+      else if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) params[key] = value;
+    }
+    const event = name.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 40);
+    void Promise.resolve(firebaseLog(event, params)).catch(() => {});
+  } catch { /* Optional reporting must not interrupt play. */ }
+}
+
 /** The emitter the deploy step installs. Absent during development, and that is the normal case. */
 interface TelemetryHandle {
   track: (name: string, meta?: Record<string, unknown>) => void;
@@ -95,11 +115,13 @@ export function resetId(): void {
 /** Call when a screen becomes visible: 'menu', 'game', 'shop', 'settings', 'level_select'. Time per screen comes from this. */
 export function screen(screenId: string): void {
   safely(undefined, (h) => h.screen?.(screenId));
+  mirror('screen_view', { screen: screenId });
 }
 
 /** Report a control activation through the SDK tap method when available. */
 export function tap(controlId: string, meta?: Meta): void {
   safely(undefined, (h) => h.tap?.(controlId, meta));
+  if (firebaseLog) mirror('ui_tap', { ...meta, control: controlId });
 }
 
 /**
@@ -110,7 +132,9 @@ export function tap(controlId: string, meta?: Meta): void {
  */
 export function levelStart(level: number, meta?: LevelMeta): string {
   if (!Number.isFinite(level)) return ''; // a non-numeric level is dropped downstream anyway — do not pretend it was sent
-  return safely('', (h) => h.levelStart?.(level, meta));
+  const attempt = safely('', (h) => h.levelStart?.(level, meta));
+  if (firebaseLog && attempt) mirror('level_start', { ...meta, level });
+  return attempt;
 }
 
 /**
@@ -121,16 +145,19 @@ export function levelStart(level: number, meta?: LevelMeta): string {
  */
 export function levelEnd(attemptId: string, result: LevelResult, meta?: Meta): void {
   safely(undefined, (h) => h.levelEnd?.(attemptId, result, meta));
+  mirror('level_' + result, meta);
 }
 
 /** Soft currency moved: `economy('earn', 'coins', 50, 'level_reward')`, `economy('spend', 'coins', 20, 'booster')`. */
 export function economy(kind: 'earn' | 'spend', currency: string, amount: number, source: string): void {
   safely(undefined, (h) => h.economy?.(kind, currency, amount, source));
+  mirror('economy', { kind, currency, amount, source });
 }
 
 /** A tutorial step was shown (`done` false) or completed (`done` true). Where new players drop out comes from this. */
 export function tutorial(stepId: string, done?: boolean): void {
   safely(undefined, (h) => h.tutorial?.(stepId, done));
+  mirror('tutorial_step', { step: stepId, done: !!done });
 }
 
 /**
@@ -139,7 +166,9 @@ export function tutorial(stepId: string, done?: boolean): void {
  */
 export function track(name: string, meta?: Meta): void {
   if (!name) return;
-  safely(undefined, (h) => h.track(name.startsWith('design:') ? name : `design:${name}`, meta));
+  const event = name.startsWith('design:') ? name : `design:${name}`;
+  safely(undefined, (h) => h.track(event, meta));
+  mirror(event, meta);
 }
 
 // Legacy calls forward the original level event names to the existing SDK.
@@ -147,6 +176,7 @@ export function track(name: string, meta?: Meta): void {
 function emit(name: string, level: number, extra?: Record<string, unknown>): void {
   if (!Number.isFinite(level)) return;
   safely(undefined, (h) => h.track(name, { ...extra, level }));
+  if (firebaseLog) mirror(name, { ...extra, level });
 }
 
 /** 1.x: same as `levelStart(level, extra)`, without the attempt id. */
