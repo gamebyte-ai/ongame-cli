@@ -117,12 +117,54 @@ export interface StarterPolicy {
   interstitialFreeMinutes: number;
 }
 
+/** The studio base: no interstitial through level 25 or in the first 25 minutes of play, no No Ads offer through level 10. */
 export const DEFAULT_STARTER_POLICY: Readonly<StarterPolicy> = {
   adFreeLevels: 0,
-  noAdsOfferFreeLevels: 0,
-  interstitialFreeLevels: 4,
-  interstitialFreeMinutes: 0,
+  noAdsOfferFreeLevels: 10,
+  interstitialFreeLevels: 25,
+  interstitialFreeMinutes: 25,
 };
+
+/** Adaptive mode: one player's lowest and highest interstitial start, where the game sets no `starterLimits` of its own. */
+export const DEFAULT_STARTER_LIMITS = {
+  min: { interstitialFreeLevels: 15, interstitialFreeMinutes: 15 },
+  max: { interstitialFreeLevels: 40, interstitialFreeMinutes: 40 },
+} as const satisfies { min: Partial<StarterPolicy>; max: Partial<StarterPolicy> };
+
+/** The studio's base rules for interstitials, set per game as `monetization.interstitial`. They live in the game, so
+ * they hold in both modes, for the comparison group, and under every policy: a policy can never lift one.
+ * Adaptive mode moves only `winsBetween`, with the player's own ad gap: a gap 1.5 times the game's asks 1.5 times the wins.
+ */
+export interface InterstitialRules {
+  /** No interstitial in the player's first session. */
+  firstSessionFree: boolean;
+  /** The first wins of every session show none. */
+  sessionFreeWins: number;
+  /** Wins between two interstitials, by level. The last step at or below the player's level counts. Empty = no win count. */
+  winsBetween: { fromLevel: number; wins: number }[];
+  /** Interstitials per UTC day. A policy may ask for fewer. Null = no limit of the game's own. */
+  maxPerDay: number | null;
+  /** Only after a level the player won. Never after a loss, a retry or a quit. */
+  afterWinOnly: boolean;
+  /** A player who bought anything with real money sees none. */
+  payersFree: boolean;
+}
+
+export const BASE_INTERSTITIAL_RULES: Readonly<InterstitialRules> = {
+  firstSessionFree: true,
+  sessionFreeWins: 2,
+  winsBetween: [
+    { fromLevel: 1, wins: 7 },
+    { fromLevel: 100, wins: 5 },
+    { fromLevel: 200, wins: 3 },
+  ],
+  maxPerDay: 8,
+  afterWinOnly: true,
+  payersFree: true,
+};
+
+/** Breaks that follow a loss or a player's own way out. `afterWinOnly` allows no interstitial there. */
+export const NOT_A_WIN_PLACEMENTS: ReadonlySet<string> = new Set(['level_fail', 'retry', 'quit']);
 
 /** Adaptive mode: how the learned policy moves a game's starter numbers for one player.
  * A player's numbers are the game's numbers times a factor inside [MIN_STARTER_SCALE, MAX_STARTER_SCALE].
@@ -373,9 +415,26 @@ export interface AdImpressionFeedbackEvent extends FeedbackEventBase {
   placement: string;
   revenueSource: RevenueSource;
   revenueUsd: number;
+  /** Ad income the adapter reported in its own currency, never converted. `revenueUsd` is 0 when the
+   * currency is not USD: no rate is invented on the device. */
+  revenueAmount?: number;
+  revenueCurrency?: string;
   ecpmUsd?: number;
   network?: string;
   currency?: string;
+}
+
+/** What the network paid for one ad, as it reported it. A paid report may arrive after the ad closed. */
+export interface AdRevenueFeedbackEvent extends FeedbackEventBase {
+  type: 'ad_revenue';
+  placement: string;
+  format: 'interstitial' | 'rewarded';
+  /** The paid amount in `currency`, as the network reported it. Never converted. */
+  amount: number;
+  /** ISO 4217 code of the payment currency. */
+  currency: string;
+  network?: string;
+  revenueSource: RevenueSource;
 }
 
 export interface AdOutcomeFeedbackEvent extends FeedbackEventBase {
@@ -405,6 +464,8 @@ export interface PurchaseFeedbackEvent extends FeedbackEventBase {
   revenueSource: RevenueSource;
   revenueUsd: number;
   currency: string;
+  /** A store test or sandbox purchase: it never counts as real revenue. */
+  test?: boolean;
   policyId?: string;
   decisionId?: string;
   treatment?: TreatmentArmKind;
@@ -442,6 +503,7 @@ export type MonetizationFeedbackEvent =
   | DecisionFeedbackEvent
   | AdExposureFeedbackEvent
   | AdImpressionFeedbackEvent
+  | AdRevenueFeedbackEvent
   | AdOutcomeFeedbackEvent
   | PurchaseFeedbackEvent
   | ReturnObservationFeedbackEvent;
@@ -620,6 +682,23 @@ export function resolveStarterPolicy(
     if (valid(value, 0, MAX_STARTER_VALUE)) out[key] = value;
   }
   return out;
+}
+
+/** Fills a game's interstitial rules with the studio base. A missing or invalid value keeps the base value. */
+export function resolveInterstitialRules(input: Partial<InterstitialRules> = {}): InterstitialRules {
+  const base = BASE_INTERSTITIAL_RULES;
+  const flag = (value: unknown, own: boolean): boolean => (typeof value === 'boolean' ? value : own);
+  const steps = input.winsBetween;
+  const validSteps = Array.isArray(steps) && steps.length <= 20 && steps.every((s, i) =>
+    isIntRange(s?.fromLevel, 1, MAX_STARTER_VALUE) && isIntRange(s.wins, 1, 1000) && (i === 0 || s.fromLevel > steps[i - 1].fromLevel));
+  return {
+    firstSessionFree: flag(input.firstSessionFree, base.firstSessionFree),
+    sessionFreeWins: isIntRange(input.sessionFreeWins, 0, 1000) ? input.sessionFreeWins : base.sessionFreeWins,
+    winsBetween: (validSteps ? steps : base.winsBetween).map((s) => ({ ...s })),
+    maxPerDay: input.maxPerDay === null || isIntRange(input.maxPerDay, 1, 500) ? input.maxPerDay : base.maxPerDay,
+    afterWinOnly: flag(input.afterWinOnly, base.afterWinOnly),
+    payersFree: flag(input.payersFree, base.payersFree),
+  };
 }
 
 function checkAllowedKeys(
@@ -995,7 +1074,7 @@ export function validatePolicyFetchRequest(input: unknown): ValidationResult<Pol
 }
 
 /** The revision name of the rules built into every game. A phone that has no other policy reports it. */
-export const BASELINE_REVISION = 'v1-baseline';
+export const BASELINE_REVISION = 'v2-baseline';
 
 export type GameProfilePreset = 'iaa_hybrid_puzzle' | 'iap_heavy_midcore';
 
@@ -1038,7 +1117,8 @@ export function createBaselinePolicy(
       holdoutRate: 0.05,
       explorationRate: 0.1,
       minSamples: 5,
-      minConfidence: 0.4,
+      // At 0.4 about half of the learning runs moved the pacing on chance alone (simulated).
+      minConfidence: 0.9,
       arms: [
         { id: 'balanced', pacingScale: 1.0, cooldownScale: 1.0, iapBoost: 0 },
         { id: 'gentle', pacingScale: 0.75, cooldownScale: 1.35, iapBoost: 0.15, starterScale: 1.25 },
@@ -1047,7 +1127,7 @@ export function createBaselinePolicy(
     },
     guardrails: {
       sessionWarmupMs: 30_000,
-      minInterstitialCooldownMs: 20_000,
+      minInterstitialCooldownMs: 120_000,
       maxInterstitialCooldownMs: 300_000,
       naturalTransitions: ['level_end', 'level_complete', 'level_fail', 'retry', 'quit', 'stage_clear'],
       noAdsEntitlements: [...BUILT_IN_NO_ADS_ENTITLEMENTS],
@@ -1117,7 +1197,7 @@ export function createBaselinePolicy(
       },
     },
     pacing: {
-      baseInterstitialCooldownMs: 90_000,
+      baseInterstitialCooldownMs: 180_000,
       minNetLtvUtility: 0.0,
       payerProtectionStrength: 0.55,
       highToleranceBoost: 1.0,
@@ -1164,7 +1244,7 @@ export function createBoundedBaselinePolicy(
 
 /**
  * Two distinct starter game profiles for testing and owner onboarding.
- * Each has its own revision name. A phone on its built-in rules reports `v1-baseline`,
+ * Each has its own revision name. A phone on its built-in rules reports `v2-baseline`,
  * and the server answers "nothing changed" to a phone that reports the published name.
  */
 export function createProfiledBaselinePolicy(

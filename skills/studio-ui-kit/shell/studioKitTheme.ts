@@ -46,7 +46,7 @@ export function loadStudioFont(url = 'fonts/ongame-play-v1.ttf', timeoutMs = 180
 /** Default words. The win title is "Perfect!" (Can, i_8alwsuur), never "Level Complete!". Localise freely. */
 export const STUDIO_COPY = Object.freeze({
   loading: 'Loading...', play: 'PLAY', level: 'LEVEL', win: 'Perfect!', fail: 'Out of Moves',
-  continue: 'Continue', claim: 'Claim', quit: 'Quit', retry: 'Retry', watchAdDouble: 'Watch ad: x2', giveUp: 'Give Up', loseLife: 'You will lose a life',
+  continue: 'Continue', claim: 'Claim', quit: 'Quit', retry: 'Retry', watchAdDouble: 'CLAIM 2X', giveUp: 'Give Up', loseLife: 'You will lose a life',
   settings: 'Settings', music: 'Music', sound: 'Sound', vibration: 'Vibration', on: 'ON', off: 'OFF', livesFull: 'Full',
   support: 'Support', privacy: 'Privacy',
   rateUs: 'Rate Us', rateUsPrompt: 'Enjoying the Game?',
@@ -697,6 +697,17 @@ export function drawStudioStarIcon(radius = 22, theme?: StudioThemeId): PIXI.Gra
   return g;
 }
 
+/** Video icon centred on (0, 0): the mark of a button that plays a rewarded ad. Used when forged icon art is omitted. */
+export function drawStudioAdIcon(width = 26, theme?: StudioThemeId): PIXI.Graphics {
+  const { outline } = resolveStudioTheme(theme).palette;
+  const h = width * 0.76, t = h * 0.24;
+  const g = new PIXI.Graphics()
+    .roundRect(-width / 2, -h / 2, width, h, h * 0.26).fill(0xffffff).stroke({ width: 2, color: outline })
+    .poly([-t * 0.8, -t, t * 1.1, 0, -t * 0.8, t]).fill(outline);
+  g.label = 'studio-ad-icon';
+  return g;
+}
+
 /** Creates a centred 5-point star node of `size` CSS px: fits `texture` when given, else draws the gold fallback. */
 export function studioStarNode(size: number, texture?: PIXI.Texture, theme?: StudioThemeId): PIXI.Container {
   if (texture) {
@@ -816,7 +827,7 @@ const BREATHE_SCALE = 0.05, BREATHE_SECONDS = 1.2;
 
 /** A clean kit pill button centred on its position: solid gradient face.
  *  Its hit area is at least 44 px tall.
- *  `icon` (game-owned, centred on 0,0) sits left of the label, for example a video icon on "Watch ad: x2".
+ *  `icon` (game-owned, centred on 0,0) sits left of the label, for example the video icon on "CLAIM 2X".
  *  A press darkens it to 78% in 0.1 s; it never shrinks. `breathe: true` gives a main button (PLAY, Continue)
  *  its slow idle pulse. It animates on PIXI.Ticker.shared, so there is nothing to call each frame. */
 export class StudioButton extends PIXI.Container {

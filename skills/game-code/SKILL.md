@@ -55,7 +55,9 @@ directly; the code phase points here.
   If the ads or purchases helpers are missing, update the CLI for new scaffolds; never re-scaffold an existing game.
   Report the missing helpers before wiring those features.
 - **Ads, if the concept has them, go in the same pass:** `showInterstitial('level_end')` from the "Next" tap and,
-  for a reward, `showRewarded(placement)` from a "Watch an ad" button. On screen open, call
+  for a reward, `showRewarded(placement)` from a button with the video icon and a short
+  reward label (`FREE`, `+1 Life`, `CLAIM 2X`), never "Watch ad"
+  (`skills/game-design/ui-ux-standards.md` section 10). On screen open, call
   `const stop = watchRewardedReady(ready => { watchButton.visible = ready; })`; call `stop()` on close or destruction.
   A single `rewardedReady()` check misses offers that arrive later. The watcher only updates visibility; the player
   must still tap to show the ad. The win card's x2 coins ad follows the Cube Land rules in

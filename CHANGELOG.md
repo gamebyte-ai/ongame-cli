@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 1.7.160 — 2026-12-25
+
+- **Ads package: real adapter contract, ad income in its own currency, consent-gated flow, No Ads owner modes,
+  pre-SDK player import, and marked test purchases (`skills/game-services`):**
+  - A real ad adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy
+    `ongameAds` bridge. One show reports `opened()`, `paid({ amount, currency, network })` — also after the show
+    closed — and closes with `{ closed: 'completed' }` or `{ closed: 'failed' }`. A show that never opened pays
+    nothing; a failed close pays no reward.
+  - Network income goes out as new `ad_revenue` events, in the network's own currency, never converted on the
+    device. `ad_impression` events may carry `revenueAmount` and `revenueCurrency` beside `revenueUsd`; a report in
+    another currency leaves `revenueUsd` at 0 instead of inventing a rate.
+  - The ads package now follows the analytics consent answer: before the player answers, and while analytics is off,
+    it requests no policy and collects, tracks and sends no event. It still asks no consent question of its own.
+  - New `monetization.noAdsRewarded` for a No Ads owner: `none` (default, unchanged), `free` (the reward without an
+    ad, at most `monetization.noAdsFreeDailyLimit`, default 5, per placement per UTC day) or `watch` (rewarded videos
+    stay). Interstitials stay off for an owner under every setting.
+  - `monetization.importPlayer({ paid, playTimeMs, sessionsCount })` passes what a game knows about a player who had
+    it before this SDK: an already-paid player is a payer at once, and old play time and sessions keep the starter
+    and first-session rules from treating them as a newcomer. It only raises numbers.
+  - A purchase recorded with `test: true` goes out marked and never counts as real revenue or a payer,
+    whatever its `revenueSource` says.
+
+- **One studio base for interstitials (`skills/game-services`):** a game that sets nothing now starts interstitials after
+  level 25 and 25 minutes of play, not at level 5, and shows one per 7 wins (5 from level 100, 3 from level 200), at most
+  8 a day, only after a win, none in the first session, in a session's first 2 wins or for a player who paid. The rules
+  live in the game, so no policy can lift them; adaptive mode moves the start and the pace inside limits. New config
+  `monetization.interstitial`. The default gap is 180 s instead of 90 s, 120-300 s per player, and rewarded ads count.
+  Before any learning the adaptive mode now gives a typical player the game's own numbers; it gave every player the
+  ad-heavy variant. The learning loop needs 0.9 confidence instead of 0.4. The built-in rules are named `v2-baseline`.
+  A game that set its own `starter` keeps those numbers but gets the new interstitial rules at its next install.
+- **Rewarded-ad buttons show a video icon and a short reward label (`skills/game-design`, `skills/studio-ui-kit`,
+  `skills/soft-launch-end-card`, `skills/game-code`, `skills/game-services`, `skills/strategy`, `commands/make-game`):**
+  - `ui-ux-standards.md` gains section 10: `FREE`, `+1 Life` or `CLAIM 2X` beside the icon, never `Watch ad`, and never
+    `FREE` beside a button that is free without an ad.
+  - The studio win card and the end card now say `CLAIM 2X` and draw the video icon when a game passes no art. New
+    `drawStudioAdIcon` and the end card's `adIconTexture` slot. `normalizeWatchAdLabel` no longer adds `Watch ad:`.
 
 - **Every game sends the same core data (`skills/analytics`):** one list for all games: return and play time, screens, levels, coins, tutorial, ads,
   sales and campaign, under fixed names. New `game-data.ts` holds the calls the shim lacks (ad results, ad income, sales, coin balances, campaign), and

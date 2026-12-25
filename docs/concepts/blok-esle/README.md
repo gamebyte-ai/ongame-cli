@@ -51,5 +51,5 @@ CONCEPT-ONLY means both builds must add it.
   Port the timing table from `skills/soft-launch-end-card/shell/endCardChoreography.ts` and the ratios in
   ART_DIRECTION.md by hand, value for value.
 - Ads and purchases stay fake in both builds.
-  Any ad button reads "Reklam izle" (Turkish UI) or "Watch ad" (English UI).
+  Any ad button shows the video icon and a short reward label, such as "BEDAVA" (Turkish UI) or "FREE" (English UI).
 - Run `ongame:concept-diff` on each build against these 5 screens before calling a screen done.

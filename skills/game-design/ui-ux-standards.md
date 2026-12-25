@@ -13,7 +13,7 @@ the same visual or UX fixes across games.
 - Follow Cube Land's clean deal structure: one prominent primary continue offer (extra moves or extra
   time on an escalating coin ladder — `STUDIO_PLAY_ON_PRICES`: `900` → `1,900` → `2,900` coins per retry
   in the same level for Studio UI Kit's coin scale, scaled proportionally for smaller coin economies —
-  plus a single optional `Watch ad` continue when rewarded ads are ready) and a secondary `Give Up` /
+  plus a single optional rewarded-ad continue, video icon + `FREE`, when rewarded ads are ready) and a secondary `Give Up` /
   close path. Cube Land's fail screen counts down from 3. Never stack a crowded multi-offer wall inside the rescue popup.
 - Center the lives count text both horizontally and vertically dead-center inside its heart or badge
   container (`anchor(0.5, 0.5)` / visual optical centering verified at phone size).
@@ -75,7 +75,7 @@ the same visual or UX fixes across games.
 - **Why (game goal):** Misaligned buttons, leftover legacy icons, or pointless toggles create immediate
   friction and visual noise during play.
 - Keep buttons crisp, high-contrast, and cleanly centered inside their parent panel with equal left and
-  right margins. When two buttons sit side by side (such as `Continue` + `Quit`, `Continue` + `Retry` or `Claim` + `Watch ad`),
+  right margins. When two buttons sit side by side (such as `Continue` + `Quit`, `Continue` + `Retry` or `Claim` + `CLAIM 2X`),
   center the pair symmetrically inside the panel with zero rightward drift or edge overflow on narrow
   `360 px`–`390 px` phones.
 - **Keep Settings and gameplay chrome strictly actionable:** omit any non-interactive or always-on
@@ -160,7 +160,7 @@ the same visual or UX fixes across games.
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
 | Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
 | Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels; see section 9) |
-| Ads | x2 coins from 11, interstitials from 20: all rules in `skills/game-services/SKILL.md` |
+| Ads | x2 coins from 11, interstitials from 26: all rules in `skills/game-services/SKILL.md` |
 | One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
 | Starting wallet | 1,000 coins and 2 of each booster |
 | Win reward | 30 coins, times 1, 2, 5 or 10 for normal, Hard, Very Hard and the hardest levels |
@@ -209,7 +209,7 @@ the same visual or UX fixes across games.
     the 5 stars one by one (`1 → 2 → 3 → 4 → 5`, step-by-step pop + sparkle glint, with optional chime /
     light haptic on each star via `StudioRateUsPopup`'s `onStarStep`) to motivate a 5-star rating.
   - **Never place a prominent `'Not Now'`, `'Later'`, or `'No Thanks'` secondary button underneath the
-    primary CTA.** Keep the primary conversion CTA (`'Rate Us'`, `'Watch ad'`, `'Buy'`) as the sole focal
+    primary CTA.** Keep the primary conversion CTA (`'Rate Us'`, video icon + `'FREE'`, `'Buy'`) as the sole focal
     button in the CTA zone.
   - **Use a subtle top-right close (`×`) button on the popup frame** (`StudioRateUsPopup` or
     `StudioPopup({ closeStyle: 'subtle' })` / `studioSubtleCloseButton` in `skills/studio-ui-kit/`). Keep
@@ -219,3 +219,23 @@ the same visual or UX fixes across games.
   button should exist at all, and match its visual weight, size, contrast, and position to the player
   behavior the screen is designed to support. Reserve primary thumb-zone prominence and breathing emphasis
   for the positive conversion action; keep opt-out actions quiet and separated from the CTA stack.
+
+## 10. Rewarded-ad buttons
+
+- *Applies when:* any button plays a rewarded ad.
+- *Why (game goal):* the video icon already says an ad plays, so a short reward label stays large enough to read.
+- **Video icon + short reward label.** Never write `Watch ad` or `Watch video` on the button. Put the icon left of the
+  text, or as a corner badge on an icon-only HUD slot. A button that plays no ad never carries the icon.
+
+  | Where | Text beside the video icon | When a button that is free without an ad is in the same popup |
+  |---|---|---|
+  | Continue or revive, next to a coin price | `FREE` | `Play On`, or the reward: `+5 Moves` |
+  | Refill lives | `+1 Life` | `+1 Life` |
+  | Free booster | `FREE` (compact HUD slot: `+1`) | `+1` |
+  | Win coins times 2 | `CLAIM 2X` | `CLAIM 2X` |
+  | Daily or shop gift | `FREE` | the reward: `+50 Coins` |
+  | Any other reward | `+N` and its name: `+1 Spin` | the same |
+
+- When the text is `FREE`, the card names the reward. Show a daily cap as `0/5`, with no words.
+- *Check:* no ad button says `Watch ad`, every ad button shows the video icon, and `FREE` never sits beside a button
+  that is free without an ad.

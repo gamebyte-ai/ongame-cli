@@ -9,18 +9,27 @@
  * - Hard guardrails (No Ads, the starter rules, natural transitions, real vs fake revenue split)
  * - Heartbeat + next-launch exit inference with ad-overlay disambiguation & D1/D3/D7/D30 return attribution
  * - Non-blocking first-launch & event-driven background policy sync with dedupe/coalescing & rollback
- * - Native/web `globalThis.ongameAds` adapter seam
+ * - Native/web `globalThis.ongameAds` adapter seam, and the `globalThis.ongameAdsAdapter` real-adapter
+ *   contract: opened, paid (own amount and currency, also after close), closed (completed or failed)
+ * - Consent: no event and no policy request before the player's analytics answer, both stop when
+ *   analytics is off. The package never asks a consent question of its own.
+ * - No Ads owners: per game, `free` rewards without an ad (daily limit per placement) or `watch` keeps
+ *   rewarded videos
+ * - Pre-SDK players: `importPlayer` passes an already-paid flag, play time and session count
+ * - Store test purchases never count as real revenue
  */
 import config from './ongame-services/config';
 import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-services/confirm';
 import {
   BUILT_IN_NO_ADS_ENTITLEMENTS,
   DAY_MS,
+  DEFAULT_STARTER_LIMITS,
   DEVICE_ID,
   MAX_STARTER_SCALE,
   MAX_STARTER_VALUE,
   MIN_STARTER_SCALE,
   MONETIZATION_SCHEMA_VERSION,
+  NOT_A_WIN_PLACEMENTS,
   STARTER_BLOCK_REASONS,
   clamp,
   countryToTier,
@@ -29,6 +38,7 @@ import {
   dotProduct,
   formatCohortKey,
   isPostAdQuitOutcome,
+  resolveInterstitialRules,
   resolveStarterPolicy,
   round4,
   sigmoid,
@@ -36,9 +46,11 @@ import {
   type AcquisitionChannel,
   type AdExposureFeedbackEvent,
   type AdImpressionFeedbackEvent,
+  type AdRevenueFeedbackEvent,
   type AdOutcomeFeedbackEvent,
   type DecisionFeedbackEvent,
   type FeatureVector,
+  type InterstitialRules,
   type MonetizationFeedbackEvent,
   type MonetizationMode,
   type MonetizationPolicy,
@@ -58,6 +70,8 @@ import {
 } from './ongame-services/monetization-schema';
 
 export type {
+  AdRevenueFeedbackEvent,
+  InterstitialRules,
   MonetizationFeedbackEvent,
   MonetizationMode,
   MonetizationPolicy,
@@ -69,13 +83,45 @@ export type {
   TreatmentArmKind,
 };
 
+/** The player's answer to "may we measure play?", as the analytics package reports it. */
+export type ConsentAnswer = 'granted' | 'denied' | 'unknown';
+
+/** The reports one ad show makes to the SDK. `paid` may arrive after `closed`. */
+export interface AdShowObserver {
+  /** The ad opened on screen. A show that never reports this counts as never opened and pays nothing. */
+  opened: () => void;
+  /** The network paid this show. `amount` and `currency` as reported, never converted. */
+  paid: (revenue: { amount: number; currency: string; network?: string }) => void;
+}
+
+/** How one ad show closed. `failed` never pays the reward. */
+export interface AdShowOutcome {
+  closed: 'completed' | 'failed';
+}
+
+/** A real ad adapter: one show, three reports (`opened`, `paid`, `closed`). Register it as
+ * `globalThis.ongameAdsAdapter`, or pass it as the `adAdapter` option. It wins over the legacy
+ * `globalThis.ongameAds` bridge. */
+export interface RealAdsAdapter {
+  isReal?: boolean;
+  rewardedReady?: (placement?: string) => boolean;
+  interstitialReady?: (placement?: string) => boolean;
+  showRewarded?: (placement: string, observer: AdShowObserver) => Promise<AdShowOutcome>;
+  showInterstitial?: (placement: string, observer: AdShowObserver) => Promise<AdShowOutcome>;
+  privacyOptionsRequired?: () => boolean;
+  showPrivacyOptions?: () => Promise<void>;
+}
+
 export interface AdsMonetizationConfig {
   /** `standard`: the starter rules and the fixed ad spacing decide, the same for every player.
    * `adaptive` (default): the learned policy decides per player and may move the starter numbers per player. */
   mode?: MonetizationMode;
   /** The game's starter rules. A number left out keeps its default. */
   starter?: Partial<StarterPolicy>;
-  /** Adaptive mode: the lowest and highest number one player may get. A number left out has no limit of its own. */
+  /** The game's interstitial rules. A value left out keeps the studio base. No policy can lift them. */
+  interstitial?: Partial<InterstitialRules>;
+  /** Adaptive mode: the lowest and highest number one player may get. The two interstitial numbers left out keep the
+   * studio limits (15 to 40), moved out to hold the game's own number. Another number left out has no limit. */
   starterLimits?: { min?: Partial<StarterPolicy>; max?: Partial<StarterPolicy> };
   platform?: PlatformKind;
   country?: string;
@@ -87,6 +133,12 @@ export interface AdsMonetizationConfig {
   ownerBounds?: OwnerGuardrailBounds;
   /** Extra entitlement ids that remove ads, on top of the built-in ones. */
   noAdsEntitlements?: string[];
+  /** What a No Ads owner gets from a rewarded placement. `free`: the reward without an ad, up to
+   * `noAdsFreeDailyLimit` per placement per day. `watch`: rewarded videos stay. `none` (default):
+   * nothing, as before. Interstitials stay off for an owner under every setting. */
+  noAdsRewarded?: 'none' | 'free' | 'watch';
+  /** Daily free rewards per placement for a No Ads owner under `noAdsRewarded: 'free'`. Default 5. */
+  noAdsFreeDailyLimit?: number;
 }
 
 export interface AdsConfig {
@@ -110,6 +162,8 @@ export interface AdShowResult {
   ecpmUsd?: number;
   network?: string;
   currency?: string;
+  /** Ad income as the adapter reported it, in its own currency. Never converted. */
+  revenue?: { amount: number; currency: string };
   revenueSource?: RevenueSource;
 }
 
@@ -172,7 +226,12 @@ export type GuardrailBlockReason =
   | 'session_warmup'
   | 'non_natural_transition'
   | 'cooldown'
-  | 'daily_cap';
+  | 'daily_cap'
+  | 'payer'
+  | 'first_session'
+  | 'session_wins'
+  | 'not_a_win'
+  | 'wins_between';
 
 export interface MonetizationDecision {
   decisionId: string;
@@ -229,6 +288,10 @@ export interface AdaptiveMonetizationOptions {
   platform?: PlatformKind;
   country?: string;
   acquisitionChannel?: AcquisitionChannel;
+  /** Where the player's analytics answer comes from. Default: the analytics package's seam
+   * (`ongameTelemetry.consent()`, then a pre-start `__ongameConsent` false). `unknown` and `denied`
+   * send no event and make no policy request. */
+  consent?: () => ConsentAnswer;
 }
 
 interface ArmAssignment {
@@ -289,6 +352,12 @@ interface StoredMonetizationState {
   interstitialCountToday: number;
   totalInterstitials: number;
   lastInterstitialAt: number | null;
+  /** The last ad of either format. */
+  lastAdAt: number | null;
+  /** Sessions as the interstitial rules count them: a start, or a return after a long break. */
+  playSessions: number;
+  winsSinceInterstitial: number;
+  lastAttemptWon: boolean;
   postAdObservations: number;
   postAdQuits: number;
   postAdResumes: number;
@@ -307,6 +376,9 @@ interface StoredMonetizationState {
   claimedTransactionIds: string[];
   emittedEventIds: string[];
   rulesLog: RulesChange[];
+  /** UTC day of the free-reward counters, and how many free rewards a No Ads owner took per placement that day. */
+  freeRewardDay: number;
+  freeRewardsToday: Record<string, number>;
 }
 
 const OVERLAY_DISMISS_GRACE_MS = 1_500;
@@ -316,11 +388,21 @@ const MAX_FEEDBACK_QUEUE = 500;
 const MAX_RULES_LOG = 30;
 /** A longer gap between two SDK calls is a break, not play. A chosen value, not measured. */
 const PLAY_TIME_MAX_GAP_MS = 10 * 60_000;
+/** A return after this long in the background is a new session for the interstitial rules. A chosen value. */
+const NEW_SESSION_AWAY_MS = 30 * 60_000;
 /** Interstitials an engaged player sees per day. The churn model predicts churn over the whole policy
  * horizon, so one ad carries only its share of that cost: 1 / (horizonDays * this). */
 const EXPECTED_ADS_PER_DAY = 5;
+/** Free rewards a No Ads owner gets per placement per day under `noAdsRewarded: 'free'`. */
+const DEFAULT_NO_ADS_FREE_DAILY_LIMIT = 5;
+/** What the starting model gives a player who wins about 4 levels in 5. Dividing by it leaves that player on the game's
+ * own numbers. From a simulation of the starting model, not from players. */
+const TYPICAL_CAUTION = 0.93;
 /** Empty, or only zeros and hyphens: the device gave no id. */
 const NO_DEVICE_ID = /^[0-]*$/;
+
+/** The lower of two daily limits. Null is no limit. */
+const lowestCap = (a: number | null, b: number | null): number | null => (a === null ? b : b === null ? a : Math.min(a, b));
 
 const safeLog1p = (v: number): number => Math.log1p(Math.max(0, v));
 
@@ -348,6 +430,29 @@ function defaultTrackEmitter(name: string, meta: Record<string, string | number 
     g.ongameTelemetry?.track?.(name, meta);
   } catch {
     /* analytics must never break the game */
+  }
+}
+
+/** The player's analytics answer, read the way the analytics package reports it. No answer yet is
+ * `unknown`: nothing is sent. This package adds no consent question of its own. */
+function defaultConsentAnswer(): ConsentAnswer {
+  try {
+    const telemetry = (globalThis as { ongameTelemetry?: { consent?: () => ConsentAnswer } }).ongameTelemetry;
+    const answer = telemetry?.consent?.();
+    if (answer === 'granted' || answer === 'denied') return answer;
+    // A saved "off" applied before the analytics SDK started.
+    if ((globalThis as { __ongameConsent?: false }).__ongameConsent === false) return 'denied';
+  } catch {
+    /* fall through */
+  }
+  return 'unknown';
+}
+
+function getGlobalAdsAdapter(): RealAdsAdapter | null {
+  try {
+    return (globalThis as { ongameAdsAdapter?: RealAdsAdapter }).ongameAdsAdapter ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -384,20 +489,35 @@ export function createAdaptiveMonetization(
   const monCfg = settings.monetization ?? {};
   const mode: MonetizationMode = monCfg.mode === 'standard' ? 'standard' : 'adaptive';
   const starter = resolveStarterPolicy(monCfg.starter);
-  const starterLimit = (all: number, own?: Partial<StarterPolicy>): StarterPolicy => resolveStarterPolicy(own, {
-    adFreeLevels: all,
-    noAdsOfferFreeLevels: all,
-    interstitialFreeLevels: all,
-    interstitialFreeMinutes: all,
-  });
-  const starterMin = starterLimit(0, monCfg.starterLimits?.min);
-  const starterMax = starterLimit(MAX_STARTER_VALUE, monCfg.starterLimits?.max);
+  const interstitialRules = resolveInterstitialRules(monCfg.interstitial);
+  const starterLimit = (all: number, side: 'min' | 'max'): StarterPolicy => {
+    const studio = DEFAULT_STARTER_LIMITS[side];
+    const levels = Math[side](studio.interstitialFreeLevels, starter.interstitialFreeLevels);
+    const minutes = Math[side](studio.interstitialFreeMinutes, starter.interstitialFreeMinutes);
+    return resolveStarterPolicy(monCfg.starterLimits?.[side], {
+      adFreeLevels: all,
+      noAdsOfferFreeLevels: all,
+      interstitialFreeLevels: levels,
+      interstitialFreeMinutes: minutes,
+    });
+  };
+  const starterMin = starterLimit(0, 'min');
+  const starterMax = starterLimit(MAX_STARTER_VALUE, 'max');
   const platform: PlatformKind = options.platform ?? monCfg.platform ?? detectDefaultPlatform();
   const country: string | undefined = options.country ?? monCfg.country;
   const acquisitionChannel: AcquisitionChannel = options.acquisitionChannel ?? monCfg.acquisitionChannel ?? 'unknown';
   const ownerBounds: OwnerGuardrailBounds = {
     gameId: settings.gameId,
     ...(monCfg.ownerBounds ?? {}),
+  };
+  const noAdsRewarded = monCfg.noAdsRewarded ?? 'none';
+  const noAdsFreeDailyLimit = monCfg.noAdsFreeDailyLimit ?? DEFAULT_NO_ADS_FREE_DAILY_LIMIT;
+  const consentAnswer = (): ConsentAnswer => {
+    try {
+      return options.consent?.() ?? defaultConsentAnswer();
+    } catch {
+      return 'unknown';
+    }
   };
 
   const storageKey = `ongame:${settings.gameId}:${settings.storageNamespace}:monetization`;
@@ -411,6 +531,8 @@ export function createAdaptiveMonetization(
   let playClockAt = sessionStartedAt;
   /** True from `onAppBackground` to the return. A timer may still send heartbeats there, and that time is not play time. */
   let inBackground = false;
+  let backgroundSince: number | null = null;
+  let sessionWins = 0;
   let sessionInterstitialCount = 0;
   let sessionPolicyRequests = 0;
   let adOverlayActive = false;
@@ -484,6 +606,10 @@ export function createAdaptiveMonetization(
       interstitialCountToday: 0,
       totalInterstitials: 0,
       lastInterstitialAt: null,
+      lastAdAt: null,
+      playSessions: 0,
+      winsSinceInterstitial: 0,
+      lastAttemptWon: false,
       postAdObservations: 0,
       postAdQuits: 0,
       postAdResumes: 0,
@@ -500,6 +626,8 @@ export function createAdaptiveMonetization(
       claimedTransactionIds: [],
       emittedEventIds: [],
       rulesLog: [],
+      freeRewardDay: today,
+      freeRewardsToday: {},
     };
   }
 
@@ -531,7 +659,14 @@ export function createAdaptiveMonetization(
         saveState(cachedState);
         return cachedState;
       }
-      cachedState = { ...freshState(), ...parsed };
+      cachedState = {
+        ...freshState(),
+        // A save from before the interstitial rules: its player is no newcomer.
+        playSessions: parsed.sessionsCount ?? 0,
+        winsSinceInterstitial: parsed.wins ?? 0,
+        lastAdAt: parsed.lastInterstitialAt ?? null,
+        ...parsed,
+      };
       syncDedupSets(cachedState);
       return cachedState;
     } catch {
@@ -674,8 +809,11 @@ export function createAdaptiveMonetization(
     if (feedbackQueue.length > MAX_FEEDBACK_QUEUE) feedbackQueue.splice(0, feedbackQueue.length - MAX_FEEDBACK_QUEUE);
   }
 
-  function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): void {
-    if (emittedEventSet.has(event.eventId)) return;
+  /** Queues and tracks one event. False when the player has not answered consent, or analytics is
+   * off, or the event went out before: nothing is sent and nothing is marked as sent. */
+  function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): boolean {
+    if (consentAnswer() !== 'granted') return false;
+    if (emittedEventSet.has(event.eventId)) return false;
     emittedEventSet.add(event.eventId);
     state.emittedEventIds.push(event.eventId);
     feedbackQueue.push(event);
@@ -702,6 +840,15 @@ export function createAdaptiveMonetization(
           place: event.placement,
           rev_src: event.revenueSource,
         });
+      } else if (event.type === 'ad_revenue') {
+        track('design:ad_revenue', {
+          place: event.placement,
+          fmt: event.format,
+          amt: event.amount,
+          cur: event.currency,
+          ...(event.network ? { net: event.network } : {}),
+          rev_src: event.revenueSource,
+        });
       } else if (event.type === 'return_observation') {
         track('design:monetization_return', {
           day: event.dayBucket,
@@ -713,6 +860,7 @@ export function createAdaptiveMonetization(
     } catch {
       /* never break game */
     }
+    return true;
   }
 
   function activatePolicy(state: StoredMonetizationState, candidate: MonetizationPolicy): void {
@@ -939,8 +1087,6 @@ export function createAdaptiveMonetization(
   function selectArm(
     policy: MonetizationPolicy,
     state: StoredMonetizationState,
-    features: FeatureVector,
-    estimates: MonetizationEstimates,
   ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
     const arms = policy.experiment.arms;
     // Standard mode runs no experiment: every player gets the plain first arm.
@@ -953,7 +1099,7 @@ export function createAdaptiveMonetization(
       : undefined;
     if (kept && keptArm) return { treatment: kept.treatment, arm: keptArm, propensity: kept.propensity };
 
-    const drawn = drawArm(policy, state, features, estimates);
+    const drawn = drawArm(policy, state);
     state.armAssignment = {
       policyId: policy.policyId,
       policyRevision: policy.revision,
@@ -967,8 +1113,6 @@ export function createAdaptiveMonetization(
   function drawArm(
     policy: MonetizationPolicy,
     state: StoredMonetizationState,
-    features: FeatureVector,
-    estimates: MonetizationEstimates,
   ): { treatment: TreatmentArmKind; arm: PolicyArm; propensity: number } {
     const arms = policy.experiment.arms;
     const baselineArm = arms[0];
@@ -980,20 +1124,9 @@ export function createAdaptiveMonetization(
         propensity: round4(Math.max(0.001, policy.experiment.holdoutRate)),
       };
     }
-    // The arm exploit would pick: the one with the best expected adjusted net LTV utility for this player.
-    const costs = perAdCosts(policy, features, estimates);
-    let bestArm = baselineArm;
-    let bestScore = -Infinity;
-    for (const arm of arms) {
-      const score =
-        estimates.expectedAdRevenueUsd * policy.objective.iaaWeight * arm.pacingScale -
-        costs.churnUsd * Math.pow(arm.pacingScale, 1.35) -
-        costs.payerUsd * Math.max(0.2, arm.pacingScale - arm.iapBoost * 0.5);
-      if (score > bestScore) {
-        bestScore = score;
-        bestArm = arm;
-      }
-    }
+    // The learned group plays the policy's own plain arm. The variants are for `explore`, and the learning loop moves
+    // the policy toward the one that won. An untrained model picked the ad-heavy variant for every player, so nobody
+    // outside the comparison group got the game's own numbers.
     const nonHoldoutMass = Math.max(0.01, 1 - policy.experiment.holdoutRate);
     const exploreProb = arms.length > 1 ? clamp(policy.experiment.explorationRate / nonHoldoutMass, 0, 0.9) : 0;
     // The logged chance is that of this draw of this arm. The 2 draws of one arm are 2 treatments:
@@ -1002,18 +1135,18 @@ export function createAdaptiveMonetization(
       const arm = arms[Math.floor(random() * arms.length)];
       return { treatment: 'explore', arm, propensity: round4(Math.max(0.001, (nonHoldoutMass * exploreProb) / arms.length)) };
     }
-    return { treatment: 'exploit', arm: bestArm, propensity: round4(nonHoldoutMass * (1 - exploreProb)) };
+    return { treatment: 'exploit', arm: baselineArm, propensity: round4(nonHoldoutMass * (1 - exploreProb)) };
   }
 
-  /** How careful the policy is with one player: above 1 when ads may drive them away or they are a likely payer,
-   * below 1 when they tolerate ads. */
+  /** How careful the policy is with one player: 1 for a typical one, above 1 when ads may drive them away or they are
+   * a likely payer, below 1 when they tolerate ads. */
   function playerCaution(policy: MonetizationPolicy, estimates: MonetizationEstimates): number {
     // High tolerance + strong ad revenue shrinks cooldown (no arbitrary low fixed ceiling);
     // churn sensitivity or IAP payer value stretches cooldown.
     const toleranceFactor = Math.max(0, 0.12 - estimates.adInducedChurnDelta) * 4 * policy.pacing.highToleranceBoost;
     const churnStretch = estimates.adInducedChurnDelta * 5 * policy.objective.churnPenalty;
     const payerStretch = estimates.iapPropensity * policy.pacing.payerProtectionStrength * policy.objective.iapWeight;
-    return clamp((1 + churnStretch + payerStretch) / (1 + toleranceFactor), 0.25, 4.0);
+    return clamp((1 + churnStretch + payerStretch) / (1 + toleranceFactor) / TYPICAL_CAUTION, 0.25, 4.0);
   }
 
   function computeDynamicCooldownMs(
@@ -1068,7 +1201,7 @@ export function createAdaptiveMonetization(
     const policy = resolveCohortPolicy(state);
     const { features, sampleCount } = extractFeatures(state);
     const estimates = scoreEstimates(policy, features, sampleCount);
-    const { treatment, arm, propensity } = selectArm(policy, state, features, estimates);
+    const { treatment, arm, propensity } = selectArm(policy, state);
     // The rules the policy gives this player. The comparison group keeps the game's own rules, so a policy
     // cannot move the side it is measured against.
     const assigned = treatment === 'holdout' ? gameRules : policy;
@@ -1085,13 +1218,14 @@ export function createAdaptiveMonetization(
     // Only the rules in force move the offer. Under a shadow policy and in the comparison group those are the game's
     // own rules, which carry no such level.
     const own = withEarlierNoAdsOffer(scaleStarter(factor), live.guardrails.noAdsFirstLevel);
-    // The rule that keeps rewarded ads off for this player now: No Ads or the player's ad-free levels.
-    const rewardedBlock: GuardrailBlockReason | undefined = hasNoAds()
-      ? 'no_ads'
-      : withinStarterLevels(state, own.adFreeLevels) ? 'starter_ad_free' : undefined;
-    // The rule that keeps interstitials off: the same, or the player's starter numbers for interstitials.
-    const ruleBlock: GuardrailBlockReason | undefined =
-      rewardedBlock ?? (interstitialFree(state, own) ? 'starter_interstitial' : undefined);
+    const starterAdFree = withinStarterLevels(state, own.adFreeLevels);
+    // The rule that keeps rewarded ads off for this player now. A No Ads owner keeps the rewarded button
+    // where the game chose `free` rewards or `watch`; `none` (the default) keeps today's behavior.
+    const owner = hasNoAds();
+    const adBlock: GuardrailBlockReason | undefined = owner ? 'no_ads' : starterAdFree ? 'starter_ad_free' : undefined;
+    const rewardedBlock = owner && noAdsRewarded !== 'none' ? undefined : adBlock;
+    // The rule that keeps interstitials off. No Ads stops interstitials under every setting.
+    const ruleBlock: GuardrailBlockReason | undefined = adBlock ?? (interstitialFree(state, own) ? 'starter_interstitial' : undefined);
     return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock, rewardedBlock };
   }
 
@@ -1124,6 +1258,28 @@ export function createAdaptiveMonetization(
     if (!last || rules(last) !== rules(line)) state.rulesLog.push(line);
   }
 
+  /** Wins the player needs between two interstitials now. It moves with the player's own ad gap, so one learned number
+   * paces both. The gap stays inside the game's limits here, whatever limits a policy names. */
+  function winsNeeded(state: StoredMonetizationState, cooldownMs: number): number {
+    const step = interstitialRules.winsBetween.filter((s) => s.fromLevel <= state.level).pop();
+    if (!step) return 0;
+    const g = gameRules.guardrails;
+    const gap = clamp(cooldownMs, g.minInterstitialCooldownMs, g.maxInterstitialCooldownMs);
+    return Math.max(1, Math.round((step.wins * gap) / gameRules.pacing.baseInterstitialCooldownMs));
+  }
+
+  /** The game's own interstitial rule that stops an ad now. The same under every policy and in every group. */
+  function gameBlock(state: StoredMonetizationState, placement: string, cooldownMs: number): GuardrailBlockReason | undefined {
+    const r = interstitialRules;
+    if (r.payersFree && state.realPurchaseCount > 0) return 'payer';
+    if (r.firstSessionFree && state.playSessions <= 1) return 'first_session';
+    if (r.afterWinOnly && (NOT_A_WIN_PLACEMENTS.has(placement) || !state.lastAttemptWon)) return 'not_a_win';
+    if (sessionWins <= r.sessionFreeWins && r.sessionFreeWins > 0) return 'session_wins';
+    if (r.maxPerDay !== null && state.interstitialCountToday >= r.maxPerDay) return 'daily_cap';
+    if (state.winsSinceInterstitial < winsNeeded(state, cooldownMs)) return 'wins_between';
+    return undefined;
+  }
+
   /** The first pacing rule of `rules` that stops an interstitial now, with `cooldownMs` between two ads. */
   function pacingBlock(
     state: StoredMonetizationState,
@@ -1136,8 +1292,9 @@ export function createAdaptiveMonetization(
     if (!g.naturalTransitions.includes(placement)) return 'non_natural_transition';
     if (t - sessionStartedAt < g.sessionWarmupMs) return 'session_warmup';
     if (g.maxDailyInterstitials !== null && state.interstitialCountToday >= g.maxDailyInterstitials) return 'daily_cap';
-    if (state.lastInterstitialAt !== null && t - state.lastInterstitialAt < cooldownMs) return 'cooldown';
-    return undefined;
+    const gap = Math.max(cooldownMs, gameRules.guardrails.minInterstitialCooldownMs);
+    if (state.lastAdAt !== null && t - state.lastAdAt < gap) return 'cooldown';
+    return gameBlock(state, placement, cooldownMs);
   }
 
   function evaluateInterstitial(placement: string): MonetizationDecision {
@@ -1217,7 +1374,80 @@ export function createAdaptiveMonetization(
     if (rewardedBlock) return false;
     const cap = live.guardrails.rewardedDailyCap;
     if (cap && state.level >= cap.fromLevel && watchedToday >= cap.count) return false;
-    return state.level >= rewardedMinLevel(live, placement);
+    if (state.level < rewardedMinLevel(live, placement)) return false;
+    // An owner reaches this line under `free` or `watch`; only `free` has a daily limit.
+    return !(noAdsRewarded === 'free' && hasNoAds()) || freeRewardsLeft(state, placement) > 0;
+  }
+
+  /** Starts a new free-reward day when the UTC day changed. */
+  function rolloverFreeRewardDay(state: StoredMonetizationState, t: number): void {
+    const today = dayBucket(t);
+    if (state.freeRewardDay !== today) {
+      state.freeRewardDay = today;
+      state.freeRewardsToday = {};
+    }
+  }
+
+  /** Free rewards a No Ads owner may still take at this placement today. */
+  function freeRewardsLeft(state: StoredMonetizationState, placement: string): number {
+    rolloverFreeRewardDay(state, now());
+    return Math.max(0, noAdsFreeDailyLimit - (state.freeRewardsToday[placement] ?? 0));
+  }
+
+  /** True while this placement's reward comes free, without an ad, for a No Ads owner. */
+  function rewardedFreeForOwner(placement: string): boolean {
+    if (noAdsRewarded !== 'free' || !hasNoAds()) return false;
+    return freeRewardsLeft(loadState(), placement) > 0;
+  }
+
+  /** Takes one free reward for a No Ads owner. The game grants the reward itself when
+   * `showRewarded` resolves true; this counts it against the per-placement daily limit. */
+  function recordFreeReward(placement: string): void {
+    const state = loadState();
+    rolloverFreeRewardDay(state, now());
+    state.freeRewardsToday[placement] = (state.freeRewardsToday[placement] ?? 0) + 1;
+    saveState(state);
+  }
+
+  /** For a player who had the game before this SDK: pass what the game knows, once, at start.
+   * `paid` marks the player as a real payer without inventing an amount or a date. `playTimeMs` and
+   * `sessionsCount` from before keep the starter and first-session rules from treating them as a
+   * newcomer. Each number only raises what the SDK counted; calling it again changes nothing. */
+  function importPlayer(history: { paid?: boolean; playTimeMs?: number; sessionsCount?: number }): void {
+    const state = loadState();
+    const whole = (value?: number) => Number.isFinite(value) ? Math.max(0, Math.floor(value!)) : 0;
+    if (history.paid === true) state.realPurchaseCount = Math.max(state.realPurchaseCount, 1);
+    state.playTimeMs = Math.max(state.playTimeMs, whole(history.playTimeMs));
+    state.sessionsCount = Math.max(state.sessionsCount, whole(history.sessionsCount));
+    state.playSessions = Math.max(state.playSessions, whole(history.sessionsCount));
+    saveState(state);
+  }
+
+  /** Ad income as the network reported it, in its own currency, never converted. A paid report may
+   * arrive after the ad closed; it is recorded whenever it arrives. */
+  function recordAdRevenue(report: {
+    placement: string;
+    format: 'interstitial' | 'rewarded';
+    amount: number;
+    currency: string;
+    network?: string;
+    revenueSource?: RevenueSource;
+  }): void {
+    const state = loadState();
+    const t = now();
+    const amount = Math.max(0, Number.isFinite(report.amount) ? report.amount : 0);
+    const event: AdRevenueFeedbackEvent = {
+      eventId: makeId('rev', now, random, ++seq),
+      type: 'ad_revenue',
+      ...eventMeta(state, t),
+      placement: report.placement,
+      format: report.format,
+      amount: round4(amount),
+      currency: report.currency,
+      ...(report.network ? { network: report.network } : {}),
+      revenueSource: report.revenueSource ?? 'real',
+    };
+    if (emitFeedback(state, event)) saveState(state);
   }
 
   function evaluateRewarded(placement: string): MonetizationDecision {
@@ -1356,8 +1586,6 @@ export function createAdaptiveMonetization(
     const attr = state.lastAttribution;
     for (const dayBucketValue of buckets) {
       if (daysSinceInstall >= dayBucketValue && !state.emittedReturnDays.includes(dayBucketValue)) {
-        reported = true;
-        state.emittedReturnDays.push(dayBucketValue);
         const event: ReturnObservationFeedbackEvent = {
           eventId: `ret_${state.installId}_d${dayBucketValue}`,
           type: 'return_observation',
@@ -1376,7 +1604,11 @@ export function createAdaptiveMonetization(
             : {}),
           avgDailyAdDose: round4(avgDailyAdDose),
         };
-        emitFeedback(state, event);
+        // The day is marked only when the event went out: an answer that comes later still reports it.
+        if (emitFeedback(state, event)) {
+          reported = true;
+          state.emittedReturnDays.push(dayBucketValue);
+        }
       }
     }
     return reported;
@@ -1426,8 +1658,10 @@ export function createAdaptiveMonetization(
     };
   }
 
-  /** Standard mode plays the game's own rules, so it never asks for a learned policy. */
+  /** Standard mode plays the game's own rules, so it never asks for a learned policy. No policy request
+   * goes out before the player's consent answer, and none while analytics is off. */
   function requestPolicySync(trigger: PolicyTrigger, opts: { force?: boolean } = {}): Promise<MonetizationPolicy | null> {
+    if (consentAnswer() !== 'granted') return Promise.resolve(null);
     if (mode === 'standard') return Promise.resolve(null);
     if (!options.policyFetcher && !monCfg.policyEndpoint) return Promise.resolve(null);
     if (inFlightPolicySync) return inFlightPolicySync;
@@ -1502,6 +1736,9 @@ export function createAdaptiveMonetization(
     sessionStartedAt = t;
     playClockAt = t;
     inBackground = false;
+    backgroundSince = null;
+    state.playSessions += 1;
+    sessionWins = 0;
     sessionInterstitialCount = 0;
     sessionPolicyRequests = 0;
     adOverlayActive = false;
@@ -1583,6 +1820,7 @@ export function createAdaptiveMonetization(
     }
     // Saved every time: the phone may end the game in the background, and the play time must survive.
     saveState(state);
+    if (!inBackground) backgroundSince = t;
     inBackground = true;
   }
 
@@ -1591,8 +1829,15 @@ export function createAdaptiveMonetization(
     // Time in the background is not play time, during an ad too.
     inBackground = false;
     playClockAt = t;
+    const awaySince = backgroundSince;
+    backgroundSince = null;
     if (adOverlayActive) return;
     const state = loadState();
+    if (awaySince !== null && t - awaySince >= NEW_SESSION_AWAY_MS) {
+      state.playSessions += 1;
+      sessionWins = 0;
+      saveState(state);
+    }
     // A guess, not measured: phones may keep the app in memory overnight, so a resume can be a return.
     if (state.sessionsCount > 0 && checkDelayedReturnMilestones(state, t)) saveState(state);
     if (!state.pendingExposure || state.pendingExposure.backgroundedAt === null) return;
@@ -1647,8 +1892,11 @@ export function createAdaptiveMonetization(
     const state = loadState();
     state.level = Math.max(state.level, Math.floor(attempt.level));
     state.levelsPlayed += 1;
+    state.lastAttemptWon = attempt.result === 'complete';
     if (attempt.result === 'complete') {
       state.wins += 1;
+      state.winsSinceInterstitial += 1;
+      sessionWins += 1;
       state.consecutiveFails = 0;
     } else if (attempt.result === 'fail') {
       state.fails += 1;
@@ -1674,6 +1922,8 @@ export function createAdaptiveMonetization(
     revenueUsd: number;
     currency?: string;
     revenueSource: RevenueSource;
+    /** A store test or sandbox purchase. It never counts as real revenue, whatever its source says. */
+    test?: boolean;
   }): { deduplicated: boolean } {
     const state = loadState();
     if (claimedTxSet.has(purchase.transactionId)) {
@@ -1683,8 +1933,10 @@ export function createAdaptiveMonetization(
     state.claimedTransactionIds.push(purchase.transactionId);
     const t = now();
     const safeRev = Math.max(0, Number.isFinite(purchase.revenueUsd) ? purchase.revenueUsd : 0);
-    // Strictly separate real vs fake revenue: only real purchases update payer/RFM features
-    if (purchase.revenueSource === 'real') {
+    // A test purchase is never real revenue. Strictly separate real vs fake: only real purchases
+    // update payer/RFM features.
+    const source: RevenueSource = purchase.test === true ? 'fake' : purchase.revenueSource;
+    if (source === 'real') {
       state.realPurchaseCount += 1;
       state.realSpendUsd += safeRev;
       state.lastRealPurchaseAt = t;
@@ -1700,14 +1952,15 @@ export function createAdaptiveMonetization(
       sku: purchase.sku,
       productKind: purchase.productKind,
       ...(purchase.entitlement ? { entitlement: purchase.entitlement } : {}),
-      revenueSource: purchase.revenueSource,
+      revenueSource: source,
       revenueUsd: safeRev,
       currency: purchase.currency ?? 'USD',
+      ...(purchase.test === true ? { test: true } : {}),
       ...state.lastAttribution,
     };
     emitFeedback(state, event);
     saveState(state);
-    if (purchase.revenueSource === 'real' && activePolicy.reevaluation.onPurchaseChange) {
+    if (source === 'real' && activePolicy.reevaluation.onPurchaseChange) {
       void requestPolicySync('purchase_change');
     }
     return { deduplicated: false };
@@ -1757,7 +2010,9 @@ export function createAdaptiveMonetization(
       propensity: params.decision.propensity,
     };
 
+    if (params.result.shown) state.lastAdAt = t;
     if (params.format === 'interstitial' && params.result.shown) {
+      state.winsSinceInterstitial = 0;
       rolloverInterstitialDay(state, t);
       state.interstitialCountToday += 1;
       state.totalInterstitials += 1;
@@ -1801,17 +2056,29 @@ export function createAdaptiveMonetization(
     emitFeedback(state, exposureEvent);
 
     if (params.result.shown) {
-      const revenueUsd = typeof params.result.revenueUsd === 'number' && Number.isFinite(params.result.revenueUsd) && params.result.revenueUsd >= 0
+      // Ad income the adapter reported in its own currency, never converted. Only a USD report fills
+      // `revenueUsd`; no rate is invented on the device.
+      const pair = params.result.revenue
+        && Number.isFinite(params.result.revenue.amount)
+        && typeof params.result.revenue.currency === 'string'
+        ? params.result.revenue
+        : null;
+      // The legacy USD fields, used only when the adapter reported no currency pair.
+      const legacyUsd = typeof params.result.revenueUsd === 'number' && Number.isFinite(params.result.revenueUsd) && params.result.revenueUsd >= 0
         ? params.result.revenueUsd
         : (revenueSource === 'real' && typeof params.result.ecpmUsd === 'number' ? params.result.ecpmUsd / 1000 : 0);
+      const revenueUsd = pair
+        ? (pair.currency === 'USD' ? Math.max(0, pair.amount) : 0)
+        : legacyUsd;
       const impressionEvent: AdImpressionFeedbackEvent = {
         eventId: `imp_${exposureId}`,
         type: 'ad_impression',
         ...baseMeta,
         revenueUsd: round4(revenueUsd),
+        ...(pair ? { revenueAmount: round4(Math.max(0, pair.amount)), revenueCurrency: pair.currency } : {}),
         ...(params.result.ecpmUsd !== undefined ? { ecpmUsd: params.result.ecpmUsd } : {}),
         ...(params.result.network ? { network: params.result.network } : {}),
-        currency: params.result.currency ?? 'USD',
+        currency: pair ? pair.currency : (params.result.currency ?? 'USD'),
       };
       emitFeedback(state, impressionEvent);
     }
@@ -1821,6 +2088,8 @@ export function createAdaptiveMonetization(
 
   async function flushFeedback(): Promise<MonetizationFeedbackEvent[]> {
     if (!feedbackQueue.length) return [];
+    // Analytics off stops the flow of events out too: the batch waits for a later yes.
+    if (consentAnswer() !== 'granted') return [];
     const batch = feedbackQueue.splice(0, feedbackQueue.length);
     try {
       await options.feedbackSink?.(batch);
@@ -1885,7 +2154,11 @@ export function createAdaptiveMonetization(
         ...(ctx.ruleBlock ? { blockedBy: ctx.ruleBlock } : {}),
         shownToday: state.interstitialCountToday,
         shownTotal: state.totalInterstitials,
-        dailyCap: ctx.live.guardrails.maxDailyInterstitials,
+        dailyCap: lowestCap(ctx.live.guardrails.maxDailyInterstitials, interstitialRules.maxPerDay),
+        /** The game's own rules, which no policy can lift. */
+        rules: interstitialRules,
+        winsNeeded: winsNeeded(state, ctx.cooldownMs),
+        winsSinceLast: state.winsSinceInterstitial,
       },
       rewarded: {
         /** Set while No Ads or the player's `adFreeLevels` rule keeps rewarded ads off. */
@@ -1919,6 +2192,10 @@ export function createAdaptiveMonetization(
     recordPurchase,
     recordShopEvent,
     recordRewardedOffer,
+    importPlayer,
+    recordAdRevenue,
+    rewardedFreeForOwner,
+    recordFreeReward,
     beginAdOverlay,
     endAdOverlay,
     recordAdShown,
@@ -1959,6 +2236,8 @@ export function createFakeAds(settings: AdsConfig, options: {
   random?: () => number;
   storage?: Storage | null;
   adBridge?: ExternalAdsBridge | null;
+  /** The real ad adapter contract (opened, paid, closed). Wins over `adBridge`. */
+  adAdapter?: RealAdsAdapter | null;
   monetization?: AdaptiveMonetizationOptions;
 } = {}) {
   const confirm = options.confirm ?? confirmTest;
@@ -1985,6 +2264,67 @@ export function createFakeAds(settings: AdsConfig, options: {
     return getGlobalAdsBridge();
   }
 
+  function resolveAdapter(): RealAdsAdapter | null {
+    if (options.adAdapter !== undefined) return options.adAdapter;
+    return getGlobalAdsAdapter();
+  }
+
+  /** What would show this format, or `null` when nothing can. The adapter wins over the legacy bridge. */
+  function pickSource(format: 'interstitial' | 'rewarded') {
+    const adapter = resolveAdapter();
+    const adapterShow = format === 'rewarded' ? adapter?.showRewarded : adapter?.showInterstitial;
+    if (adapter && adapterShow) {
+      return { adapter, adapterShow, ready: format === 'rewarded' ? adapter.rewardedReady : adapter.interstitialReady };
+    }
+    const bridge = resolveBridge();
+    const bridgeShow = format === 'rewarded' ? bridge?.showRewarded : bridge?.showInterstitial;
+    if (bridge && bridgeShow) {
+      return { bridge, bridgeShow, ready: format === 'rewarded' ? bridge.rewardedReady : bridge.interstitialReady };
+    }
+    return null;
+  }
+
+  /** A source with no ready hook of its own is always ready. */
+  function sourceReady(format: 'interstitial' | 'rewarded', placement?: string): boolean {
+    const source = pickSource(format);
+    return !!source && (source.ready ? source.ready(placement) === true : true);
+  }
+
+  /** One show through whatever can show it: the real adapter reports through its observer, the
+   * legacy bridge through its result object. Returns `null` when no source can show this format;
+   * a throwing bridge show propagates so the caller's catch handles it like a failed show. */
+  async function showThroughSource(
+    format: 'interstitial' | 'rewarded',
+    placement: string,
+  ): Promise<AdShowResult | null> {
+    const picked = pickSource(format);
+    if (!picked) return null;
+    if (picked.adapter) {
+      // A show that throws is a failed show; a show that never reports `opened` never reached the
+      // screen. A `paid` report may arrive after close and is recorded whenever it does.
+      let opened = false;
+      const source: RevenueSource = picked.adapter.isReal === false ? 'fake' : 'real';
+      const observer: AdShowObserver = {
+        opened: () => { opened = true; },
+        paid: ({ amount, currency, network }) => monetization.recordAdRevenue({
+          placement, format, amount, currency, network, revenueSource: source,
+        }),
+      };
+      let outcome: AdShowOutcome | null = null;
+      try {
+        outcome = await picked.adapterShow(placement, observer);
+      } catch {
+        /* a failed show still counts as an exposure with no reward */
+      }
+      monetization.endAdOverlay();
+      return { shown: opened, completed: opened && outcome?.closed === 'completed', revenueSource: source };
+    }
+    const raw = await picked.bridgeShow(placement);
+    const result = normalizeAdResult(raw, picked.bridge.isReal === false ? 'fake' : 'real', format === 'rewarded');
+    monetization.endAdOverlay();
+    return result;
+  }
+
   function watchedToday() {
     try {
       const saved = JSON.parse(dailyStorage.getItem(capKey) ?? 'null');
@@ -2000,16 +2340,15 @@ export function createFakeAds(settings: AdsConfig, options: {
   function rewardedReady(placement?: string) {
     try {
       const { firstLevel, placements, dailyCap } = settings.ads;
+      if (busy || level < (placements?.[placement ?? ''] ?? firstLevel)) return false;
+      // A No Ads owner under `free` takes the reward without an ad, inside the per-placement daily limit.
+      if (monetization.rewardedFreeForOwner(placement ?? '')) return monetization.rewardedUnlocked(placement);
       const watched = watchedToday();
       const capped = !!dailyCap && level >= dailyCap.fromLevel && watched >= dailyCap.count;
-      if (busy || capped || level < (placements?.[placement ?? ''] ?? firstLevel) || now() < nextReward) return false;
+      if (capped || now() < nextReward) return false;
       // The policy in use may ask for a later level or a lower daily limit than the game's config.
       if (!monetization.rewardedUnlocked(placement, watched)) return false;
-      const bridge = resolveBridge();
-      if (bridge && bridge.showRewarded) {
-        return bridge.rewardedReady ? bridge.rewardedReady(placement) === true : true;
-      }
-      return settings.mode === 'fake' && !native();
+      return sourceReady('rewarded', placement) || (settings.mode === 'fake' && !native());
     } catch { return false; }
   }
 
@@ -2033,21 +2372,22 @@ export function createFakeAds(settings: AdsConfig, options: {
     // The decision may put a waiting policy into use, so the ready check comes after it.
     const decision = monetization.evaluateRewarded(placement);
     if (!rewardedReady(placement)) return false;
+    // A No Ads owner under `free` takes the reward without an ad. It is not recorded as an ad.
+    if (monetization.rewardedFreeForOwner(placement)) {
+      monetization.recordFreeReward(placement);
+      return true;
+    }
     busy = true;
     monetization.beginAdOverlay();
     try {
-      const bridge = resolveBridge();
-      if (bridge && bridge.showRewarded) {
-        const raw = await bridge.showRewarded(placement);
-        const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', true);
-        monetization.endAdOverlay();
-        monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
-        if (result.shown && result.completed === true) {
-          recordRewardedSuccess();
-          return true;
-        }
-        return false;
+      const result = await showThroughSource('rewarded', placement);
+      if (result) monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
+      if (result?.shown && result.completed === true) {
+        recordRewardedSuccess();
+        return true;
       }
+      if (result) return false;
+      // Fake mode: an explicit confirmation stands in for the ad, on the web only.
       if (await confirm(`Simulate rewarded ad for ${placement}? Confirm to earn the test reward.`) !== true) return false;
       if (settings.mode !== 'fake' || native()) return false;
       recordRewardedSuccess();
@@ -2070,19 +2410,19 @@ export function createFakeAds(settings: AdsConfig, options: {
   async function showInterstitial(placement: string): Promise<void> {
     if (busy) return;
     const decision = monetization.evaluateInterstitial(placement);
-    const bridge = resolveBridge();
-    if (!bridge || !bridge.showInterstitial) return;
     if (decision.guardrailBlocked) return;
     if (decision.applied && !decision.allow) return;
+    // A source whose ready check throws must not break the game's level change.
     try {
-      // Inside the try: a bridge that throws on the ready check must not break the game's level change.
-      if (bridge.interstitialReady && !bridge.interstitialReady(placement)) return;
-      busy = true;
-      monetization.beginAdOverlay();
-      const raw = await bridge.showInterstitial(placement);
-      const result = normalizeAdResult(raw, bridge.isReal === false ? 'fake' : 'real', false);
-      monetization.endAdOverlay();
-      monetization.recordAdShown({ decision, format: 'interstitial', placement, result });
+      if (!sourceReady('interstitial', placement)) return;
+    } catch {
+      return;
+    }
+    busy = true;
+    monetization.beginAdOverlay();
+    try {
+      const result = await showThroughSource('interstitial', placement);
+      if (result) monetization.recordAdShown({ decision, format: 'interstitial', placement, result });
     } catch {
       /* ad failure must never crash the game */
     } finally {
@@ -2092,11 +2432,18 @@ export function createFakeAds(settings: AdsConfig, options: {
   }
 
   function privacyOptionsRequired() {
+    const adapter = resolveAdapter();
+    if (adapter) return adapter.privacyOptionsRequired?.() ?? false;
     const bridge = resolveBridge();
     return bridge?.privacyOptionsRequired?.() ?? false;
   }
 
   async function showPrivacyOptions(): Promise<void> {
+    const adapter = resolveAdapter();
+    if (adapter) {
+      await adapter.showPrivacyOptions?.();
+      return;
+    }
     const bridge = resolveBridge();
     await bridge?.showPrivacyOptions?.();
   }

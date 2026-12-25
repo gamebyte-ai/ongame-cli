@@ -68,10 +68,10 @@ economy table covering coin rewards and hint prices, and economy simulation pass
 **word-puzzle/7 — Wire the Adaptive Monetization SDK and expose live rules in the Dev tab.** Integrate
 `skills/game-services` (`src/ads.ts` adaptive monetization policy and `src/player-profile.ts`) with
 word-game starter thresholds so No Ads buyers see zero ads (neither interstitial nor rewarded) and every
-rewarded placement says `Watch ad` with its reward. In non-store builds (`MODE !== 'store'`), configure
+rewarded button shows the video icon and its reward (`skills/game-design/ui-ux-standards.md`). In non-store builds (`MODE !== 'store'`), configure
 the studio Dev tab (`skills/dev-panel/SKILL.md` / `STUDIO_DEV_TAB`) to show live adaptive monetization
 rules on clean separate lines for QA verification, and strip it from store builds. *Check:* verify a No
-Ads buyer gets `rewardedReady === false`, every ad button says `Watch ad`, and the Dev tab renders each
+Ads buyer gets `rewardedReady === false`, every ad button shows the video icon and its reward, and the Dev tab renders each
 monetization rule on its own line in preview builds and is absent in store builds.
 
 ## Live ops
