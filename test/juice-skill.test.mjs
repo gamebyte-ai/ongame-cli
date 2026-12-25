@@ -3,7 +3,11 @@
 // purpose, each tier with a scaling rule, no game named, and no word from the tooling that produced it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const skill = read('skills/juice/SKILL.md');
@@ -44,8 +48,8 @@ test('the skill loads by its description', () => {
   }
 });
 
-test('the skill folder holds the text only: no frame, sound or art', () => {
-  assert.deepEqual(readdirSync(new URL('../skills/juice/', import.meta.url)), ['SKILL.md']);
+test('the skill folder holds only the skill, motion tool and license: no frame, sound or art', () => {
+  assert.deepEqual(readdirSync(new URL('../skills/juice/', import.meta.url)).sort(), ['LICENSE', 'SKILL.md', 'motion.py']);
   assert.ok(!/!\[|<img|https?:\/\/|data:/.test(skill), 'no image, link or embedded data');
 });
 
@@ -247,3 +251,62 @@ test('the plugin version and the changelog name the release that carries it', ()
   assert.ok(i > -1, 'the changelog has an entry for 1.7.98');
   assert.ok(changelog.slice(i, changelog.indexOf('\n## ', i + 1)).includes('`skills/juice/SKILL.md`'));
 });
+
+test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT notice', () => {
+  const python = ['python3', 'python'].find(
+    (bin) => spawnSync(bin, ['-c', 'import sys; assert sys.version_info[0] == 3']).status === 0,
+  );
+  assert.ok(python, 'python 3 is available to run motion.py');
+  const script = fileURLToPath(new URL('../skills/juice/motion.py', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'juice-motion-'));
+  const file = join(dir, 'track.json');
+  const run = (data, args = []) => {
+    writeFileSync(file, JSON.stringify(data));
+    const res = spawnSync(python, [script, file, ...args], { encoding: 'utf8' });
+    return { code: res.status, out: res.stdout };
+  };
+
+  try {
+    // Smooth quintic ease passes with no jumps.
+    const smooth = Array.from({ length: 61 }, (_, i) => {
+      const u = i / 60;
+      const s = u * u * u * (u * (u * 6 - 15) + 10);
+      return [s * 100, 0];
+    });
+    const ok = run({ fps: 60, tracks: { piece: smooth } });
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /ok\s+no surprise jumps/);
+
+    // A sudden mid-curve jump fails unless marked in hits.
+    const kink = smooth.map(([x, y], i) => [i >= 30 ? x + 25 : x, y]);
+    const kinkFail = run({ fps: 60, tracks: { piece: kink } });
+    assert.equal(kinkFail.code, 1, kinkFail.out);
+    assert.match(kinkFail.out, /FAIL sudden speed change/);
+    const kinkHit = run({ fps: 60, hits: [0.5], tracks: { piece: kink } });
+    assert.equal(kinkHit.code, 0, kinkHit.out);
+
+    // Contact drift beyond --slide * --size fails.
+    const foot = Array.from({ length: 31 }, (_, i) => [i * 0.2, 0]);
+    const slideFail = run({ fps: 60, tracks: { foot }, contacts: { foot: [[0.0, 0.5]] } }, ['--size', '100']);
+    assert.equal(slideFail.code, 1, slideFail.out);
+    assert.match(slideFail.out, /contact foot 0-0\.5s: FAIL/);
+
+    // --loop passes a smooth periodic orbit and catches an open seam.
+    const orbit = Array.from({ length: 61 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * 50, Math.sin((i / 60) * Math.PI * 2) * 50]);
+    const loopOk = run({ fps: 60, tracks: { orbit } }, ['--loop', '--size', '100']);
+    assert.equal(loopOk.code, 0, loopOk.out);
+    assert.match(loopOk.out, /ok\s+loop seam/);
+    const loopFail = run({ fps: 60, tracks: { orbit: orbit.slice(0, 50) } }, ['--loop', '--size', '100']);
+    assert.equal(loopFail.code, 1, loopFail.out);
+    assert.match(loopFail.out, /FAIL loop seam/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // Weight/timing guidance, optional tool wording, and pinned MIT notice are intact.
+  assert.ok(sections['Motion weight and timing'], 'weight and timing section');
+  assert.ok(sections['Measure animations with `motion.py`'].includes('not a publish gate'));
+  assert.match(read('NOTICE'), /seeconever\/motion-studio.*b9628049fbd71cc316b143e0f7120264e000cf0a/s);
+  assert.match(read('skills/juice/LICENSE'), /Copyright \(c\) 2026 seeconever/);
+});
+

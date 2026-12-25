@@ -198,7 +198,9 @@ returns empty, continue with your own judgment.
 Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juice/motion recipes (burst counts, durations, easings, amplitudes, mobile-safe glow). If it returns empty, continue with your own judgment.
 **Timings and sizes start from `skills/juice/SKILL.md`.** Read it before the first effect. It gives each response in
 milliseconds, measured frame by frame, and says how it grows from a small event to a big one: by adding a layer per
-combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's.
+combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's. It also
+carries motion weight/stagger rules and the optional `skills/juice/motion.py` check to catch sudden speed jumps,
+contact slide and loop seams in sampled position tracks while tuning.
 Apply the [sourced effect rules](../../game-design/visual-quality.md#research-findings-and-their-limits):
 keep evidence labels and device limits, use one effect owner, and check settings, truthful outcomes and the full
 event timeline. The fixed-amplitude rule also overrides magnitude-scaled impact recipes; no hit-stop on matches.
