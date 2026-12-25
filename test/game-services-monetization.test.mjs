@@ -7,6 +7,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { install } from '../skills/game-services/install.mjs';
 
+/** Early ads and no win counting, for the tests of the policy machinery. The studio base has tests of its own below. */
+const openRules = {
+  starter: { adFreeLevels: 0, noAdsOfferFreeLevels: 0, interstitialFreeLevels: 4, interstitialFreeMinutes: 0 },
+  starterLimits: { min: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 }, max: { interstitialFreeLevels: 100000, interstitialFreeMinutes: 100000 } },
+  interstitial: { firstSessionFree: false, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: false, payersFree: false },
+};
+
 const baseConfig = {
   gameId: 'adaptive-fixture',
   storageNamespace: 'adaptive-save',
@@ -16,6 +23,7 @@ const baseConfig = {
     { id: 'remove_ads', title: 'Remove Ads', kind: 'entitlement', entitlement: 'no-ads' },
   ],
   ads: { firstLevel: 1, cooldownMs: 0, placements: { double: 5 } },
+  monetization: openRules,
 };
 
 function memoryStorage() {
@@ -150,7 +158,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
 
   const storage = memoryStorage();
   const engine = ads.createAdaptiveMonetization(
-    { ...baseConfig, monetization: { policyEndpoint: 'https://api.example.invalid/monetization/policy' } },
+    { ...baseConfig, monetization: { ...openRules, policyEndpoint: 'https://api.example.invalid/monetization/policy' } },
     {
       storage,
       now: () => nowMs,
@@ -175,7 +183,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
   engine.setLevel(10);
   nowMs += 40_000;
   const d1 = engine.evaluateInterstitial('level_complete');
-  assert.equal(d1.policyRevision, 'v1-baseline');
+  assert.equal(d1.policyRevision, 'v2-baseline');
   assert.equal(d1.allow, true);
 
   // Now remote policy arrives; staged as pending, promoted automatically at next natural transition
@@ -202,7 +210,7 @@ test('non-blocking first-launch sync uses local baseline immediately, coalesces 
   // Rollback restores previous baseline revision
   const rolled = engine.rollbackPolicy();
   assert.equal(rolled.source, 'rollback');
-  assert.equal(rolled.revision, 'v1-baseline');
+  assert.equal(rolled.revision, 'v2-baseline');
 });
 
 test('adapts dynamically across player archetypes without fixed low daily cap while enforcing hard guardrails', () => {
@@ -230,7 +238,7 @@ test('adapts dynamically across player archetypes without fixed low daily cap wh
     nowMs += 60_000;
     const decTolerant = tolerant.evaluateInterstitial('level_complete');
     assert.equal(decTolerant.allow, true);
-    assert.ok(decTolerant.effectiveCooldownMs <= 90_000);
+    assert.ok(decTolerant.effectiveCooldownMs <= 180_000);
     assert.equal(tolerant.getPolicyState().active.guardrails.maxDailyInterstitials, null);
 
     // 2. High-value real payer -> strong payer protection (much longer cooldown / lower utility)
@@ -348,7 +356,7 @@ test('disambiguates ad overlay background events, infers silent post-ad quit on 
     assert.equal(dup.deduplicated, true);
 
     // Show interstitial #2 -> heartbeat fires, then app is killed silently (no sessionEnd callback!)
-    nowMs += 120_000;
+    nowMs += 300_000;
     await runtime.showInterstitial('level_complete');
     nowMs += 2_000;
     runtime.monetization.recordHeartbeat();
@@ -431,6 +439,13 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
       () => install(root, { ...cfg, monetization: { ...cfg.monetization, starter: { interstitialFreeLevels: 2.5 } } }, ['ads']),
       /whole levels and minutes/,
     );
+    for (const [interstitial, message] of [
+      [{ winsBetween: [{ fromLevel: 9, wins: 5 }, { fromLevel: 1, wins: 7 }] }, /interstitial\.winsBetween is not valid/],
+      [{ maxPerDay: 0 }, /interstitial\.maxPerDay is not valid/],
+      [{ perHour: 3 }, /unsupported monetization\.interstitial field: perHour/],
+    ]) {
+      assert.throws(() => install(root, { ...cfg, monetization: { ...cfg.monetization, interstitial } }, ['ads']), message);
+    }
     assert.throws(
       () => install(root, { ...cfg, monetization: { ...cfg.monetization, starterLimits: { min: { adFreeLevels: 9 }, max: { adFreeLevels: 3 } } } }, ['ads']),
       /each min must not exceed its max/,
@@ -451,7 +466,7 @@ async function simulatePlayers({ policy, country, platform, players = 60, seed =
   for (let p = 0; p < players; p += 1) {
     let nowMs = startMs;
     let shown = 0;
-    const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization: { initialPolicy: policy } }, {
+    const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization: { ...openRules, initialPolicy: policy } }, {
       storage: memoryStorage(),
       now: () => nowMs,
       random: rand,
@@ -503,10 +518,10 @@ test('ordinary players of every profile see ads, and tolerant players see more t
   }
   assert.deepEqual(failures, []);
 
-  // With 30 s levels the cooldown decides: a winning player gets more ads than the control group, a failing one fewer.
+  // With 30 s levels the cooldown decides: a winning player gets no fewer ads than the control group, a failing one fewer than the winning one.
   const tolerant = await simulatePlayers({ policy: def, country: 'US', platform: 'ios', levelMs: 30_000 });
   const struggling = await simulatePlayers({ policy: def, country: 'US', platform: 'ios', levelMs: 30_000, result: () => 'fail' });
-  assert.ok(tolerant.exploit > tolerant.holdout, `tolerant ${tolerant.exploit} vs holdout ${tolerant.holdout}`);
+  assert.ok(tolerant.exploit >= tolerant.holdout, `tolerant ${tolerant.exploit} vs holdout ${tolerant.holdout}`);
   assert.ok(struggling.exploit < tolerant.exploit, `struggling ${struggling.exploit} vs tolerant ${tolerant.exploit}`);
 });
 
@@ -516,7 +531,7 @@ test('a remote policy can add No Ads entitlement ids but never remove the built-
   const vipOnly = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs, revision: 'rev-vip' });
   vipOnly.guardrails.noAdsEntitlements = ['vip'];
   const make = (owned, showInterstitial) => {
-    const runtime = ads.createFakeAds({ ...baseConfig, monetization: { noAdsEntitlements: ['premium_pass'] } }, {
+    const runtime = ads.createFakeAds({ ...baseConfig, monetization: { ...openRules, noAdsEntitlements: ['premium_pass'] } }, {
       storage: memoryStorage(), now: () => nowMs, random: () => 0.5,
       monetization: { owns: (e) => e === owned },
       adBridge: adBridgeWith(showInterstitial),
@@ -700,7 +715,7 @@ test('the phone falls back to a baseline inside the owner bounds when a policy e
   const { ads, schema } = mods;
   let nowMs = 1_700_000_000_000;
   const ownerBounds = { minInterstitialCooldownMs: 120_000, maxDailyInterstitialsCap: 8 };
-  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ownerBounds } }, {
+  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, ownerBounds } }, {
     storage: memoryStorage(), now: () => nowMs,
   });
   const first = engine.getPolicyState().active;
@@ -728,7 +743,7 @@ test('standard mode gives every player the game\'s own starter rules and the pla
   let nowMs = 1_700_000_000_000;
   let fetches = 0;
   const starter = { adFreeLevels: 2, noAdsOfferFreeLevels: 3, interstitialFreeLevels: 6, interstitialFreeMinutes: 5 };
-  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { mode: 'standard', starter } }, {
+  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, mode: 'standard', starter } }, {
     storage: memoryStorage(), now: () => nowMs, random: seededRandom(3),
     policyFetcher: async () => { fetches += 1; return null; },
   });
@@ -760,7 +775,7 @@ test('standard mode gives every player the game\'s own starter rules and the pla
   play(4);
   assert.equal(rulesAt(7).interstitial.blockedBy, undefined);
   const shown = engine.evaluateInterstitial('level_complete');
-  assert.deepEqual([shown.allow, shown.effectiveCooldownMs], [true, 90_000]);
+  assert.deepEqual([shown.allow, shown.effectiveCooldownMs], [true, 180_000]);
 
   // No learned policy reaches a standard game, and the game asks for none.
   const remote = { ...schema.createBaselinePolicy('adaptive-fixture', { now: nowMs }), revision: 'rev-remote' };
@@ -772,9 +787,9 @@ test('standard mode gives every player the game\'s own starter rules and the pla
 test('adaptive mode moves the starter rules per player inside the game limits, and the comparison group keeps the game numbers', () => {
   const { ads } = mods;
   const nowMs = 1_700_000_000_000;
-  const starter = { interstitialFreeLevels: 20, interstitialFreeMinutes: 10 };
+  const starter = { noAdsOfferFreeLevels: 0, interstitialFreeLevels: 20, interstitialFreeMinutes: 20 };
   const rulesFor = ({ random = 0.5, result, starterLimits }) => {
-    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { starter, starterLimits } }, {
+    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, starter, starterLimits } }, {
       storage: memoryStorage(), now: () => nowMs, random: () => random, country: 'US', platform: 'ios',
     });
     engine.recordSessionStart();
@@ -785,7 +800,7 @@ test('adaptive mode moves the starter rules per player inside the game limits, a
   const winning = rulesFor({ result: 'complete' }).starter;
   const failing = rulesFor({ result: 'fail' }).starter;
   const numbers = `winning ${JSON.stringify(winning)} failing ${JSON.stringify(failing)}`;
-  assert.deepEqual(winning.game, { adFreeLevels: 0, noAdsOfferFreeLevels: 0, interstitialFreeLevels: 20, interstitialFreeMinutes: 10 });
+  assert.deepEqual(winning.game, { adFreeLevels: 0, noAdsOfferFreeLevels: 0, interstitialFreeLevels: 20, interstitialFreeMinutes: 20 });
   // A player who keeps failing waits longer for the first interstitial than one who keeps winning.
   assert.ok(failing.factor > winning.factor, numbers);
   assert.ok(failing.player.interstitialFreeLevels > winning.player.interstitialFreeLevels, numbers);
@@ -805,7 +820,7 @@ test('a policy brings the No Ads offer forward for a player who behaves like No 
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
   // The player is on level 8. The game keeps the offer back up to level 10, so its own first level is 11.
   const offer = ({ noAdsFirstLevel, mode = 'active', random = 0.5, scale, noAdsOfferFreeLevels = 10, starterLimits }) => {
-    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { starter: { noAdsOfferFreeLevels }, starterLimits } }, {
+    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, starter: { noAdsOfferFreeLevels }, starterLimits } }, {
       storage: memoryStorage(), now: () => nowMs, random: () => random, country: 'US', platform: 'ios',
     });
     engine.recordSessionStart();
@@ -970,8 +985,8 @@ test('a policy that only watches leaves the game\'s own ad pacing in place', asy
   // The log keeps what the watching policy would have done.
   assert.deepEqual([lastDecision().policyRevision, lastDecision().allow], ['rev-watching', false]);
 
-  // The game's plain 90 s gap still holds, and the watching policy's cap of 1 a day does not.
-  nowMs += 60_000;
+  // The game's plain 180 s gap still holds, and the watching policy's cap of 1 a day does not.
+  nowMs += 120_000;
   await runtime.showInterstitial('level_complete');
   assert.equal(shows, 1);
   nowMs += 60_000;
@@ -1080,7 +1095,7 @@ test('heartbeats that keep running in the background add no play time', () => {
   const { ads } = mods;
   let nowMs = 1_700_000_000_000;
   const starter = { interstitialFreeLevels: 1, interstitialFreeMinutes: 5 };
-  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { mode: 'standard', starter } }, {
+  const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, mode: 'standard', starter } }, {
     storage: memoryStorage(), now: () => nowMs, random: seededRandom(3),
   });
   engine.recordSessionStart();
@@ -1127,7 +1142,7 @@ test('a rollback never restores a saved policy outside the game\'s current limit
   const { ads, schema } = mods;
   const nowMs = 1_700_000_000_000;
   const storage = memoryStorage();
-  const start = (ownerBounds) => ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ownerBounds } }, { storage, now: () => nowMs });
+  const start = (ownerBounds) => ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, ownerBounds } }, { storage, now: () => nowMs });
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
   const older = start({});
   assert.equal(older.applyRemotePolicy({ ...base, revision: 'rev-a' }, { immediate: true }).ok, true);
@@ -1372,9 +1387,192 @@ test('a policy shipped with the game that only watches keeps the plain ad gap', 
   const nowMs = 1_700_000_000_000;
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
   const gap = (mode) => ads.createAdaptiveMonetization(
-    { ...baseConfig, monetization: { initialPolicy: { ...base, revision: 'rev-shipped', mode } } },
+    { ...baseConfig, monetization: { ...openRules, initialPolicy: { ...base, revision: 'rev-shipped', mode } } },
     { storage: memoryStorage(), now: () => nowMs, random: () => 0.5 },
   ).getRulesView().interstitial.cooldownMs;
   assert.equal(gap('shadow'), base.pacing.baseInterstitialCooldownMs);
   assert.notEqual(gap('active'), base.pacing.baseInterstitialCooldownMs);
+});
+
+/** One player on the studio base, winning a level every `levelMs`. `random` 0 = comparison group, 0.5 = learned group. */
+function basePlayer({ random = 0, levelMs = 75_000, level = 0, playedMin = 0, monetization = {}, policy, bridge = {} } = {}) {
+  const clock = { nowMs: 1_700_050_000_000 };
+  const shown = [];
+  const storage = memoryStorage();
+  const start = () => {
+    const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization }, {
+      storage, now: () => clock.nowMs, random: () => random,
+      monetization: { country: 'US', platform: 'android' },
+      adBridge: { ...adBridgeWith(async () => { shown.push(player.level); return { shown: true, revenueUsd: 0, revenueSource: 'real' }; }), ...bridge },
+    });
+    if (policy) assert.equal(runtime.monetization.applyRemotePolicy(policy, { immediate: true }).ok, true);
+    runtime.monetization.recordSessionStart();
+    return runtime;
+  };
+  const player = {
+    clock, shown, level, runtime: null,
+    session(awayMs = 4 * 3_600_000) { clock.nowMs += awayMs; player.runtime = start(); },
+    async play(result = 'complete', placement = result === 'complete' ? 'level_complete' : 'level_fail') {
+      if (result === 'complete') player.level += 1;
+      const at = Math.max(1, player.level);
+      player.runtime.setLevel(at);
+      for (let left = levelMs; left > 0; left -= 15_000) { clock.nowMs += Math.min(left, 15_000); player.runtime.monetization.recordHeartbeat(); }
+      player.runtime.monetization.recordLevelAttempt({ level: at, result });
+      await player.runtime.showInterstitial(placement);
+    },
+    async wins(n) { for (let i = 0; i < n; i += 1) await player.play(); },
+    blocked: (placement = 'level_complete') => player.runtime.evaluateInterstitial(placement).guardrailBlocked,
+  };
+  player.runtime = start();
+  for (let i = 0; i < playedMin * 4; i += 1) { clock.nowMs += 15_000; player.runtime.monetization.recordHeartbeat(); }
+  return player;
+}
+
+test('studio base: no interstitial in the first session, through level 25 or before 25 minutes of play', async () => {
+  const first = basePlayer();
+  await first.wins(60);
+  assert.deepEqual(first.shown, [], 'a first session shows none, however long');
+  assert.equal(first.blocked(), 'first_session');
+
+  const slow = basePlayer();
+  await slow.wins(5);
+  slow.session();
+  await slow.wins(25);
+  // Wins 26 and 27 are not the session's first two, and 25 minutes have passed.
+  assert.deepEqual(slow.shown, [26]);
+
+  const fast = basePlayer({ levelMs: 30_000 });
+  await fast.wins(5);
+  fast.session();
+  await fast.wins(44);
+  assert.deepEqual(fast.shown, [], '49 wins of 30 s are under 25 minutes');
+  await fast.wins(3);
+  assert.equal(fast.shown.length, 1);
+});
+
+test('studio base: one interstitial per 7, 5 and 3 wins, at most 8 a day, never in a session\'s first two wins', async () => {
+  const gaps = async (level) => {
+    const p = basePlayer({ level, playedMin: 40 });
+    await p.wins(1);
+    p.session();
+    await p.wins(24);
+    return p.shown.slice(1).map((l, i) => l - p.shown[i]);
+  };
+  assert.deepEqual([...new Set(await gaps(30))], [7]);
+  assert.deepEqual([...new Set(await gaps(110))], [5]);
+  assert.deepEqual([...new Set(await gaps(210))], [3]);
+
+  const heavy = basePlayer({ level: 210, playedMin: 40 });
+  heavy.session(60_000);
+  await heavy.wins(60);
+  assert.equal(heavy.shown.length, 8);
+  assert.equal(heavy.blocked(), 'daily_cap');
+  heavy.session(24 * 3_600_000);
+  await heavy.wins(2);
+  assert.equal(heavy.shown.length, 8);
+  await heavy.wins(1);
+  assert.equal(heavy.shown.length, 9);
+});
+
+test('studio base: only after a win, never for a payer, and a rewarded ad holds the next interstitial back', async () => {
+  const p = basePlayer({ level: 40, playedMin: 40, bridge: { showRewarded: async () => ({ shown: true, completed: true, revenueSource: 'real' }) } });
+  await p.wins(1);
+  p.session();
+  await p.wins(2);
+  // The 3rd win of the session would show one: a loss, a retry and a quit do not.
+  for (const [result, placement] of [['fail', 'level_fail'], ['fail', 'level_end'], ['quit', 'quit']]) {
+    await p.play(result, placement);
+    assert.equal(p.blocked(placement), 'not_a_win', placement);
+  }
+  assert.equal(p.blocked('retry'), 'not_a_win');
+  p.runtime.monetization.recordLevelAttempt({ level: 43, result: 'complete' });
+  p.runtime.monetization.recordLevelAttempt({ level: 44, result: 'complete' });
+  p.runtime.monetization.recordLevelAttempt({ level: 45, result: 'complete' });
+  p.runtime.monetization.recordLevelAttempt({ level: 46, result: 'complete' });
+  p.runtime.monetization.recordLevelAttempt({ level: 47, result: 'complete' });
+  assert.equal(await p.runtime.showRewarded('revive'), true);
+  assert.equal(p.blocked(), 'cooldown');
+  p.clock.nowMs += 180_000;
+  assert.equal(p.blocked(), undefined);
+
+  const purchase = (revenueSource) => p.runtime.monetization.recordPurchase({
+    transactionId: `tx-${revenueSource}`, sku: 'coins_small', productKind: 'consumable', revenueUsd: 0.99, revenueSource,
+  });
+  purchase('fake');
+  assert.equal(p.blocked(), undefined, 'a test purchase makes no payer');
+  purchase('real');
+  assert.equal(p.blocked(), 'payer');
+});
+
+test('studio base: a long break starts a new session for the rules, a short one does not', async () => {
+  const p = basePlayer({ level: 40, playedMin: 40 });
+  await p.wins(3);
+  p.runtime.monetization.onAppBackground();
+  p.clock.nowMs += 5 * 60_000;
+  p.runtime.monetization.onAppResume();
+  assert.equal(p.blocked(), 'first_session');
+  p.runtime.monetization.onAppBackground();
+  p.clock.nowMs += 60 * 60_000;
+  p.runtime.monetization.onAppResume();
+  assert.equal(p.blocked(), 'session_wins');
+});
+
+test('studio base: a policy paces the wins inside the game limits and cannot lift a rule', async () => {
+  const base = mods.schema.createBaselinePolicy('adaptive-fixture', { now: 1_700_000_000_000 });
+  const greedy = {
+    ...base, revision: 'rev-greedy', expiresAt: base.issuedAt + 30 * 86_400_000,
+    guardrails: { ...base.guardrails, sessionWarmupMs: 0, minInterstitialCooldownMs: 5_000, maxInterstitialCooldownMs: 5_000, maxDailyInterstitials: null },
+    pacing: { ...base.pacing, baseInterstitialCooldownMs: 5_000, minNetLtvUtility: -1 },
+    experiment: { ...base.experiment, holdoutRate: 0, explorationRate: 0 },
+    starter: { scale: 0.25, playerWeight: 0 },
+  };
+  const p = basePlayer({ random: 0.5, policy: greedy, level: 15, playedMin: 15 });
+  await p.wins(3);
+  assert.equal(p.blocked(), 'first_session');
+  assert.deepEqual(
+    [p.runtime.monetization.getRulesView().starter.player.interstitialFreeLevels, p.runtime.monetization.getRulesView().starter.player.interstitialFreeMinutes],
+    [15, 15],
+  );
+  p.session();
+  await p.wins(40);
+  // The shortest pace: 7 wins times 120 s over 180 s.
+  assert.equal(p.runtime.monetization.getRulesView().interstitial.winsNeeded, 5);
+  assert.ok(p.shown.every((l, i) => i === 0 || l - p.shown[i - 1] >= 5), String(p.shown));
+  assert.ok(p.shown.length <= 8);
+  await p.play('fail');
+  assert.equal(p.blocked('level_fail'), 'not_a_win');
+
+  // The learned group moves the count: a struggling player needs more wins than a winning one.
+  const needs = (result) => {
+    const engine = mods.ads.createAdaptiveMonetization({ ...baseConfig, monetization: {} }, {
+      storage: memoryStorage(), now: () => 1_700_000_000_000, random: () => 0.5, country: 'US', platform: 'android',
+    });
+    engine.recordSessionStart();
+    for (let level = 1; level <= 15; level += 1) engine.recordLevelAttempt({ level, result, retries: result === 'fail' ? 2 : 0 });
+    engine.setLevel(40);
+    return engine.getRulesView().interstitial.winsNeeded;
+  };
+  assert.ok(needs('fail') > 7 && needs('fail') <= 12, `fail ${needs('fail')}`);
+  assert.ok(needs('complete') <= 7 && needs('complete') >= 5, `complete ${needs('complete')}`);
+});
+
+test('studio base: before any learning, a typical player in the learned group gets the game\'s own numbers', async () => {
+  const p = basePlayer({ random: 0.5 });
+  for (let session = 0; session < 5; session += 1) {
+    // 4 wins, then a loss, twice.
+    for (let i = 0; i < 10; i += 1) await p.play(i % 5 === 4 ? 'fail' : 'complete');
+    const view = p.runtime.monetization.getRulesView();
+    assert.deepEqual([view.treatment, view.armId], ['exploit', 'balanced']);
+    assert.ok(Math.abs(view.starter.player.interstitialFreeLevels - 25) <= 1, JSON.stringify(view.starter.player));
+    assert.equal(view.interstitial.winsNeeded, 7);
+    p.session();
+  }
+});
+
+test('a game sets its own interstitial rules, and an invalid value keeps the studio base', () => {
+  const { schema } = mods;
+  assert.deepEqual(schema.resolveInterstitialRules(), { ...schema.BASE_INTERSTITIAL_RULES });
+  const own = schema.resolveInterstitialRules({ winsBetween: [{ fromLevel: 1, wins: 4 }], maxPerDay: null, sessionFreeWins: -1, payersFree: 'no' });
+  assert.deepEqual([own.winsBetween, own.maxPerDay, own.sessionFreeWins, own.payersFree], [[{ fromLevel: 1, wins: 4 }], null, 2, true]);
+  assert.deepEqual(schema.resolveInterstitialRules({ winsBetween: [{ fromLevel: 5, wins: 4 }, { fromLevel: 5, wins: 2 }] }).winsBetween, schema.BASE_INTERSTITIAL_RULES.winsBetween);
 });

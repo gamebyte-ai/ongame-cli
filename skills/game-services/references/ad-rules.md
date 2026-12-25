@@ -5,13 +5,13 @@ Do the steps in order. The package shows no real ad and takes no real payment. T
 
 ## 1. Set the rules in the game's services config
 
-An example. Choose the game's own numbers.
+The studio base, which a game gets without any setting. Change a number only when the game needs it.
 
 ```json
 "monetization": {
   "mode": "adaptive",
   "starter": {
-    "adFreeLevels": 10,
+    "adFreeLevels": 0,
     "noAdsOfferFreeLevels": 10,
     "interstitialFreeLevels": 25,
     "interstitialFreeMinutes": 25
@@ -22,9 +22,9 @@ An example. Choose the game's own numbers.
 | Starter rule | What the player gets | Left out |
 |---|---|---|
 | `adFreeLevels` | No ad of any kind up to this level, rewarded ads included | 0 |
-| `noAdsOfferFreeLevels` | The shop shows no offer that contains No Ads up to this level | 0 |
-| `interstitialFreeLevels` | No interstitial up to this level | 4 |
-| `interstitialFreeMinutes` | No interstitial before this many minutes of total play time | 0 |
+| `noAdsOfferFreeLevels` | The shop shows no offer that contains No Ads up to this level | 10 |
+| `interstitialFreeLevels` | No interstitial up to this level | 25 |
+| `interstitialFreeMinutes` | No interstitial before this many minutes of total play time | 25 |
 
 - Each number is a whole number from 0 to 100000. 0 turns the rule off.
 - A level rule holds while the player's level is at or below its number.
@@ -38,14 +38,28 @@ An example. Choose the game's own numbers.
 | `adaptive` (default) | Each player gets the 4 numbers times a factor from 0.25 to 4, and a gap of their own. |
 
 In `adaptive` mode, `starterLimits.min` and `starterLimits.max` take the same 4 fields.
-They bound what one player can get. A rule set to 0 stays off for every player.
+They bound what one player can get. Left out, the two interstitial numbers stay between 15 and 40. A rule set to 0 stays off for every player.
 One group of players always keeps the game's own numbers, as a comparison.
 
 A player who behaves like No Ads buyers gets the No Ads offer earlier.
 The server sends that player a `guardrails.noAdsFirstLevel` below your first level, and the shop shows the offer from that level.
 `starterLimits.min.noAdsOfferFreeLevels` still holds. Rules that only observe change nothing.
 
-The installer accepts only `mode`, `starter`, `starterLimits`, `platform`, `policyEndpoint`, `appVersion` and
+`monetization.interstitial` holds the game's own interstitial rules. They hold in both modes and no policy can lift them.
+
+| Rule | What the player gets | Left out |
+|---|---|---|
+| `firstSessionFree` | No interstitial in the first session. A return after 30 minutes away is a new session | `true` |
+| `sessionFreeWins` | None after the first wins of a session | 2 |
+| `winsBetween` | Wins between two interstitials, as steps `{ fromLevel, wins }` | 7, from level 100 5, from level 200 3 |
+| `maxPerDay` | At most this many per UTC day. `null` = no limit | 8 |
+| `afterWinOnly` | Only after a level the player won | `true` |
+| `payersFree` | None for a player who paid real money | `true` |
+
+In `adaptive` mode the wins move with the player's own gap: a gap 1.5 times the base asks 1.5 times the wins.
+The rules count wins from `recordLevelAttempt`, so call it before `showInterstitial`. Without it no interstitial shows.
+
+The installer accepts only `mode`, `starter`, `starterLimits`, `interstitial`, `platform`, `policyEndpoint`, `appVersion` and
 `noAdsEntitlements` under `monetization`. Never put a key, a token or a password in the config: it ships inside the game.
 
 The `ads` block (`firstLevel`, `cooldownMs`, `placements`, `dailyCap`) keeps its own rules; `SKILL.md` describes them.
@@ -135,7 +149,7 @@ Use it for a developer panel.
 | `treatment`, `armId` | `holdout` keeps the game's own rules, `explore` tries a variant, `exploit` gets the learned rules |
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |
 | `starter.game`, `starter.player`, `starter.factor`, `starter.limits` | The game's 4 numbers, this player's 4 numbers, the factor between them and the bounds. An earlier No Ads offer lowers the player's `noAdsOfferFreeLevels` below what the factor gives |
-| `interstitial` | `cooldownMs`, `allowedByModel`, `shownToday`, `shownTotal`, `dailyCap`, and `blockedBy` while No Ads or a starter rule keeps interstitials off: `no_ads`, `starter_ad_free` or `starter_interstitial` |
+| `interstitial` | `cooldownMs`, `allowedByModel`, `shownToday`, `shownTotal`, `dailyCap`, and `blockedBy` while No Ads or a starter rule keeps interstitials off: `no_ads`, `starter_ad_free` or `starter_interstitial`. `rules` holds the game's interstitial rules, `winsNeeded` and `winsSinceLast` the player's count |
 | `rewarded.blockedBy` | Set while No Ads or the `adFreeLevels` rule keeps rewarded ads off: `no_ads` or `starter_ad_free` |
 | `rewarded.blockedByStarter`, `shop.noAdsOffersHidden` | Whether a starter rule holds right now |
 | `estimates` | The numbers the rules computed for this player |

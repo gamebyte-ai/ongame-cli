@@ -160,7 +160,7 @@ the same visual or UX fixes across games.
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
 | Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
 | Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels; see section 9) |
-| Ads | x2 coins from 11, interstitials from 20: all rules in `skills/game-services/SKILL.md` |
+| Ads | x2 coins from 11, interstitials from 26: all rules in `skills/game-services/SKILL.md` |
 | One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
 | Starting wallet | 1,000 coins and 2 of each booster |
 | Win reward | 30 coins, times 1, 2, 5 or 10 for normal, Hard, Very Hard and the hardest levels |
