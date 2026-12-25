@@ -43,9 +43,9 @@
       "lines": 93
     },
     "difficulty-curve": {
-      "sha256": "7fd76a66f3688fcc97bcd9e7434a4571bad08ec723db7063f868ec5f753fbb36",
-      "bytes": 3625,
-      "lines": 53
+      "sha256": "cb4bb95649c5bac134fa42e762de7a64e613bd7bf517611caa5ff4607eb3bb8e",
+      "bytes": 3752,
+      "lines": 54
     },
     "forge-assets": {
       "sha256": "f2a62ee5176ad25ecc9e51c39c51af1b1381754ad95d0b202871eabfa36509b9",
@@ -63,9 +63,9 @@
       "lines": 52
     },
     "game-design": {
-      "sha256": "ed4bfb13dc6693ecc4071d896ad3e95f59f1f5039ed1097b6bd6700f2a76b69e",
-      "bytes": 6366,
-      "lines": 107
+      "sha256": "abfbb39a9e328356a914cd0046842bd28642cc457e71dc3f5ca1f80d4d66738b",
+      "bytes": 6566,
+      "lines": 108
     },
     "game-services": {
       "sha256": "c1810fe7cadf34afe2d33e064f02ea567dc4d1cd27a16176a8d47dfaf3f59c32",
@@ -93,9 +93,9 @@
       "lines": 307
     },
     "level-design": {
-      "sha256": "b25a09d0f6e791280790081ebf5446100f38062158319fd183e94e1c8b4bf21a",
-      "bytes": 1685,
-      "lines": 29
+      "sha256": "dfd696732d959e982c98f78262c557ce5fafaa4d0af065a34681b772f8f47176",
+      "bytes": 1980,
+      "lines": 31
     },
     "mascot-video": {
       "sha256": "fa69b492bfe3ec908770e8bbe05192696a4fd2583c6a73c5d2fe83319546e1a3",
@@ -138,9 +138,9 @@
       "lines": 35
     },
     "phases/levels": {
-      "sha256": "784cbeb31eeb476bee843293923a2439fb8ae62727f8bad5e0f35af7059f5652",
-      "bytes": 8565,
-      "lines": 72
+      "sha256": "7302fb20f288619202227229d3bb1ded826d5b7060ffb564bb9659279e4af189",
+      "bytes": 8739,
+      "lines": 74
     },
     "phases/polish": {
       "sha256": "58cb445cd720a9a37f02d489215f35b079a4d8c951344a619e487c2c5e38d97b",
