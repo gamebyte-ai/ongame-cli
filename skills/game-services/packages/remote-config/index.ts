@@ -1,4 +1,4 @@
-/** Remote config: typed local defaults, then the last valid cached revision, then the server file.
+/** Prefer optional Firebase settings, then the server file, last valid cache and typed defaults.
  * Values are fixed for the session once `loadConfig` settles; a later download applies next session.
  */
 import config from './ongame-services/config';
