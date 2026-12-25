@@ -285,14 +285,17 @@ test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT 
     const kinkHit = run({ fps: 60, hits: [0.5], tracks: { piece: kink } });
     assert.equal(kinkHit.code, 0, kinkHit.out);
 
-    // Contact drift beyond --slide * --size fails, and out-of-range spans fail instead of passing silently.
+    // Contact drift beyond --slide * --size fails, and out-of-range spans or too-short tracks fail instead of passing silently.
     const foot = Array.from({ length: 31 }, (_, i) => [i * 0.2, 0]);
     const slideFail = run({ fps: 60, tracks: { foot }, contacts: { foot: [[0.0, 0.5]] } }, ['--size', '100']);
     assert.equal(slideFail.code, 1, slideFail.out);
     assert.match(slideFail.out, /contact foot 0-0\.5s: FAIL/);
-    const spanFail = run({ fps: 60, tracks: { foot }, contacts: { foot: [[1.0, 2.0]] } }, ['--size', '100']);
+    const spanFail = run({ fps: 60, tracks: { foot }, contacts: { foot: [[0.0, 1.0]] } }, ['--size', '100']);
     assert.equal(spanFail.code, 1, spanFail.out);
-    assert.match(spanFail.out, /contact foot 1-2s: FAIL, fewer than 2 samples/);
+    assert.match(spanFail.out, /contact foot 0-1s: FAIL, span outside track/);
+    const shortTrackFail = run({ fps: 60, tracks: { piece: [[0, 0]] } });
+    assert.equal(shortTrackFail.code, 1, shortTrackFail.out);
+    assert.match(shortTrackFail.out, /piece: FAIL, fewer than 2 samples/);
 
     // --loop passes a smooth periodic orbit and catches an open seam.
     const orbit = Array.from({ length: 61 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * 50, Math.sin((i / 60) * Math.PI * 2) * 50]);

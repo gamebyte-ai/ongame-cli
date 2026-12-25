@@ -290,7 +290,7 @@ Write the sampled position values from your animation code or runtime clock into
     "foot": [[0, 0], [0, 0], [0, 0]]
   },
   "contacts": {
-    "foot": [[0.0, 0.2]]
+    "foot": [[0.0, 0.03]]
   }
 }
 ```
@@ -305,4 +305,3 @@ Write the sampled position values from your animation code or runtime clock into
 - **Contact slide:** a foot, wheel patch or hand drifted during a span listed in `contacts`. For a rolling wheel, sample the hub too and compare distance travelled with radius times angle.
 - **Loop seam (`--loop`):** `gap` is the position error between the end and start; `speed change` is the velocity kink the eye sees as a hiccup. Fix both.
 - **Small moves:** if a track moves by a few pixels and stops, its top speed is tiny and every change looks large in percent. Inspect the reported timestamp before "fixing" anything.
-

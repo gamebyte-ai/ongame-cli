@@ -37,6 +37,10 @@ def main():
     near_hit = lambda t: any(abs(t - h) <= 2.5 / fps for h in hits)
 
     for name, pos in d["tracks"].items():
+        if len(pos) < 2:
+            print(f"\n{name}: FAIL, fewer than 2 samples")
+            bad += 1
+            continue
         vel = [[x * fps for x in sub(pos[i + 1], pos[i])] for i in range(len(pos) - 1)]
         acc = [[x * fps for x in sub(vel[i + 1], vel[i])] for i in range(len(vel) - 1)]
         jerk = [norm(sub(acc[i + 1], acc[i])) * fps for i in range(len(acc) - 1)]
@@ -69,12 +73,14 @@ def main():
             print(f"\ncontact {name}: no such track")
             bad += 1
             continue
+        track = d["tracks"][name]
+        end_t = (len(track) - 1) / fps if track else -1.0
         for lo, hi in spans:
-            if lo < 0 or hi < lo:
-                print(f"\ncontact {name} {lo}-{hi}s: FAIL, invalid span")
+            if lo < 0 or hi < lo or hi > end_t + 1e-6:
+                print(f"\ncontact {name} {lo}-{hi}s: FAIL, span outside track")
                 bad += 1
                 continue
-            pts = d["tracks"][name][math.ceil(lo * fps - 1e-6): math.floor(hi * fps + 1e-6) + 1]
+            pts = track[math.ceil(lo * fps - 1e-6): math.floor(hi * fps + 1e-6) + 1]
             if len(pts) < 2:
                 print(f"\ncontact {name} {lo}-{hi}s: FAIL, fewer than 2 samples in span")
                 bad += 1
