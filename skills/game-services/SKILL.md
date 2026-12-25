@@ -63,12 +63,12 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
   `rollbackPolicy`). The policy format, the request a game sends and the events it reports are defined in
   `skills/game-services/monetization/policy-schema.ts`.
-  The ads package has no country gate and no children audience of its own: it requests its policy and sends its
-  events in every country. It follows the analytics package's consent answer (the `consent` option, or
-  `globalThis.ongameTelemetry.consent()`): before the player answers, and while analytics is off, it requests no
-  policy and tracks and sends no event. Events from before the answer wait in memory only: a yes sends them once, a no
-  drops them. Call `monetization.flushFeedback()` right after every answer. It asks no consent question of its own — never
-  add one around it.
+  The ads package follows analytics in every country. An explicit `consent` reader overrides the default.
+  On the web, when `ongameTelemetry.consent()` returns `unknown`, a web config with mode `on` or no
+  mode allows events and policy requests. A missing config or telemetry handle, an app awaiting consent,
+  or mode `ask` awaiting an answer holds both. Refusal or analytics `off` blocks both.
+  Pending events wait in memory. Call `monetization.flushFeedback()` after each answer to send them
+  once on approval or drop them on refusal. The ads package never asks its own consent question.
   The holdout group plays the game's standard rules. `standard` mode requests no policy and refuses a remote one;
   its events still go out.
   A real adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy

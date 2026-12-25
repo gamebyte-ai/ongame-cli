@@ -208,8 +208,10 @@ Null, an empty id or an all-zero id means the device has none. The call then dro
 
 - `const events = await monetization.flushFeedback()` returns the waiting events and empties the queue.
   Send them to your server after each level and when the app goes to the background.
-  Before the player answers the analytics consent question, events wait in memory only and `flushFeedback` returns an
-  empty list. A yes sends them once. A no, or analytics off, drops them, and nothing is collected while it is off.
+  With web analytics `on` (the default if the mode is omitted), an `unknown` answer allows feedback and
+  policy requests. Both require a telemetry handle and config for this default to apply. In `ask` mode
+  or while waiting for an app answer, events stay in memory and no policy request goes out.
+  Approval sends pending events once. Refusal or analytics `off` drops them and stops both paths.
   Call `flushFeedback()` right after every consent answer, yes or no, and send what it returns.
   The ads package asks no consent question of its own.
   The queue lives in memory and keeps the newest 500 events. Events not flushed before the page closes are lost.
