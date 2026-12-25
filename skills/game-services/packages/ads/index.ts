@@ -544,6 +544,8 @@ export function createAdaptiveMonetization(
   let cohortPolicyCache: { revision: string; cohort: string; policy: MonetizationPolicy } | null = null;
   let starterFactorMemo: { key: string; factor: number } | null = null;
   const feedbackQueue: MonetizationFeedbackEvent[] = [];
+  // Events created before consent is answered stay in memory only: promoted on yes, dropped on no.
+  const pendingConsentFeedback = new Map<string, MonetizationFeedbackEvent>();
 
   const baselinePolicy = (): MonetizationPolicy => {
     const base = createBoundedBaselinePolicy(settings.gameId, ownerBounds, {
@@ -809,13 +811,13 @@ export function createAdaptiveMonetization(
     if (feedbackQueue.length > MAX_FEEDBACK_QUEUE) feedbackQueue.splice(0, feedbackQueue.length - MAX_FEEDBACK_QUEUE);
   }
 
-  /** Queues and tracks one event. False when the player has not answered consent, or analytics is
-   * off, or the event went out before: nothing is sent and nothing is marked as sent. */
-  function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): boolean {
-    if (consentAnswer() !== 'granted') return false;
+  function queueFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): boolean {
     if (emittedEventSet.has(event.eventId)) return false;
     emittedEventSet.add(event.eventId);
     state.emittedEventIds.push(event.eventId);
+    if (event.type === 'return_observation' && !state.emittedReturnDays.includes(event.dayBucket)) {
+      state.emittedReturnDays.push(event.dayBucket);
+    }
     feedbackQueue.push(event);
     trimFeedbackQueue();
     try {
@@ -861,6 +863,49 @@ export function createAdaptiveMonetization(
       /* never break game */
     }
     return true;
+  }
+
+  function promotePendingConsent(state?: StoredMonetizationState): boolean {
+    if (!pendingConsentFeedback.size) return false;
+    const pending = [...pendingConsentFeedback.values()];
+    pendingConsentFeedback.clear();
+    const target = state ?? loadState();
+    let promoted = false;
+    for (const ev of pending) {
+      let resolved = ev;
+      if (target.deviceId) {
+        if (ev.deviceId !== target.deviceId) resolved = { ...ev, deviceId: target.deviceId };
+      } else if (ev.deviceId !== undefined) {
+        const copy = { ...ev };
+        delete copy.deviceId;
+        resolved = copy;
+      }
+      if (queueFeedback(target, resolved)) promoted = true;
+    }
+    if (promoted && !state) saveState(target);
+    return promoted;
+  }
+
+  /** Queues and tracks one event. Before consent is answered, holds it in memory only (nothing sent
+   * or marked as sent) until granted or dropped on refusal; returns false unless queued for sending. */
+  function emitFeedback(state: StoredMonetizationState, event: MonetizationFeedbackEvent): boolean {
+    const answer = consentAnswer();
+    if (answer === 'unknown') {
+      if (!emittedEventSet.has(event.eventId) && !pendingConsentFeedback.has(event.eventId)) {
+        pendingConsentFeedback.set(event.eventId, event);
+        if (pendingConsentFeedback.size > MAX_FEEDBACK_QUEUE) {
+          const oldest = pendingConsentFeedback.keys().next().value;
+          if (oldest !== undefined) pendingConsentFeedback.delete(oldest);
+        }
+      }
+      return false;
+    }
+    if (answer !== 'granted') {
+      pendingConsentFeedback.clear();
+      return false;
+    }
+    const promoted = promotePendingConsent(state);
+    return queueFeedback(state, event) || promoted;
   }
 
   function activatePolicy(state: StoredMonetizationState, candidate: MonetizationPolicy): void {
@@ -1618,10 +1663,9 @@ export function createAdaptiveMonetization(
             : {}),
           avgDailyAdDose: round4(avgDailyAdDose),
         };
-        // The day is marked only when the event went out: an answer that comes later still reports it.
+        // The day is marked only when the event goes out: an answer that comes later still reports it.
         if (emitFeedback(state, event)) {
           reported = true;
-          state.emittedReturnDays.push(dayBucketValue);
         }
       }
     }
@@ -2099,9 +2143,15 @@ export function createAdaptiveMonetization(
   }
 
   async function flushFeedback(): Promise<MonetizationFeedbackEvent[]> {
+    const answer = consentAnswer();
+    // Refusal or Analytics off drops events held before consent; an already-consented batch waits for a later yes.
+    if (answer === 'denied') {
+      pendingConsentFeedback.clear();
+      return [];
+    }
+    if (answer !== 'granted') return [];
+    promotePendingConsent();
     if (!feedbackQueue.length) return [];
-    // Analytics off stops the flow of events out too: the batch waits for a later yes.
-    if (consentAnswer() !== 'granted') return [];
     const batch = feedbackQueue.splice(0, feedbackQueue.length);
     try {
       await options.feedbackSink?.(batch);

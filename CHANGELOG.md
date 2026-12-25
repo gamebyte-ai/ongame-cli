@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.165 — 2026-12-25
+
+- **The first player snapshot arrives when consent comes after boot (`skills/game-services`):** ad and player events
+  made before the consent answer now wait in memory. A yes sends them once, with the device id the player has then. A
+  no, or analytics off, drops them. Games call `monetization.flushFeedback()` right after every consent answer.
+
 ## 1.7.164 — 2026-12-25
 
 - **Every ad price arrives (`skills/game-services`):** ad income is kept to the millionth, so a view that pays less
