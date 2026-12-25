@@ -1423,7 +1423,7 @@ export function createAdaptiveMonetization(
     saveState(state);
   }
 
-  /** Ad income to the millionth, the smallest unit an ad network reports: one view can pay less than 0.00005. */
+  /** Ad income to the millionth: one view can pay less than 0.00005. */
   const roundIncome = (amount: number): number => Math.round(amount * 1_000_000) / 1_000_000;
 
   function attributionOf(decision: MonetizationDecision): AttributionSnapshot {
