@@ -4,8 +4,9 @@ description: Before generating the levels of a level-based game — get the diff
 ---
 
 These rules hold for every level-based game, inside or outside the phases. `/make-game` reads them directly; the
-levels phase points here. The steps keep the levels phase's numbers. `skills/level-design/SKILL.md` then works from
-the curve that step 4 writes.
+levels phase points here. The steps keep the levels phase's numbers. `skills/level-design/SKILL.md` uses Step 6 to connect
+the curve from step 4 to the economy and boosters. Revisit that calculation even when only a price,
+reward, unlock or booster changes.
 
 3. **Generate the curve — call `levels_generate`** (by short name; find by bare name with ToolSearch):
    ```
@@ -39,7 +40,7 @@ the curve that step 4 writes.
 **The levels review reads the economy too.** A `phase_review` of the levels gets
 `artifact:<the levels.config.json curve text, then each file that sets prices, earnings or upgrade effects, each under a `--- <path> ---` line>`.
 
-**Check the coin runway with the curve.** When levels earn or spend coins, run the game's economy simulation
+**Check the coin runway with the curve.** Only for store-ready games with a coin economy, run the game's economy simulation
 with the assertion from `skills/game-design/economy.md`. Early shortages must fail its normal test command.
 A D1 profile or a short level list does not waive the 12-session AND 3-day default; extend the simulated content
 horizon or report it unverified. Include the report with the economy files in the levels review.

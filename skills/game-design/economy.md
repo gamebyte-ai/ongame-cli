@@ -1,5 +1,8 @@
 # Let players enjoy the game before they need coins
 
+For games with a level sequence, follow `skills/level-design/SKILL.md` and use Step 6 before setting
+economy values and on edits, even a single price, reward, unlock or booster change.
+
 Default for every new game with a coin economy: **no needed-item coin shortage before 12 completed sessions AND
 3 full elapsed days since the first session**. Both must be reached. Twelve uses a planning assumption of four
 5–6 minute sessions per day: 3 × 4 = 12 sessions, roughly 66 play minutes at 5.5 minutes/session. This is a starting
@@ -20,6 +23,8 @@ In `docs/GAME_DESIGN.md` (or linked `docs/ECONOMY.md`), record starting coins/fr
 length and schedule, needed-item use by player profile, and the first shortage in sessions, minutes and elapsed
 days. Label all player assumptions and show sensitivity to shorter sessions and more mistakes. Plan enough
 content/free resources for the protected period; a level count alone proves no duration.
+
+## Runway audit (store-ready games with a coin economy only)
 
 Use the game's existing economy simulator/test, such as `tools/economy-sim`, reading its actual runtime prices,
 rewards and free stock. Add the runway assertion to its normal test command, not an optional report flag.

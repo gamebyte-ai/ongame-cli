@@ -55,7 +55,8 @@ Before any level is generated or authored, frame the game as a math problem.
   check as an automated test.
 
 Tuning levels by trial alone, with no model, is not enough. For a level-based game, `skills/level-design/SKILL.md`
-then decides the curve's hard levels, rest levels and booster points from this model.
+uses Step 6 to plan levels, boosters and the economy together. Repeat it when any of these changes,
+even a single price, reward or unlock. The level design then decides the curve's hard levels, rest levels and booster points from this model.
 
 ## 5. Sizes and readability on phones
 
@@ -89,10 +90,10 @@ inspected, say the study is not done; do not fill the table from memory.
 
 Default: no needed-item coin shortage before **12 completed sessions AND 3 full elapsed days**. The planning
 assumption is four 5–6 minute sessions a day: 12 sessions are roughly 66 minutes at the midpoint. Days are elapsed
-time, never play minutes divided by a daily budget. Read [economy.md](economy.md) for the source/sink plan and
-run `economy-check.mjs` on the game simulation's individual runs, with purchases and rewarded ads declined.
+time, never play minutes divided by a daily budget. Read [economy.md](economy.md) for the source/sink plan.
+For store-ready games with coins only, run `economy-check.mjs` on the game simulation's individual runs, with purchases and rewarded ads declined.
 Wire its assertion into the game's normal economy tests; an early shortage or an untested horizon fails.
-Games without coins mark this rule not used. This rule applies before the economy is planned and whenever it changes.
+Games without coins mark this rule not used. The planning rule applies before the economy is planned and whenever it changes.
 
 ## 8. Guided first play and measured unlocks
 

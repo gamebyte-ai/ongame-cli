@@ -3,6 +3,9 @@
 Read and apply these rules before building, changing or publishing a game. They also cover
 single assets, effects and additions to an already finished game.
 
+- For every game with a level sequence, follow `skills/level-design/SKILL.md` and its Step 6 calculation
+  during planning and after any level, curve, economy, price, reward, unlock or booster change.
+  Skip this calculation for games without levels and unrelated edits.
 - [Visual quality](visual-quality.md): every screen, asset and effect meets the top quality
   bar and the established style. No placeholder or off-style primitive ships. Every mascot
   animates. For store builds, check the rendered build against its locked references before completion.
