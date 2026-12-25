@@ -4,8 +4,9 @@
 
 - **Boosters open at Cube Land's pace by default (`skills/game-design`, `skills/strategy`, `commands/make-game`):**
   level-based games open in-level boosters one at a time at levels 4, 6, 8, 10 and 12, and pre-level boosters at 20
-  and 25. `ui-ux-standards.md` section 6 holds the table with each slot's effect, price and amount per purchase. The
-  levels are fixed: they no longer come from measured play time and stay out of `onboarding.model.json`.
+  and 25. `ui-ux-standards.md` section 6 holds the table with each slot's effect, price and amount per purchase.
+  Pre-level boosters are taught on the pick screen, before the level starts. The levels are fixed: they no longer come
+  from measured play time and stay out of `onboarding.model.json`.
 
 ## 1.7.160 — 2026-12-25
 

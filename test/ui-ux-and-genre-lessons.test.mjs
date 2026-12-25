@@ -81,6 +81,8 @@ test('every build entrypoint teaches the same Cube Land booster levels', () => {
   const uiUx = read('skills/game-design/ui-ux-standards.md');
   const slots = [...uiUx.matchAll(/^  \| \d\w\w (?:in|pre)-level[^|]*\| (\d+) \|/gm)].map((row) => Number(row[1]));
   assert.deepEqual(slots, [4, 6, 8, 10, 12, 20, 25]);
+  assert.match(uiUx, /Teach each in-level booster once, inside play/);
+  assert.match(uiUx, /Teach each pre-level booster once, on the pick screen, before level 20 or 25 starts/);
   for (const rel of ['commands/make-game.md', 'skills/game-design/game-rules.md']) {
     assert.ok(read(rel).includes('at levels 4, 6, 8, 10 and 12'), `${rel} names the booster levels`);
   }

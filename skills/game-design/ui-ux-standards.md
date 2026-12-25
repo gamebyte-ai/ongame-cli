@@ -111,14 +111,19 @@ the same visual or UX fixes across games.
   | 1st pre-level (picked before the level starts) | 20 | 8 | blast pieces away at the start | 600 | 3 |
   | 2nd pre-level | 25 | 5 | start with one extra slot | 1,900 | 1 |
 
-  - "Opens at level 4" means the player has it when level 4 starts, right after winning level 3.
+  - "Opens at level 4" means the player has it when level 4 starts, right after winning level 3. A pre-level booster
+    is ready earlier: on the screen where the player picks boosters, before level 20 or 25 starts.
   - Copy the levels and the order: the cheap everyday helpers first, the costliest last. Use the game's own booster
     names, art and effects. The prices fit Cube Land's economy (section 8); scale them to the game's own.
   - Fewer boosters: fill the slots from the top and stop (three open at 4, 6 and 8). Never spread them out to reach
     level 12, and never add a booster only to fill a slot.
-  - Teach each booster once, inside play, on the level that opens it: Cube Land shows an info popup with the
-    booster's name and hint, one time only (*observed*). Our *inference*: make that a level where the booster clearly
-    helps, and keep other first-time things off it (section 8).
+  - Teach each in-level booster once, inside play, on the level that opens it: Cube Land shows an info popup with the
+    booster's name and hint, one time only (*observed*).
+  - Teach each pre-level booster once, on the pick screen, before level 20 or 25 starts: inside play it is too late to
+    pick it. Show that screen even when the win card leads straight to the next level. This is our *design choice*:
+    Cube Land runs a one-time tutorial check for these boosters, but how it looks is not known.
+  - Our *inference*, for both kinds: build the level that opens a booster so the booster clearly helps there, and
+    keep other first-time things off it (section 8).
   - Stock: a new player starts with 2 of each in-level booster. When a booster opens, in-level or pre-level, a count
     below 2 is raised to 2, so the player can always try it for free (*observed*). At 0, a tap opens its purchase
     popup.
@@ -129,7 +134,7 @@ the same visual or UX fixes across games.
   - Not known: how many minutes Cube Land players take between unlocks; its levels hold no time or move limit. Never
     quote a time for it.
   - **Check:** from a fresh save, each booster is locked on the level before its own, and usable with 2 or more in
-    stock on its own level.
+    stock on its own level. The pre-level boosters are taught and can be picked before levels 20 and 25 start.
 - **Clear function and tooltip:** make each booster's effect unmistakable at a glance through a distinct
   silhouette, distinct color coding, and a short tooltip or unlock explanation.
 - **Pop-out, eye-catching icons:** design booster icons so the foreground art breaks/pops slightly out of
