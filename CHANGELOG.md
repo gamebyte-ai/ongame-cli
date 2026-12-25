@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.166 — 2026-12-25
+
+- Games can opt into Firebase Analytics for events, Firebase Remote Config for settings and Firebase Crashlytics for crash reports.
+- Choose Adjust or AppsFlyer for install attribution. The optional native ad adapters support AppLovin MAX, AdMob and Unity Ads.
+- On first launch, every game links to the Terms of Service and Privacy Policy and shows **Accept** as the only button.
+
 ## 1.7.165 — 2026-12-25
 
 - **The first player snapshot arrives when consent comes after boot (`skills/game-services`):** ad and player events
