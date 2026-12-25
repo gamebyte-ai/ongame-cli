@@ -11,8 +11,8 @@
  * - Non-blocking first-launch & event-driven background policy sync with dedupe/coalescing & rollback
  * - Native/web `globalThis.ongameAds` adapter seam, and the `globalThis.ongameAdsAdapter` real-adapter
  *   contract: opened, paid (own amount and currency, also after close), closed (completed or failed)
- * - Consent: no event and no policy request before the player's analytics answer, both stop when
- *   analytics is off. The package never asks a consent question of its own.
+ * - Consent: web feedback and policy requests follow analytics mode. Store apps supply their own answer.
+ *   The package never asks a consent question of its own.
  * - No Ads owners: per game, `free` rewards without an ad (daily limit per placement) or `watch` keeps
  *   rewarded videos
  * - Pre-SDK players: `importPlayer` passes an already-paid flag, play time and session count
@@ -288,9 +288,7 @@ export interface AdaptiveMonetizationOptions {
   platform?: PlatformKind;
   country?: string;
   acquisitionChannel?: AcquisitionChannel;
-  /** Where the player's analytics answer comes from. Default: the analytics package's seam
-   * (`ongameTelemetry.consent()`, then a pre-start `__ongameConsent` false). `unknown` and `denied`
-   * send no event and make no policy request. */
+  /** An explicit consent reader overrides the web analytics default. */
   consent?: () => ConsentAnswer;
 }
 
@@ -433,15 +431,21 @@ function defaultTrackEmitter(name: string, meta: Record<string, string | number 
   }
 }
 
-/** The player's analytics answer, read the way the analytics package reports it. No answer yet is
- * `unknown`: nothing is sent. This package adds no consent question of its own. */
 function defaultConsentAnswer(): ConsentAnswer {
   try {
-    const telemetry = (globalThis as { ongameTelemetry?: { consent?: () => ConsentAnswer } }).ongameTelemetry;
-    const answer = telemetry?.consent?.();
+    const page = globalThis as {
+      ongameTelemetry?: { consent?: () => ConsentAnswer };
+      __ongameConsent?: boolean;
+      __ONGAME_TELEMETRY__?: { consentDefault?: string; consentFrom?: string };
+    };
+    const answer = page.ongameTelemetry?.consent?.();
     if (answer === 'granted' || answer === 'denied') return answer;
     // A saved "off" applied before the analytics SDK started.
-    if ((globalThis as { __ongameConsent?: false }).__ongameConsent === false) return 'denied';
+    if (page.__ongameConsent === false) return 'denied';
+    const cfg = page.__ONGAME_TELEMETRY__;
+    if (answer === 'unknown' && cfg && cfg.consentFrom !== 'app' && (cfg.consentDefault ?? 'on') === 'on') {
+      return 'granted';
+    }
   } catch {
     /* fall through */
   }
