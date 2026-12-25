@@ -3,8 +3,9 @@
 ## 1.7.162 — 2026-12-25
 
 - **Late ad income names its ad (`skills/game-services`):** `recordAdShown` returns the exposure id, and
-  `recordAdRevenue` takes it with the ad's decision. The `ad_revenue` event then carries both, plus `revenueUsd`
-  (0 for income in another currency). An `ad_impression` sent before any income report names no currency.
+  `recordAdRevenue` takes it with the ad's decision. The `ad_revenue` event then carries what the caller passed, plus
+  `revenueUsd` (0 for income in another currency). The built-in `ongameAdsAdapter` path passes the decision only.
+  An `ad_impression` sent before any income report names no currency.
 
 ## 1.7.161 — 2026-12-25
 
