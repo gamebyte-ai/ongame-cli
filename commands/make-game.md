@@ -162,6 +162,8 @@ it takes that artifact's path with `intent: "derive"`. Never switch an existing 
 ## Small edits take the fast path
 
 A small edit to a built game is a text, colour or number change with no new mechanic, screen or level.
+For games with levels, even a price-only, reward, unlock or booster edit requires Step 6 from
+`skills/level-design/SKILL.md` on this path.
 YOU judge that from the request. The fast path replaces these steps of the sections below:
 - Do not call `intake_context`. Set `personalization.userKnown` from the game's own build history.
 - Skip the analytics check and the bottom-menu icon check. Publishing still runs both.
@@ -310,8 +312,10 @@ new game and in a change to a finished one:
   store builds (`MODE !== 'store'`). Run `node <pluginRoot>/skills/dev-panel/apply.mjs {gameDir}` for every gamelabs
   web game.
 
-Before the levels of a level-based game are generated or authored — a numbered sequence of puzzle, casual or
-hybrid-casual stages — consult `skills/level-design/SKILL.md` — or, where that file is not on disk, the same procedure as
+When planning any game with a level sequence, before generating or authoring levels, follow
+`skills/level-design/SKILL.md` including Step 6 for levels, boosters and the economy together.
+Revisit it on level, curve or economy changes, including price-only, reward, unlock and booster edits.
+Where that file is not on disk, get the same procedure from
 `knowledge_get({ key: 'pattern:level-design' })`. For such games it is required. It is a working artifact, not a
 phase or an approval gate. Carry the resulting `docs/LEVEL_DESIGN.md` into later work and re-runs; skip it for
 games without a level sequence.

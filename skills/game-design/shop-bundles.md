@@ -1,5 +1,8 @@
 # Shop bundle cards
 
+For games with levels, use `skills/level-design/SKILL.md` Step 6 when planning bundles or changing
+prices, rewards, boosters or unlocks. A price-only edit counts. Skip this for visual changes alone.
+
 Apply this standard whenever a game includes a Shop with purchasable bundles or packs (Starter Pack,
 No Ads, Essential, Deluxe, Premium, Ultimate, or equivalent tiers). Source reference: Cube Land
 (`com.rotatelab.cubeblast` 0.6.7) bundle architecture (`BundleBgTop*.png`, `BundleBgBottom*.png`,
