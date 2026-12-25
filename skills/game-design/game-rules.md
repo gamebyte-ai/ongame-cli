@@ -98,3 +98,29 @@ they match the game's genre and design goal.
 
 Games are mobile first. Desktop checks (keyboard play, desktop layout) are advice only; waive them in
 `play_gate` with the reason. When the user asks to skip a check, skip or waive it and say so.
+
+## Choose game systems
+
+Before planning a new gamelabs game or coding a requested feature, call
+`knowledge_get({ key: "pattern:module-selection" })`. Share the result across steps of the same request.
+Read the ranked rows in order. Judge fit from the player's goal, genre and actual game loop.
+Never match by keywords, tags or regular expressions. For each job, keep the existing system if
+there is one and extend it as needed. Otherwise choose the highest-ranked compatible active template.
+
+- For a new game, include every applicable must-have in the plan and build. Describe what each
+  does for the player. Suggest the best fitting optional extra in one short sentence if one fits.
+  Continue without waiting and leave it out unless requested.
+- For a follow-up, limit changes to the requested behavior and its dependencies. A request in
+  everyday words already selects a fitting extra. Reuse it automatically without asking the user
+  to name a module or approve it again.
+- Before writing new code, fetch each selected missing template with `template_get({ key })`
+  using its exact catalog key. Connect it to the game's existing state and UI. Check the player
+  action and saved state after reload. Write custom logic only for uncovered behavior.
+
+If the pattern has no usable rows or is unavailable, say so and use this bundled starter list
+under the same selection rules. Respect access limits and report missing templates separately.
+
+1. Save progress with `template:core-save`.
+2. Give players sound controls with `template:shell-settings`.
+3. For puzzles, teach the first moves with `template:puzzle-newcomer-guide`.
+4. Optional for games with repeat visits, offer a daily gift with `template:meta-daily-rewards`.

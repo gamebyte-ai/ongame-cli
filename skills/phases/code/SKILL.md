@@ -8,6 +8,9 @@ Goal: a **clean-room, tech-debt-free, 60fps mobile-first** playable game. Compos
 as inspiration; do not copy blindly. Every unit is **single-responsibility**, NodeNext +
 `.js`-extension imports. The phase does NOT END without `tsc --noEmit` clean.
 
+Before coding a gamelabs feature,
+[choose game systems](../../game-design/game-rules.md#choose-game-systems) using `pattern:module-selection`.
+
 Before gameplay, implement the first-launch **Accept** screen in `skills/game-design/onboarding.md`.
 Use the boot template in `skills/analytics/SKILL.md` on every launch.
 

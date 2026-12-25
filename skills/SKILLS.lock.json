@@ -63,9 +63,9 @@
       "lines": 52
     },
     "game-design": {
-      "sha256": "733b30cc90a03152850881b0753150f56baf07559374b12aca9501206e91530b",
-      "bytes": 6241,
-      "lines": 106
+      "sha256": "ed4bfb13dc6693ecc4071d896ad3e95f59f1f5039ed1097b6bd6700f2a76b69e",
+      "bytes": 6366,
+      "lines": 107
     },
     "game-services": {
       "sha256": "c1810fe7cadf34afe2d33e064f02ea567dc4d1cd27a16176a8d47dfaf3f59c32",
@@ -123,19 +123,19 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "659c9c97e6e5a27380a62690ad8c5cae6155b669f8615910b9a77970de1c450c",
-      "bytes": 44362,
-      "lines": 453
+      "sha256": "a5983faf590e3e490695d8f5ec544e2010c496808c3d55bc4e84b226fb557adc",
+      "bytes": 44506,
+      "lines": 456
     },
     "phases/concept": {
-      "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
-      "bytes": 11761,
-      "lines": 91
+      "sha256": "a1396d87c68249a39916ced7e80d37f9fbee823173a5477e0bb52bc9a63e40ee",
+      "bytes": 11910,
+      "lines": 94
     },
     "phases/docs": {
-      "sha256": "7c79bdd07931d3b98b8e9c3f4f540df3eace817c1f685be72ddf1e0e3d8c7595",
-      "bytes": 5806,
-      "lines": 32
+      "sha256": "3f5003c65f2d78f2c4b9b16458d13cf3774bbb43bdd1a6f0296ea69a61bd7d23",
+      "bytes": 6012,
+      "lines": 35
     },
     "phases/levels": {
       "sha256": "784cbeb31eeb476bee843293923a2439fb8ae62727f8bad5e0f35af7059f5652",
