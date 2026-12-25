@@ -4,7 +4,8 @@ description: Before writing the rules, levels, layout or economy of a game, or c
 ---
 
 Read and apply [the mandatory game rules](game-rules.md) for every build and later change.
-
+Before drafting a gamelabs design,
+[choose game systems](game-rules.md#choose-game-systems) using `pattern:module-selection`.
 
 **On by default.** `/make-game` applies this to every new game, and to every change that touches a game's
 rules, levels, layout or economy. It is a working artifact, not a phase or an approval gate. Skip it only for

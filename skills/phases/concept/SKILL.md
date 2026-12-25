@@ -14,6 +14,9 @@ description: Game concept — vision, core loop, target audience + visual placeh
 > in the room. Report the gap up to the orchestrator so the final summary names it. See the refusal rule in
 > `/make-game` for the full reasoning.
 
+Before shaping a new gamelabs concept,
+[choose game systems](../../game-design/game-rules.md#choose-game-systems) using `pattern:module-selection`.
+
 2. Read RESEARCH.md and shape the concept: a specific twist that breaks the "yet another `<genre>`" comparison, and
    the specific recurring moment that is the reward. Call `knowledge_get({ key: "pattern:concept-shaping" })` for the
    originality and fun-promise bar. If it returns empty, continue with your own judgment.
