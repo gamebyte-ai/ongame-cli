@@ -189,3 +189,12 @@ test('no installed source calls a common method newer than ES2020, so a game bui
   const newer = /\.(?:at|findLast|findLastIndex|replaceAll|toSorted|toReversed|toSpliced)\(|Object\.hasOwn\(|Promise\.any\(/g;
   assert.deepEqual(sources.flatMap(path => [...readFileSync(new URL(path, dir), 'utf8').matchAll(newer)].map(match => `${path}: ${match[0]}`)), []);
 });
+
+test('Crashlytics installs only on request and restores files after interruption', () => fixture(({ root, settings }) => {
+  const add = options => install(root, settings, ['crashlytics'], options);
+  assert.throws(() => add({ failAfterWrite() { throw Error('disk full'); } }), /disk full/);
+  assert.equal(existsSync(join(root, 'src/crashlytics.ts')), false);
+  assert.deepEqual(add().packages, ['crashlytics']);
+  assert.equal(add().changed, false);
+  assert.equal(read(root, 'src/crashlytics.ts'), readFileSync('skills/game-services/packages/crashlytics/index.ts', 'utf8'));
+}));
