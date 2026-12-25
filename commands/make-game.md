@@ -465,7 +465,8 @@ PixiJS v8 `FillGradient` code and a source check.
 **Feedback starts from measured timings.** A snap, a score tick, particles, a sound cue, screen shake, a combo
 effect or a game-over beat takes its numbers from `skills/juice/SKILL.md`. Read it before adding the first one, in a
 new game or a change to a finished one. A routine action answers in one frame and stays quiet; a reward adds one
-layer per combo step.
+layer per combo step. The same skill gives animation weight and stagger rules plus `skills/juice/motion.py` to check
+sampled position tracks for sudden speed jumps, contact slide and loop seams while building.
 
 **Every new web game ships a living shader effect.** The glsl-studies effects are the default shader library: the
 maker does not have to ask for one. A quick prototype gets one too: the effect is the game's first look, not a polish
