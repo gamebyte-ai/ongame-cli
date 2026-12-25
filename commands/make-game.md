@@ -70,6 +70,9 @@ result is different: follow the documented fallback and explain the actual limit
 Do not reconstruct a withheld paid recipe. `upgrade`, `billing_status`, `usage_status` and `set_spend_cap` remain
 available for account questions. Do not expose credentials or private service details.
 
+Before planning a new gamelabs game or coding a feature,
+[choose game systems](../skills/game-design/game-rules.md#choose-game-systems) using `pattern:module-selection`.
+
 ## Build simple requests directly
 
 When active intake judges a **simple template build**, deliver the requested playable loop using the existing template infrastructure.
