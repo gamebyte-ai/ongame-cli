@@ -21,6 +21,10 @@ def norm(a):
     return math.sqrt(sum(x * x for x in a))
 
 
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("file")
@@ -34,21 +38,26 @@ def main():
         d = json.load(fh)
 
     fps, hits, bad = d["fps"], d.get("hits", []), 0
-    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+    if not is_num(fps) or fps <= 0:
         print(f"FAIL invalid fps: {fps}")
         sys.exit(1)
+    tracks = d.get("tracks") or {}
+    if not tracks:
+        print("FAIL no tracks")
+        sys.exit(1)
     near_hit = lambda t: any(abs(t - h) <= 2.5 / fps for h in hits)
+    valid_tracks = set()
 
-    for name, pos in d["tracks"].items():
+    for name, pos in tracks.items():
         if len(pos) < 2:
             print(f"\n{name}: FAIL, fewer than 2 samples")
             bad += 1
             continue
-        dims = {len(p) for p in pos if isinstance(p, list)}
-        if len(dims) != 1 or next(iter(dims)) == 0 or len(pos) != sum(isinstance(p, list) for p in pos):
-            print(f"\n{name}: FAIL, inconsistent sample dimensions")
+        if not all(isinstance(p, list) and p and all(is_num(x) for x in p) for p in pos) or len({len(p) for p in pos}) != 1:
+            print(f"\n{name}: FAIL, invalid or inconsistent samples")
             bad += 1
             continue
+        valid_tracks.add(name)
         vel = [[x * fps for x in sub(pos[i + 1], pos[i])] for i in range(len(pos) - 1)]
         acc = [[x * fps for x in sub(vel[i + 1], vel[i])] for i in range(len(vel) - 1)]
         jerk = [norm(sub(acc[i + 1], acc[i])) * fps for i in range(len(acc) - 1)]
@@ -77,14 +86,14 @@ def main():
             print(f"  {'ok  ' if ok else 'FAIL'} loop seam: gap {gap:.3g}, speed change {seam:.0%}")
 
     for name, spans in d.get("contacts", {}).items():
-        if name not in d["tracks"]:
-            print(f"\ncontact {name}: no such track")
+        if name not in valid_tracks:
+            print(f"\ncontact {name}: no valid track")
             bad += 1
             continue
-        track = d["tracks"][name]
-        end_t = (len(track) - 1) / fps if track else -1.0
+        track = tracks[name]
+        end_t = (len(track) - 1) / fps
         for lo, hi in spans:
-            if lo < 0 or hi < lo or hi > end_t + 1e-6:
+            if not (is_num(lo) and is_num(hi)) or lo < 0 or hi < lo or hi > end_t + 1e-6:
                 print(f"\ncontact {name} {lo}-{hi}s: FAIL, span outside track")
                 bad += 1
                 continue

@@ -299,9 +299,16 @@ test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT 
     const badFpsFail = run({ fps: 0, tracks: { piece: [[0], [1], [200]] } });
     assert.equal(badFpsFail.code, 1, badFpsFail.out);
     assert.match(badFpsFail.out, /FAIL invalid fps/);
+    const emptyTracksFail = run({ fps: 60, tracks: {} });
+    assert.equal(emptyTracksFail.code, 1, emptyTracksFail.out);
+    assert.match(emptyTracksFail.out, /FAIL no tracks/);
     const raggedFail = run({ fps: 60, tracks: { piece: [[0, 0], [0], [0, 100]] } });
     assert.equal(raggedFail.code, 1, raggedFail.out);
-    assert.match(raggedFail.out, /piece: FAIL, inconsistent sample dimensions/);
+    assert.match(raggedFail.out, /piece: FAIL, invalid or inconsistent samples/);
+    writeFileSync(file, '{"fps":60,"tracks":{"piece":[[0],[1e400],[1]]}}');
+    const infFail = spawnSync(python, [script, file], { encoding: 'utf8' });
+    assert.equal(infFail.status, 1, infFail.stdout);
+    assert.match(infFail.stdout, /piece: FAIL, invalid or inconsistent samples/);
 
     // --loop passes a smooth periodic orbit and catches an open seam.
     const orbit = Array.from({ length: 61 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * 50, Math.sin((i / 60) * Math.PI * 2) * 50]);
