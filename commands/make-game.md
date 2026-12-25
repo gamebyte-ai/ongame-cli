@@ -350,7 +350,7 @@ files are not on disk, apply the same five lessons: a purchase needs a loss to r
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
 big boards in parts; copy a proven core and win on the curve, economy and ads.
 
-**Guided first play and paced unlocks are a store-release requirement** (`skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md` when designing a store-ready game: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers.
+**Guided first play and paced unlocks are a store-release requirement** (`skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md` when designing a store-ready game: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Boosters in a level-based game open one at a time at levels 4, 6, 8, 10 and 12, then pre-level boosters at 20 and 25 (`skills/game-design/ui-ux-standards.md` section 6).
 
 ## Design the game's rules before its content
 

@@ -48,8 +48,8 @@ in-game customers draw from the same character pool.
 ## Level design
 
 **time-management-cafe/5 — Gate service boosters sequentially across early levels with tap-safe kitchen placement.** Introduce service boosters (such as patience freeze, instant cook, or auto-serve) one by one
-using `skills/game-design/onboarding.md`'s measured play-time unlock schedule rather than unlocking all of
-them on the opening level. Follow `skills/game-design/ui-ux-standards.md` (Boosters: pop-out circular
+on the fixed levels in `skills/game-design/ui-ux-standards.md` section 6 (4, 6, 8, 10, 12). *Observed:* Cube
+Land opens its five in-level boosters there, none on the opening level. Follow that section for the look too (pop-out circular
 booster icons) and keep the booster dock clear of rapid stove, plate, and customer tap zones so players
 never trigger a booster during a rush. *Check:* verify early levels lock later boosters, unlocked icons
 break slightly out of their circular frames, and rapid station taps at phone size never graze the booster

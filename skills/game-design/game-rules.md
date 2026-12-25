@@ -32,7 +32,8 @@ single assets, effects and additions to an already finished game.
     ribbons/banners with zero baked text underneath live text; Settings without Credits or always-on
     toggles and cleanly centered buttons; gold/bundle-only Shop; widened animated bottom tabs +
     non-store Dev tab; Cube Land single-focus Rescue deals and broken-heart Fail screen; and
-    level-gated pop-out boosters placed away from active gameplay touches.
+    pop-out boosters that open one at a time at levels 4, 6, 8, 10 and 12 (section 6), placed away from active
+    gameplay touches.
   - **Win celebration and post-level flow:** Fruit Stand-style energetic pre-celebration (`"Amazing!"`
     + optional theme-matched rank badge) BEFORE the end card, always 3 bright stars on win, balanced
     6-coin pile with animated sparkles, curved coin flight to the top-left HUD coin pill

@@ -77,6 +77,17 @@ test('every build entrypoint teaches the same lobby-open level as the kit and en
   }
 });
 
+test('every build entrypoint teaches the same Cube Land booster levels', () => {
+  const uiUx = read('skills/game-design/ui-ux-standards.md');
+  const slots = [...uiUx.matchAll(/^  \| \d\w\w (?:in|pre)-level[^|]*\| (\d+) \|/gm)].map((row) => Number(row[1]));
+  assert.deepEqual(slots, [4, 6, 8, 10, 12, 20, 25]);
+  for (const rel of ['commands/make-game.md', 'skills/game-design/game-rules.md']) {
+    assert.ok(read(rel).includes('at levels 4, 6, 8, 10 and 12'), `${rel} names the booster levels`);
+  }
+  assert.match(read('skills/game-design/onboarding.md'), /Boosters are the exception/);
+  assert.doesNotMatch(read('skills/strategy/genres/time-management-cafe.md'), /measured play-time unlock schedule/);
+});
+
 test('word-puzzle and time-management-cafe genre playbooks are linked and carry their key lessons', () => {
   const rules = read('skills/game-design/game-rules.md');
   assert.ok(rules.includes('../strategy/genres/word-puzzle.md'), 'game-rules.md links word-puzzle.md');

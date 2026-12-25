@@ -97,10 +97,39 @@ the same visual or UX fixes across games.
   without boosters.
 - **Why (game goal):** Dumping all boosters on level 1 overwhelms new players, flat icons get ignored,
   and poorly placed buttons cause frustrating accidental taps during fast play.
-- **Sequential level-gated unlocks (Cube Land style):** unlock boosters one at a time across early
-  levels, deriving each unlock level from `skills/game-design/onboarding.md`'s measured cumulative
-  play-time schedule rather than arbitrary hard-coded level numbers. Show a clear locked state on earlier
-  levels and a brief unlock intro or tooltip when each booster first becomes available.
+- **Sequential level-gated unlocks (Cube Land style):** in a level-based puzzle or casual game, open boosters one
+  at a time on Cube Land's fixed levels. This is the default; leave it only when the user asks for other levels.
+  *Observed* in its 0.6.7 build:
+
+  | slot | opens at level | levels since the last | what Cube Land puts there | price (coins) | per purchase |
+  |---|---|---|---|---|---|
+  | 1st in-level | 4 | – | take any piece you choose | 600 | 3 |
+  | 2nd in-level | 6 | 2 | shuffle the waiting pieces | 300 | 3 |
+  | 3rd in-level | 8 | 2 | free one slot | 700 | 3 |
+  | 4th in-level | 10 | 2 | clear one colour | 1,900 | 1 |
+  | 5th in-level | 12 | 2 | one extra slot | 1,900 | 1 |
+  | 1st pre-level (picked before the level starts) | 20 | 8 | blast pieces away at the start | 600 | 3 |
+  | 2nd pre-level | 25 | 5 | start with one extra slot | 1,900 | 1 |
+
+  - "Opens at level 4" means the player has it when level 4 starts, right after winning level 3.
+  - Copy the levels and the order: the cheap everyday helpers first, the costliest last. Use the game's own booster
+    names, art and effects. The prices fit Cube Land's economy (section 8); scale them to the game's own.
+  - Fewer boosters: fill the slots from the top and stop (three open at 4, 6 and 8). Never spread them out to reach
+    level 12, and never add a booster only to fill a slot.
+  - Teach each booster once, inside play, on the level that opens it: Cube Land shows an info popup with the
+    booster's name and hint, one time only (*observed*). Our *inference*: make that a level where the booster clearly
+    helps, and keep other first-time things off it (section 8).
+  - Stock: a new player starts with 2 of each in-level booster. When a booster opens, in-level or pre-level, a count
+    below 2 is raised to 2, so the player can always try it for free (*observed*). At 0, a tap opens its purchase
+    popup.
+  - Before its level, show the slot locked with its level number. A locked booster cannot be used or bought.
+  - Keep the levels in one config list that the dock, the unlock intro and the shop all read.
+  - These levels are fixed, not measured: leave boosters out of `features` in `onboarding.model.json`, whose rule
+    opens nothing before the tutorial ends. Report the intro's screen as `tutorial`.
+  - Not known: how many minutes Cube Land players take between unlocks; its levels hold no time or move limit. Never
+    quote a time for it.
+  - **Check:** from a fresh save, each booster is locked on the level before its own, and usable with 2 or more in
+    stock on its own level.
 - **Clear function and tooltip:** make each booster's effect unmistakable at a glance through a distinct
   silhouette, distinct color coding, and a short tooltip or unlock explanation.
 - **Pop-out, eye-catching icons:** design booster icons so the foreground art breaks/pops slightly out of
@@ -147,7 +176,8 @@ the same visual or UX fixes across games.
 ## 8. Level-by-level pacing
 
 - **Applies when:** A level-based game with boosters, new mechanics, offers or ads. Use the order and the
-  spacing; scale the numbers to the game's level length (`onboarding.md`).
+  spacing; scale the numbers to the game's level length (`onboarding.md`), except the booster levels, which
+  stay fixed (section 6).
 - **Why (game goal):** One new thing at a time stays exciting and understandable. Asking for money, a rating or
   an ad before the player is attached costs more players than it earns.
 - *Observed* in Cube Land:
@@ -155,14 +185,13 @@ the same visual or UX fixes across games.
 | what | when |
 |---|---|
 | Lobby | From level 12 (section 7) |
-| In-level boosters | One each at 4, 6, 8, 10 and 12 |
-| Pre-level boosters | 20 and 25 |
+| Boosters | In-level at 4, 6, 8, 10 and 12; pre-level at 20 and 25 (table in section 6) |
 | New mechanics | 9, 13, 30, 40, 50, 60, 80, 100: each with an intro popup and a level built to teach it |
 | Hard levels | None before 19. From 23, levels ending in 3 or 6 are Hard and in 9 Very Hard |
 | Rate-us prompt | 16, 21 and 26, never earlier (*inference*: its config lists these numbers, and we read them as levels; see section 9) |
 | Ads | x2 coins from 11, interstitials from 26: all rules in `skills/game-services/SKILL.md` |
 | One-time offers | No Ads at 21, starter pack at 25, chain offer at 37, after-a-super-hard-level offer at 58; once each |
-| Starting wallet | 1,000 coins and 2 of each booster |
+| Starting wallet | 1,000 coins and 2 of each in-level booster |
 | Win reward | 30 coins, times 1, 2, 5 or 10 for normal, Hard, Very Hard and the hardest levels |
 
 - Our *inference*, stricter than Cube Land: never put two first-time things on the same level (a booster, a
