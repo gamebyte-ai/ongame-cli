@@ -67,7 +67,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   events in every country. It follows the analytics package's consent answer (the `consent` option, or
   `globalThis.ongameTelemetry.consent()`): before the player answers, and while analytics is off, it requests no
   policy and tracks and sends no event. Events from before the answer wait in memory only: a yes sends them once, a no
-  drops them. Call `monetization.flushFeedback()` right after every answer. It asks no consent question of its own — never add one around it.
+  drops them. Call `monetization.flushFeedback()` right after every answer. It asks no consent question of its own — never
+  add one around it.
   The holdout group plays the game's standard rules. `standard` mode requests no policy and refuses a remote one;
   its events still go out.
   A real adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy

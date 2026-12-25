@@ -68,9 +68,9 @@
       "lines": 106
     },
     "game-services": {
-      "sha256": "557d27550ac6ba314814bb266adc851a1781357efb6515bccc315c4a2fdc80d9",
-      "bytes": 17219,
-      "lines": 195
+      "sha256": "cb26f89544ab672bd0eca4156bdba0bff2e677544ea29ac9d64cfc4a60e69c0f",
+      "bytes": 17221,
+      "lines": 196
     },
     "game-verify": {
       "sha256": "cece04693567fa11896fda3b05729b3d1a8b9274bdb609872526ddd42011acd5",

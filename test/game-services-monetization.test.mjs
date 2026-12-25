@@ -1759,8 +1759,7 @@ for (const [change, id, expected] of [['removed', null, undefined], ['replaced',
     box.consent = 'granted';
     await box.engine.flushFeedback();
     assert.ok(box.sent.length > 0);
-    for (const event of box.sent) assert.equal(event.deviceId, expected);
-    if (id === null) for (const event of box.sent) assert.equal('deviceId' in event, false);
+    for (const event of box.sent) assert.deepEqual(['deviceId' in event, event.deviceId], [id !== null, expected]);
   });
 }
 
