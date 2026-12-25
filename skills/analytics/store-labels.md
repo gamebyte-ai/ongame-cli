@@ -39,6 +39,7 @@ The game collects these events, and only these. `events.json` beside this file i
 | `monetization_decision` | whether the game's rules allowed an ad |
 | `purchase_event` | a purchase, as the ad and offer rules count it |
 | `return_observation` | whether the player came back after some days |
+| `player_signals` | how the player plays so far, in counts, at the start of a session |
 | `design:<name>` | a game-specific event: at most 8 numbers, yes/no values or short codes |
 
 Every event is linked to a random id the game makes on the device. The id is pseudonymous, not anonymous.

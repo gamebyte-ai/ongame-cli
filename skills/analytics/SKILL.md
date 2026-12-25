@@ -85,9 +85,9 @@ The Android and iOS builds send the same list. This is where the data is usually
 | `purchase` | not sent: Firebase records store sales by itself |
 
 **Unity:** the package `com.ongame.telemetry` has `Screen`, `LevelStart`, `LevelEnd`, `Economy`, `Tutorial`, `Revenue`
-(a sale) and `Attribution` (a campaign). It has no call for ads yet: use `Track("ad_break", …)` and
-`Track("ad_impression", …)` with the keys `game-data.ts` uses. They arrive as `design:ad_break` and
-`design:ad_impression`, so a report must read both names.
+(a sale) and `Attribution` (a campaign). `Economy` takes the balance: `balance: 350`. For ads use `Track("ad_break", …)` and
+`Track("ad_impression", …)` with the keys `game-data.ts` uses, `eventId` included. From version 2.3 they arrive under
+these names. An older package sends them as `design:ad_break` and `design:ad_impression`, so a report must read both.
 
 ## Prove the core data
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Every game sends the same core data (`skills/analytics`):** one list for all games: return and play time, screens, levels, coins, tutorial, ads,
+  sales and campaign, under fixed names. New `game-data.ts` holds the calls the shim lacks (ad results, ad income, sales, coin balances, campaign), and
+  `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
+  store labels now cover all 33 events.
+
 ## 1.7.160 — 2026-12-25
 
 - **Ads package: real adapter contract, ad income in its own currency, consent-gated flow, No Ads owner modes,
@@ -36,11 +43,6 @@
     `FREE` beside a button that is free without an ad.
   - The studio win card and the end card now say `CLAIM 2X` and draw the video icon when a game passes no art. New
     `drawStudioAdIcon` and the end card's `adIconTexture` slot. `normalizeWatchAdLabel` no longer adds `Watch ad:`.
-
-- **Every game sends the same core data (`skills/analytics`):** one list for all games: return and play time, screens, levels, coins, tutorial, ads,
-  sales and campaign, under fixed names. New `game-data.ts` holds the calls the shim lacks (ad results, ad income, sales, coin balances, campaign), and
-  `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
-  store labels now cover all 32 events.
 
 - **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
   - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).

@@ -56,7 +56,7 @@ export function adRevenue(format: AdFormat, placement: string, amount: number, c
   if (!isMoney(amount, currency)) return;
   send('ad_impression', {
     eventId: `ad_${Date.now().toString(36)}_${(++n).toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
-    format, placement, network, currency, amount, revenueSource: 'real',
+    format, placement, network, currency, revenueAmount: amount, revenueCurrency: currency, revenueSource: 'real',
     revenueUsd: currency === 'USD' ? amount : undefined,
   });
 }
