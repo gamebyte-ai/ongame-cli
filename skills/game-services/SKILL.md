@@ -228,3 +228,39 @@ The mirror requires granted onGame consent. It maps `design:bonus` to `design_bo
 Automatic SDK events stay separate. Publish the existing revision/values/cohorts JSON as the
 `ongame_config` string parameter. A valid Firebase revision takes priority. Missing or invalid
 data falls back to the game file within the same boot deadline, then cache or defaults.
+
+## Optional Firebase Crashlytics
+
+Keep Sentry and the shared SDK's boot and consent paths intact. Reuse the game's Firebase project.
+Without Firebase configuration, omit the native Crashlytics dependency and skip initialization.
+Never copy keys into source, service config or logs. Follow the game's privacy and reporting choices.
+Native SDKs can start before game code. Disable automatic collection by default in AndroidManifest.xml
+(`firebase_crashlytics_collection_enabled`) and Info.plist (`FirebaseCrashlyticsCollectionEnabled`) for opt-in builds.
+Apply changes through Firebase too. Native settings can persist across launches.
+
+For TypeScript, explicitly select `crashlytics` in step 5. `all` leaves it out on first install.
+Import `connectCrashlytics` from `./crashlytics`. Choose one setup at boot after checking configuration and permission.
+
+- [Web preview](https://firebase.google.com/docs/crashlytics/web/get-started) uses the existing Firebase app and release version.
+  Install `@firebase/crashlytics` in the host game.
+  ```ts
+  const report = await connectCrashlytics(allowed && !!app.options.apiKey?.trim(), async () => {
+    const { getCrashlytics, recordError } = await import('@firebase/crashlytics');
+    const client = getCrashlytics(app, { appVersion });
+    return { recordError: (error: Error) => recordError(client, error) };
+  });
+  ```
+- [Capacitor](https://capawesome.io/plugins/firebase/crashlytics/) requires the matching
+  `@capacitor-firebase/crashlytics` plugin, Firebase native configuration, platform setup and `npx cap sync`.
+  Derive `nativeConfigured` from the build that supplies the Firebase files and plugin.
+  ```ts
+  const report = await connectCrashlytics(allowed && nativeConfigured, async () => {
+    const { FirebaseCrashlytics } = await import('@capacitor-firebase/crashlytics');
+    await FirebaseCrashlytics.setEnabled({ enabled: true });
+    return FirebaseCrashlytics;
+  });
+  ```
+
+Call `void report(error)` alongside existing Sentry reporting for handled exceptions only.
+Send sanitized errors. Stop calling it on opt-out and disable native collection with `setEnabled({ enabled: false })`.
+A true result means the call succeeded locally. Check delivery separately in Firebase.
