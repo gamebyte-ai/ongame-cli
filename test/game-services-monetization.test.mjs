@@ -1645,7 +1645,7 @@ test('no policy request and no event before the player answers consent; analytic
     await engine.requestPolicySync('session_start', { force: true });
     await engine.flushFeedback();
     assert.deepEqual(requests, [], 'no policy request before the answer');
-    assert.deepEqual(engine.getFeedbackQueue(), [], 'nothing was collected before the answer');
+    assert.deepEqual(engine.getFeedbackQueue(), [], 'nothing is queued for sending before the answer');
     assert.deepEqual(tracked, [], 'no analytics track before the answer');
 
     // The player answers yes: the flow starts.
@@ -1685,6 +1685,84 @@ test('no policy request and no event before the player answers consent; analytic
     consentAnswer = saved;
   }
 });
+
+/** An engine whose consent answer and clock the test moves; `sent` and `names` hold what left it. */
+function consentEngine({ storage = memoryStorage(), consent = 'unknown', startMs = 1_700_100_000_000, ...options } = {}) {
+  const box = { consent, nowMs: startMs, sent: [], names: [] };
+  box.engine = mods.ads.createAdaptiveMonetization(baseConfig, {
+    storage, now: () => box.nowMs, consent: () => box.consent, policyFetcher: async () => null,
+    track: (name) => box.names.push(name),
+    feedbackSink: async (batch) => { box.sent.push(...batch); },
+    ...options,
+  });
+  return box;
+}
+
+test('the boot snapshot made before consent goes out once on a yes, and never after a no', async () => {
+  const yes = consentEngine();
+  yes.engine.recordSessionStart();
+  await yes.engine.flushFeedback();
+  assert.deepEqual([yes.sent, yes.names], [[], []], 'nothing leaves before the answer');
+  yes.consent = 'granted';
+  await yes.engine.flushFeedback();
+  await yes.engine.flushFeedback();
+  const signals = yes.sent.filter((e) => e.type === 'player_signals');
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].signals.sessionsCount, 1);
+
+  // Without a flush, the next event carries the held ones out before itself.
+  const next = consentEngine();
+  next.engine.recordSessionStart();
+  next.consent = 'granted';
+  next.engine.recordSessionStart();
+  assert.deepEqual(next.engine.getFeedbackQueue().filter((e) => e.type === 'player_signals').map((e) => e.signals.sessionsCount), [1, 2]);
+
+  // A no drops them, whether a flush or the next event sees it first. A later yes brings nothing back.
+  for (const refuse of [(box) => box.engine.flushFeedback(), (box) => box.engine.recordSessionStart()]) {
+    const no = consentEngine();
+    no.engine.recordSessionStart();
+    no.consent = 'denied';
+    await refuse(no);
+    no.consent = 'granted';
+    await no.engine.flushFeedback();
+    assert.deepEqual([no.sent, no.names], [[], []]);
+  }
+});
+
+test('a quit after an ad and a day-1 return found before consent go out on a yes, and the return is not sent again after a restart', async () => {
+  const storage = memoryStorage();
+  const first = consentEngine({ storage, consent: 'granted' });
+  first.engine.recordSessionStart();
+  first.engine.setLevel(45);
+  const decision = first.engine.evaluateInterstitial('level_complete');
+  first.engine.recordAdShown({ decision, format: 'interstitial', placement: 'level_complete', result: { shown: true, revenueSource: 'real' } });
+
+  const second = consentEngine({ storage, startMs: first.nowMs + 86_400_000 });
+  second.engine.recordSessionStart();
+  second.consent = 'granted';
+  await second.engine.flushFeedback();
+  assert.equal(second.sent.filter((e) => e.outcome === 'inferred_post_ad_quit').length, 1);
+  assert.deepEqual(second.sent.filter((e) => e.type === 'return_observation').map((e) => e.dayBucket), [1]);
+  assert.ok(second.names.includes('design:monetization_return'), 'the analytics mirror runs on the yes');
+
+  const third = consentEngine({ storage, consent: 'granted', startMs: second.nowMs + 7_200_000 });
+  third.engine.recordSessionStart();
+  await third.engine.flushFeedback();
+  assert.deepEqual(third.sent.filter((e) => e.type === 'return_observation'), []);
+});
+
+for (const [change, id, expected] of [['removed', null, undefined], ['replaced', 'idfa-new-654321', 'idfa-new-654321']]) {
+  test(`a device id ${change} before consent never leaves in its old form`, async () => {
+    const box = consentEngine({ deviceId: 'idfa-old-123456' });
+    box.engine.recordSessionStart();
+    box.engine.setDeviceId(id);
+    box.consent = 'granted';
+    await box.engine.flushFeedback();
+    assert.ok(box.sent.length > 0);
+    for (const event of box.sent) assert.equal(event.deviceId, expected);
+    if (id === null) for (const event of box.sent) assert.equal('deviceId' in event, false);
+  });
+}
 
 test('a real adapter reports opened, paid and closed; a paid report after close is kept in its own currency', async () => {
   const { shows, sent, runtime } = adapterRuntime(1_700_100_000_000);
