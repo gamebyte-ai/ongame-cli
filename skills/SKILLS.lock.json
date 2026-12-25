@@ -3,9 +3,9 @@
   "generatedAt": "2026-12-25",
   "skills": {
     "analytics": {
-      "sha256": "70735b79174168a51f0d5667c54711c241d27dc5988ac1de26b5dd140e342362",
-      "bytes": 7495,
-      "lines": 108
+      "sha256": "556d6d8858c86b66b74ce1fef8e322186ace9682f66e81bf527aa68324107891",
+      "bytes": 7976,
+      "lines": 118
     },
     "art-direction": {
       "sha256": "afa62d50b768144996c1e6a99b04009746e537a3e7c7c621d9a06436df4eaca3",
@@ -123,9 +123,9 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "d979980751526a93c6efda47c523696306b09c64035f7b69a150a87f0e5da53f",
-      "bytes": 44190,
-      "lines": 450
+      "sha256": "659c9c97e6e5a27380a62690ad8c5cae6155b669f8615910b9a77970de1c450c",
+      "bytes": 44362,
+      "lines": 453
     },
     "phases/concept": {
       "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",

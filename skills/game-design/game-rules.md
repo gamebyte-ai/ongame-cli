@@ -9,6 +9,8 @@ single assets, effects and additions to an already finished game.
 - [Concept-first environment representation](visual-quality.md#concept-first-environment-representation):
   before preparing environment assets, choose the simplest representation that matches the concept
   from playable views. Keep necessary depth and behavior where the camera or gameplay depends on them.
+- **First launch in every game.** Show linked Terms of Service and Privacy Policy with **Accept** as the only
+  button. Follow [first launch](onboarding.md) and the [analytics boot template](../analytics/SKILL.md#audience-and-consent).
 - [Guided start and unlocks](onboarding.md): apply the opening-play and progression rules; run their
   `playOnboarding` checks only for store builds.
 - [Studio tutorial finger, tile shatter and reward sparkles](visual-quality.md#studio-standard-effects): use

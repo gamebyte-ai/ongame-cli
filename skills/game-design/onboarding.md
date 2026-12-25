@@ -1,12 +1,20 @@
 # Guided first play, then measured feature unlocks
 
+**First launch in every game, including prototypes.** Before play, show one screen with readable links to the
+Terms of Service and Privacy Policy. Explain what Accept covers, including play data when collected. Give it
+one **Accept** button. Remove any Refuse, No, close or skip action. Opening either link must leave acceptance
+pending. Save acceptance on tap and skip this screen on later launches. Continue straight into the tutorial
+or the returning player's current level. Keep OS and ad network forms unchanged.
+
+## Guided play
+
 This rule applies to a polished, store-ready game and before a store build. For a prototype or a test publish it is
 advice (`game-rules.md`). It belongs with the shared game rules in this directory.
 
 **First launch opens directly into a step-by-step tutorial, never the main menu.** Play the first four or five
 levels back to back, tuned to the game. Teach by doing: a cue, the player's action, feedback, then the next cue.
 No main menu, shop, offer, ad, reward popup or unrelated feature interrupts this sequence. Keep celebrations
-inside play and advance automatically. Noninteractive loading and the required onGame launch credit may precede
+inside play and advance automatically. The terms screen, loading and the required onGame launch credit may precede
 the first game screen. They never require a Play button. For a game without numbered levels, define equivalent
 guided rounds; explain the length instead of inventing four puzzle levels. An unfinished tutorial
 resumes its guided progress.

@@ -445,6 +445,9 @@ Do not infer an audience or add telemetry. Keep the requested edit, build and re
 Any other result keeps the analytics requirements below, including existing audience, consent and privacy checks.
 Never pass `--local-edit` when publishing, enabling analytics, or fulfilling an analytics request.
 
+**First launch.** Show linked Terms of Service and Privacy Policy with only **Accept**. Apply the saved
+answer on every launch as described in `skills/analytics/SKILL.md` under “Audience and consent”.
+
 **Every web game reports how it is played.** Write the analytics calls from `src/telemetry.ts` (shim v2) while
 you write the code they belong to: `screen('<id>')` where each screen is shown, `const a = levelStart(n)` when a
 level begins play and `levelEnd(a, 'complete' | 'fail' | 'quit')` when it ends, `economy(...)` when currency
