@@ -70,8 +70,16 @@ def main():
             bad += 1
             continue
         for lo, hi in spans:
+            if lo < 0 or hi < lo:
+                print(f"\ncontact {name} {lo}-{hi}s: FAIL, invalid span")
+                bad += 1
+                continue
             pts = d["tracks"][name][math.ceil(lo * fps - 1e-6): math.floor(hi * fps + 1e-6) + 1]
-            drift = max((norm(sub(p, pts[0])) for p in pts), default=0)
+            if len(pts) < 2:
+                print(f"\ncontact {name} {lo}-{hi}s: FAIL, fewer than 2 samples in span")
+                bad += 1
+                continue
+            drift = max(norm(sub(p, pts[0])) for p in pts)
             ok = drift <= o.slide * o.size
             bad += not ok
             print(f"\ncontact {name} {lo}-{hi}s: {'ok' if ok else 'FAIL'}, drift {drift:.3g} (limit {o.slide * o.size:.3g})")
