@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, `player-profile`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. `all` adds `wallet`, `liveops` and `player-profile` only when the config has their section (`playerProfile` for `player-profile`); `player-profile` can also be installed directly with defaults. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, `player-profile`, `attribution`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet`, `liveops` and `player-profile` only when the config has their section (`playerProfile` for `player-profile`); `player-profile` can also be installed directly with defaults. `attribution` is explicit opt-in and is never added by `all`. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -188,6 +188,31 @@ Set `monetization.starter` or `monetization.interstitial` only when the game nee
   `design:player_knowledge` snapshots (<= 8 primitive keys) through the existing `ongameTelemetry` SDK when
   consent allows. Optional config `playerProfile`: `windowSize`, `moveWindowSize`, `minSamples`, `emitEvents`,
   `maxDelta`, `tutorialLevels`.
+- `src/attribution.ts`: `createAttribution`, `initAttribution`, `getAttributionStatus`, `getInstallAttribution`,
+  `getAttributionId`, `setAttributionConsent`, `syncAttributionConsent`, `forgetAttributionDevice`,
+  `trackPurchase`, `trackAdRevenue`, `forwardFeedbackEvent`, `forwardFeedbackEvents`,
+  `createAttributionFeedbackSink`.
+  Install with `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> attribution`.
+  Supports two install attribution providers, **Adjust** and **AppsFlyer**, selected at runtime by which key is
+  supplied to `initAttribution(...)`. Never place an Adjust App Token or AppsFlyer Dev Key in `config.json`,
+  `src/ongame-services/config.ts`, source code, logs, or comments; pass the key at boot from build or native
+  environment configuration. When no key is supplied, every call is a clean no-op and the game behaves as before.
+  - **Adjust**: pass `{ adjust: { appToken, environment, purchaseEventToken, sdk? } }`. On Capacitor, installs
+    against `com.adjust.sdk` v5 (`globalThis.Adjust` / `Capacitor.Plugins.Adjust`) and forwards both real
+    purchases and real ad revenue. On web, uses `@adjustcom/adjust-web-sdk` when provided (`adjust.sdk` or
+    `globalThis.AdjustWebSdk`) for attribution and purchases; Adjust's Web SDK has no `trackAdRevenue` API, so
+    ad revenue is a clean no-op on web.
+  - **AppsFlyer**: pass `{ appsflyer: { devKey, appId, isDebug?, sdk? } }`. On Capacitor, installs against
+    `appsflyer-capacitor-plugin` v7 (`Capacitor.Plugins.AppsFlyer`) and forwards real purchases (`af_purchase`)
+    and real ad revenue (`logAdRevenue`). AppsFlyer has no browser-game web attribution SDK, so web runs are a
+    clean no-op.
+  - **Forwarding existing SDK events**: pass `feedbackSink: createAttributionFeedbackSink(attribution, existingSink)`
+    to `createAdaptiveMonetization(...)`, or call `await forwardFeedbackEvents(await monetization.flushFeedback())`.
+    Only `revenueSource: 'real'` events (and purchases with `test !== true`) are forwarded, with deduplication by
+    `transactionId`, `eventId`, and `exposureId`, and exact ad-revenue currency preserved. Follows analytics
+    consent (`ongameTelemetry.consent()`): holds pre-consent events in memory only until granted, drops them on
+    denial, and stops the provider SDK on opt-out.
+  - **Unity**: Unity install attribution lives in `gamebyte-ai/ongame` under `packages/unity-telemetry`.
 
 ## Managed files and recovery
 
