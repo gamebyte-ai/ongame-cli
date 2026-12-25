@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.164 — 2026-12-25
+
+- **Every ad price arrives (`skills/game-services`):** ad income is kept to the millionth, so a view that pays less
+  than 0.00005 is no longer 0. A price that `ongameAdsAdapter` reports after the ad closed now names its ad.
+
 ## 1.7.163 — 2026-12-25
 
 - **Motion weight, timing guidance, and `motion.py` measurement tool (`skills/juice`, `commands/make-game`, `skills/phases/polish`):**

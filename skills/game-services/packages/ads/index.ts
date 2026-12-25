@@ -1423,6 +1423,9 @@ export function createAdaptiveMonetization(
     saveState(state);
   }
 
+  /** Ad income to the millionth: one view can pay less than 0.00005. */
+  const roundIncome = (amount: number): number => Math.round(amount * 1_000_000) / 1_000_000;
+
   function attributionOf(decision: MonetizationDecision): AttributionSnapshot {
     const { policyId, policyRevision, decisionId, treatment, armId, propensity } = decision;
     return { policyId, policyRevision, decisionId, treatment, armId, propensity };
@@ -1452,9 +1455,9 @@ export function createAdaptiveMonetization(
       ...(report.exposureId ? { exposureId: report.exposureId } : {}),
       placement: report.placement,
       format: report.format,
-      amount: round4(amount),
+      amount: roundIncome(amount),
       currency: report.currency,
-      revenueUsd: report.currency === 'USD' ? round4(amount) : 0,
+      revenueUsd: report.currency === 'USD' ? roundIncome(amount) : 0,
       ...(report.network ? { network: report.network } : {}),
       revenueSource: report.revenueSource ?? 'real',
     };
@@ -2082,8 +2085,8 @@ export function createAdaptiveMonetization(
         eventId: `imp_${exposureId}`,
         type: 'ad_impression',
         ...baseMeta,
-        revenueUsd: round4(revenueUsd),
-        ...(pair ? { revenueAmount: round4(Math.max(0, pair.amount)), revenueCurrency: pair.currency } : {}),
+        revenueUsd: roundIncome(revenueUsd),
+        ...(pair ? { revenueAmount: roundIncome(Math.max(0, pair.amount)), revenueCurrency: pair.currency } : {}),
         ...(params.result.ecpmUsd !== undefined ? { ecpmUsd: params.result.ecpmUsd } : {}),
         ...(params.result.network ? { network: params.result.network } : {}),
         ...(currency ? { currency } : {}),
@@ -2299,7 +2302,7 @@ export function createFakeAds(settings: AdsConfig, options: {
     return !!source && (source.ready ? source.ready(placement) === true : true);
   }
 
-  /** One show through whatever can show it: the real adapter reports through its observer, the
+  /** One show through whatever can show it, recorded: the real adapter reports through its observer, the
    * legacy bridge through its result object. Returns `null` when no source can show this format;
    * a throwing bridge show propagates so the caller's catch handles it like a failed show. */
   async function showThroughSource(
@@ -2313,11 +2316,12 @@ export function createFakeAds(settings: AdsConfig, options: {
       // A show that throws is a failed show; a show that never reports `opened` never reached the
       // screen. A `paid` report may arrive after close and is recorded whenever it does.
       let opened = false;
+      let exposureId: string | undefined; // known once the ad is recorded, so only a late `paid` carries it
       const source: RevenueSource = picked.adapter.isReal === false ? 'fake' : 'real';
       const observer: AdShowObserver = {
         opened: () => { opened = true; },
         paid: ({ amount, currency, network }) => monetization.recordAdRevenue({
-          decision, placement, format, amount, currency, network, revenueSource: source,
+          decision, exposureId, placement, format, amount, currency, network, revenueSource: source,
         }),
       };
       let outcome: AdShowOutcome | null = null;
@@ -2327,11 +2331,14 @@ export function createFakeAds(settings: AdsConfig, options: {
         /* a failed show still counts as an exposure with no reward */
       }
       monetization.endAdOverlay();
-      return { shown: opened, completed: opened && outcome?.closed === 'completed', revenueSource: source };
+      const result = { shown: opened, completed: opened && outcome?.closed === 'completed', revenueSource: source };
+      exposureId = monetization.recordAdShown({ decision, format, placement, result });
+      return result;
     }
     const raw = await picked.bridgeShow(placement);
     const result = normalizeAdResult(raw, picked.bridge.isReal === false ? 'fake' : 'real', format === 'rewarded');
     monetization.endAdOverlay();
+    monetization.recordAdShown({ decision, format, placement, result });
     return result;
   }
 
@@ -2391,7 +2398,6 @@ export function createFakeAds(settings: AdsConfig, options: {
     monetization.beginAdOverlay();
     try {
       const result = await showThroughSource(decision, 'rewarded', placement);
-      if (result) monetization.recordAdShown({ decision, format: 'rewarded', placement, result });
       if (result?.shown && result.completed === true) {
         recordRewardedSuccess();
         return true;
@@ -2431,8 +2437,7 @@ export function createFakeAds(settings: AdsConfig, options: {
     busy = true;
     monetization.beginAdOverlay();
     try {
-      const result = await showThroughSource(decision, 'interstitial', placement);
-      if (result) monetization.recordAdShown({ decision, format: 'interstitial', placement, result });
+      await showThroughSource(decision, 'interstitial', placement);
     } catch {
       /* ad failure must never crash the game */
     } finally {

@@ -1708,8 +1708,11 @@ test('a real adapter reports opened, paid and closed; a paid report after close 
 
   // A paid report that arrives after the show closed is recorded whenever it arrives.
   shows[0].observer.paid({ amount: 4, currency: 'JPY' });
+  shows[0].observer.paid({ amount: 0.000012, currency: 'USD' });
   await runtime.monetization.flushFeedback();
-  const late = sent.filter((e) => e.type === 'ad_revenue').at(-1);
+  const [late, tiny] = sent.filter((e) => e.type === 'ad_revenue').slice(-2);
+  assert.equal(late.exposureId, exposure.exposureId, 'late income names its ad');
+  assert.deepEqual([tiny.amount, tiny.revenueUsd], [0.000012, 0.000012], 'a tiny price is kept');
   assert.deepEqual([late.amount, late.currency], [4, 'JPY']);
   assert.equal('network' in late, false, 'a late report without a network invents none');
 });
