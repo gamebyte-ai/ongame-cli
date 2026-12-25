@@ -296,6 +296,12 @@ test('motion.py measures jumps, contact slide and loop seams, and keeps the MIT 
     const shortTrackFail = run({ fps: 60, tracks: { piece: [[0, 0]] } });
     assert.equal(shortTrackFail.code, 1, shortTrackFail.out);
     assert.match(shortTrackFail.out, /piece: FAIL, fewer than 2 samples/);
+    const badFpsFail = run({ fps: 0, tracks: { piece: [[0], [1], [200]] } });
+    assert.equal(badFpsFail.code, 1, badFpsFail.out);
+    assert.match(badFpsFail.out, /FAIL invalid fps/);
+    const raggedFail = run({ fps: 60, tracks: { piece: [[0, 0], [0], [0, 100]] } });
+    assert.equal(raggedFail.code, 1, raggedFail.out);
+    assert.match(raggedFail.out, /piece: FAIL, inconsistent sample dimensions/);
 
     // --loop passes a smooth periodic orbit and catches an open seam.
     const orbit = Array.from({ length: 61 }, (_, i) => [Math.cos((i / 60) * Math.PI * 2) * 50, Math.sin((i / 60) * Math.PI * 2) * 50]);

@@ -34,11 +34,19 @@ def main():
         d = json.load(fh)
 
     fps, hits, bad = d["fps"], d.get("hits", []), 0
+    if not isinstance(fps, (int, float)) or isinstance(fps, bool) or not math.isfinite(fps) or fps <= 0:
+        print(f"FAIL invalid fps: {fps}")
+        sys.exit(1)
     near_hit = lambda t: any(abs(t - h) <= 2.5 / fps for h in hits)
 
     for name, pos in d["tracks"].items():
         if len(pos) < 2:
             print(f"\n{name}: FAIL, fewer than 2 samples")
+            bad += 1
+            continue
+        dims = {len(p) for p in pos if isinstance(p, list)}
+        if len(dims) != 1 or next(iter(dims)) == 0 or len(pos) != sum(isinstance(p, list) for p in pos):
+            print(f"\n{name}: FAIL, inconsistent sample dimensions")
             bad += 1
             continue
         vel = [[x * fps for x in sub(pos[i + 1], pos[i])] for i in range(len(pos) - 1)]
