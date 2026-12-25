@@ -13,9 +13,13 @@ A shortage is a needed undo, hint, continue, life refill or other gameplay purch
 cannot pay, after free stock is used, **before** any rescue video or purchase. Optional cosmetics do not count.
 Do not make early enjoyment depend on buying coins, watching ads or repeatedly grinding already completed
 content. Model new players who decline purchases and rewarded ads, including average and light/less-skilled
-players. Later coin pressure may be tuned only after both thresholds. Games with no coin economy mark this
-section not used; do not invent one. A maker's explicit different requirement is recorded as an exception,
-never reported as passing this default check.
+players. Games without coins skip this rule. Record any different requirement from the maker as an exception.
+
+**If the game sells coins**, plan the first shortage soon after players have completed 12 sessions and
+3 full days have passed. Follow `pattern:level-design` Step 6 for light, average and skilled players who
+decline purchases and rewarded ads. The plan fails if any group runs short too early, too late or never.
+Count a gameplay item the player wants, such as an undo after a mistake. Always leave a free way to
+continue, such as retrying the level without watching an ad.
 
 ## Plan and check
 
@@ -31,7 +35,8 @@ rewards and free stock. Add the runway assertion to its normal test command, not
 If none exists, create that small game-specific simulator as part of economy work. Check at the shortage event,
 not at level end. Do not average away early failures: export every seeded run for each profile. Simulate through
 both thresholds or the first shortage. When no shortage occurs, a shorter horizon is inconclusive and fails.
-A pass covers these model runs only; it is not proof about every real player.
+The checker only verifies the early limit in these runs. A late or missing shortage can pass it.
+For games that sell coins, use Step 6 to check when each group first runs short.
 
 The shared checker is `skills/game-design/economy-check.mjs` in this plugin. Copy it unchanged into the game's
 `tools/` so the game tests work without a plugin install, then import `assertEconomyRunway(report)` from it in

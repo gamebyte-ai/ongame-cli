@@ -93,6 +93,8 @@ assumption is four 5–6 minute sessions a day: 12 sessions are roughly 66 minut
 time, never play minutes divided by a daily budget. Read [economy.md](economy.md) for the source/sink plan.
 For store-ready games with coins only, run `economy-check.mjs` on the game simulation's individual runs, with purchases and rewarded ads declined.
 Wire its assertion into the game's normal economy tests; an early shortage or an untested horizon fails.
+If the game sells coins, also check the first shortage using `pattern:level-design` Step 6.
+It should come soon after both limits. A late or missing shortage fails the plan.
 Games without coins mark this rule not used. The planning rule applies before the economy is planned and whenever it changes.
 
 ## 8. Guided first play and measured unlocks

@@ -25,7 +25,9 @@ node <this skill's dir>/live-diff.mjs <gameDir>/dist <liveUrl>   # 0 = all byte-
 
 - **A new or changed coin economy (store-ready build) passes the runway check.** Run
   `assertEconomyRunway` from `skills/game-design/economy-check.mjs` (see `economy.md` beside it) when adding or
-  changing a coin economy for a store-ready game.
+  changing a coin economy for a store-ready game. This checks only the early limit.
+  If the game sells coins, also follow `skills/game-design/economy.md` and `pattern:level-design` Step 6.
+  Fail the plan if any group runs short too late or never runs short.
 - **Sound coverage (store-ready build).** When auditing sound coverage for a store-ready game, run
   `skills/game-design/sound-coverage.mjs <gameDir>` (rules in `sound.md` beside it). Skip it on changes that do not
   touch audio.

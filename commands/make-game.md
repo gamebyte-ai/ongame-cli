@@ -378,7 +378,9 @@ game-rule code, and carry it into later work and re-runs:
 
 **Economy default:** before planning coins or monetization, apply `skills/game-design/economy.md`: no needed-item
 coin shortage before **12 completed sessions AND 3 full elapsed days** (four 5–6 minute sessions/day is the starting
-assumption). Run its `economy-check.mjs` simulation only for store-ready games with a coin economy (`skills/game-design/game-rules.md`).
+assumption). If the game sells coins, use `pattern:level-design` Step 6 to plan the first shortage soon after
+both limits. A late or missing shortage also fails. Always leave a free way to continue.
+Run `economy-check.mjs` for the early limit only in store-ready games with a coin economy (`skills/game-design/game-rules.md`).
 
 ## Work and verify
 
