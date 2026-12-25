@@ -263,10 +263,10 @@ test('SoftLaunchEndCard runs logo intro, choreography, watch-ad labeling, and cu
   const mod = await loadShell('card-lib', 'softLaunchEndCard', 'endCardChoreography');
   const { SoftLaunchEndCard, normalizeWatchAdLabel } = mod;
 
-  // Ad button transparency rule
-  assert.equal(normalizeWatchAdLabel({ label: '2x', onWatchAd() {} }), 'Watch ad: 2x');
-  assert.equal(normalizeWatchAdLabel({ label: 'Watch ad: +50', onWatchAd() {} }), 'Watch ad: +50');
-  assert.equal(normalizeWatchAdLabel({ multiplier: 3, onWatchAd() {} }), 'Watch ad: 3x');
+  // Short reward label; the video icon says that an ad plays
+  assert.equal(normalizeWatchAdLabel({ label: ' FREE ', onWatchAd() {} }), 'FREE');
+  assert.equal(normalizeWatchAdLabel({ onWatchAd() {} }), 'CLAIM 2X');
+  assert.equal(normalizeWatchAdLabel({ multiplier: 3, onWatchAd() {} }), 'CLAIM 3X');
 
   let mechanicCalls = 0;
   let continued = 0;
@@ -338,7 +338,7 @@ test('SoftLaunchEndCard runs logo intro, choreography, watch-ad labeling, and cu
   texturedCard.show({
     level: 7,
     rewardCoins: 100,
-    watchAdOffer: { label: 'Watch ad: Double All Bonus Coins', onWatchAd() {} },
+    watchAdOffer: { label: 'CLAIM Double All Bonus Coins', onWatchAd() {} },
   });
   texturedCard.skipToSettled();
   const tLayer = texturedCard.children[3];
@@ -347,6 +347,10 @@ test('SoftLaunchEndCard runs logo intro, choreography, watch-ad labeling, and cu
   const longWatchBtn = tLayer.children[7];
   const caption = longWatchBtn.children[1];
   assert.ok(caption.scale.x < 1, `long watch-ad label refit inside button (got scale ${caption.scale.x})`);
+  const adIcon = longWatchBtn.children[2];
+  assert.ok(adIcon, 'the rewarded-ad button carries the video icon');
+  assert.ok(adIcon.x < caption.x - caption.width / 2, 'the video icon sits left of the label');
+  assert.equal(tLayer.children[6].children.length, 2, 'Continue plays no ad and carries no icon');
   texturedCard.resize(320, 640);
   assert.ok(tLayer.children[0].scale.x < 1, `open title rescaled on narrower viewport (got ${tLayer.children[0].scale.x})`);
   texturedCard.destroy();

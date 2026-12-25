@@ -30,6 +30,12 @@
   Before any learning the adaptive mode now gives a typical player the game's own numbers; it gave every player the
   ad-heavy variant. The learning loop needs 0.9 confidence instead of 0.4. The built-in rules are named `v2-baseline`.
   A game that set its own `starter` keeps those numbers but gets the new interstitial rules at its next install.
+- **Rewarded-ad buttons show a video icon and a short reward label (`skills/game-design`, `skills/studio-ui-kit`,
+  `skills/soft-launch-end-card`, `skills/game-code`, `skills/game-services`, `skills/strategy`, `commands/make-game`):**
+  - `ui-ux-standards.md` gains section 10: `FREE`, `+1 Life` or `CLAIM 2X` beside the icon, never `Watch ad`, and never
+    `FREE` beside a button that is free without an ad.
+  - The studio win card and the end card now say `CLAIM 2X` and draw the video icon when a game passes no art. New
+    `drawStudioAdIcon` and the end card's `adIconTexture` slot. `normalizeWatchAdLabel` no longer adds `Watch ad:`.
 
 - **Rate Us subtle top-right close, sequential 5-star fill, and behavioral UX button standards (`skills/studio-ui-kit`, `skills/game-design`, `skills/strategy`, `skills/phases/polish`, `commands/make-game`):**
   - Added themed subtle-close tokens (`popup.closeSubtle*`), `studioCloseButton(..., 'subtle')` / `studioSubtleCloseButton`, `drawStudioStarIcon`, `studioStarNode`, `StudioPopup({ closeStyle: 'subtle' })`, and `StudioRateUsPopup` (sequential 1 → 5 star fill/pop/sparkle animation on open with `onStarStep`, sole breathing `'Rate Us'` CTA active only while open, subtle top-right `×`, zero competing `'Not Now'` / `'Later'` button underneath).
