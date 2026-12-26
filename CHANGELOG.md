@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Every game sends the same core data (`skills/analytics`):** one list for all games: return and play time, screens, levels, coins, tutorial, ads,
+  sales and campaign, under fixed names. New `game-data.ts` holds the calls the shim lacks (ad results, ad income, sales, coin balances, campaign), and
+  `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
+  store labels now cover all 33 events.
+
 ## 1.7.170 — 2026-12-26
 
 - **3D characters whose joints and steps look natural:** the new skill `character-motion` finds why a knee collapses, a
