@@ -31,6 +31,9 @@ A fault has one layer. Find that layer first; a fix on another layer hides the f
 | The whole body floats or sinks | The clip came from another skeleton | The ground lock in `../forge-assets/references/rig-checks.md` |
 | The prop drifts from the hand | Two things move it | §5 |
 
+Joint width and foot speed are measured below. The other causes are inferred from rigging practice: confirm them on the
+frozen frame.
+
 ## 3. Bends and twists
 
 Standard skinning narrows an evenly shared joint to cos(half the angle): 71% of its width at 90°, 50% at 120°.

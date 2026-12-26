@@ -28,9 +28,9 @@
       "lines": 23
     },
     "character-motion": {
-      "sha256": "aca676320d28b23c9e9e04c84258a0c1d78acf9e31591622c7c678465ebd2af5",
-      "bytes": 5777,
-      "lines": 84
+      "sha256": "01f28f6d750118d3ef6f58b35d9edb218c0c638a87411fe02efd8fa05f07d73a",
+      "bytes": 5912,
+      "lines": 87
     },
     "concept-diff": {
       "sha256": "db14a065eddb4770ceead816e7e8f4f8684b5d35a3f83bb451a73a79cb21c218",
