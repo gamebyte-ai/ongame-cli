@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.172 — 2026-12-26
+
+- **A new game keeps its one GitHub repository:** the build start now records the repository you name for a game, even
+  before its first push.
+
 ## 1.7.171 — 2026-12-26
 
 - **A foot that only lowers or lifts no longer counts as sliding (`skills/character-motion`, `skills/juice`):** the walk

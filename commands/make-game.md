@@ -191,7 +191,9 @@ ledger below too; `profile_record_build` must reuse the registered metadata, not
 When actually building or changing a game through ongame, preserve its account history and publishing identity.
 Reuse the game's real `gameId`; use `games_list` / `game_summary` and the workspace to recognize existing work.
 Every unit of work gets a build record: a new game, a continued game and a quick fix alike.
-`state_init(gameId, plan)` is the registration tool:
+`state_init(gameId, plan, repo)` is the registration tool. Pass `repo` whenever the user or your task names the GitHub
+repository this game goes in, such as a task's `Repo:` line, even before the first push. Give it as `owner/name` or as
+its GitHub link. Leave it out when the game has no repository or you are not sure. For the plan,
 use its current schema and an agent-authored plan describing the confirmed request. `concept` describes the
 requested outcome; keep the full working brief in the session or project context; judge `path`, `target`, `persona`, `engine`, `deliveryTarget` and `entry` from the real task.
 Use `intake_context.returning` for `personalization.userKnown`; set `personalization.decidedBy` from whether
