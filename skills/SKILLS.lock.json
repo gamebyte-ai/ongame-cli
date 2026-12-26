@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.170",
+  "pluginVersion": "1.7.171",
   "generatedAt": "2026-12-26",
   "skills": {
     "analytics": {
@@ -28,9 +28,9 @@
       "lines": 23
     },
     "character-motion": {
-      "sha256": "18015067d23c19953379bfd6a2fb4f079a74ab2a7508b5a845161d4cd9bf99fd",
-      "bytes": 6206,
-      "lines": 90
+      "sha256": "5b37682317f38b423aea9957ac23a2de89c80ee4b45ec6d4301e82cc842f04c8",
+      "bytes": 6267,
+      "lines": 91
     },
     "concept-diff": {
       "sha256": "db14a065eddb4770ceead816e7e8f4f8684b5d35a3f83bb451a73a79cb21c218",
@@ -93,9 +93,9 @@
       "lines": 231
     },
     "juice": {
-      "sha256": "da7929e9590fd362667be53d82d0121af53c9862d5d05d5d153e9ac884bc06cc",
-      "bytes": 22445,
-      "lines": 307
+      "sha256": "b7502242fd4c04a79bb2d90ad1546e79bc486bbd17b834aa2745f272c9a6c96f",
+      "bytes": 22639,
+      "lines": 308
     },
     "level-design": {
       "sha256": "dfd696732d959e982c98f78262c557ce5fafaa4d0af065a34681b772f8f47176",

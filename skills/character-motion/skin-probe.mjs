@@ -144,7 +144,7 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
     const eachPose = (look) => { for (let n = 0; n < 24; n++) { pose((n / 24) * duration); look(); } };
     const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f, eachPose)]));
     const width = Object.fromEntries(joints.map((j) => [j, { narrowest: Infinity, at: 0 }]));
-    const track = { fps, tracks: {}, contacts: {} };
+    const track = { fps, up: 1, tracks: {}, contacts: {} }; // up: y, so motion.py ignores a foot that only lowers or lifts
     for (const j of joints) track.tracks[`${j} bend`] = [];
     for (const f of feet) track.tracks[f] = [];
 
