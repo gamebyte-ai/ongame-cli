@@ -122,6 +122,7 @@ function solePoint(THREE, root, foot, eachPose) {
  * joints: lower bones to check (shin = knee, forearm = elbow, hand = wrist). feet: the bone that carries the sole.
  * place(t): move `root` as the game does. Leave it out for an in-place clip: `contactSpeed` is then the stride speed.
  * timeScale: the action.timeScale the game uses, above 0. place(t) and `track` stay in game seconds.
+ * contactSpeed is null for a foot that is never down for two frames in a row: raise fps, or the clip has no step.
  * after(): whatever the game runs after the mixer (joint helpers, IK).
  */
 export function probeClip({ THREE, root, clip, joints = [], feet = [], height, place, after, timeScale = 1, fps = 60, slab = 0.12 }) {
@@ -136,51 +137,56 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
   const action = mixer.clipAction(clip).play();
   action.timeScale = timeScale;
   const pose = (t) => { mixer.setTime(t); place?.(t); after?.(); root.parent?.updateWorldMatrix(true, false); root.updateMatrixWorld(true); };
-  pose(0);
-  const pairs = Object.fromEntries(joints.map((j) => [j, jointPairs(THREE, root, j, slab)]));
-  const eachPose = (look) => { for (let n = 0; n < 24; n++) { pose((n / 24) * duration); look(); } };
-  const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f, eachPose)]));
-  const width = Object.fromEntries(joints.map((j) => [j, { narrowest: Infinity, at: 0 }]));
-  const track = { fps, tracks: {}, contacts: {} };
-  for (const j of joints) track.tracks[`${j} bend`] = [];
-  for (const f of feet) track.tracks[f] = [];
+  const home = [root.position, root.quaternion, root.scale].map((v) => [v, v.clone()]);
+  try {
+    pose(0);
+    const pairs = Object.fromEntries(joints.map((j) => [j, jointPairs(THREE, root, j, slab)]));
+    const eachPose = (look) => { for (let n = 0; n < 24; n++) { pose((n / 24) * duration); look(); } };
+    const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f, eachPose)]));
+    const width = Object.fromEntries(joints.map((j) => [j, { narrowest: Infinity, at: 0 }]));
+    const track = { fps, tracks: {}, contacts: {} };
+    for (const j of joints) track.tracks[`${j} bend`] = [];
+    for (const f of feet) track.tracks[f] = [];
 
-  const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-  for (let n = 0; n <= lastFrame; n++) {
-    const t = n / fps;
-    pose(t);
-    for (const j of joints) {
-      const now = narrowest(THREE, pairs[j]);
-      if (now < width[j].narrowest) width[j] = { narrowest: now, at: t };
-      const bone = boneNamed(root, j);
-      const joint = at(bone);
-      const bend = joint.clone().sub(at(bone.parent)).angleTo(at(childBone(bone)).sub(joint));
-      track.tracks[`${j} bend`].push([THREE.MathUtils.radToDeg(bend)]);
+    const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    for (let n = 0; n <= lastFrame; n++) {
+      const t = n / fps;
+      pose(t);
+      for (const j of joints) {
+        const now = narrowest(THREE, pairs[j]);
+        if (now < width[j].narrowest) width[j] = { narrowest: now, at: t };
+        const bone = boneNamed(root, j);
+        const joint = at(bone);
+        const bend = joint.clone().sub(at(bone.parent)).angleTo(at(childBone(bone)).sub(joint));
+        track.tracks[`${j} bend`].push([THREE.MathUtils.radToDeg(bend)]);
+      }
+      for (const f of feet) track.tracks[f].push(posedPoint(THREE, soles[f].mesh, soles[f].i).toArray());
     }
-    for (const f of feet) track.tracks[f].push(posedPoint(THREE, soles[f].mesh, soles[f].i).toArray());
-  }
 
-  // A foot counts as planted while its sole point is within 2% of the body height of its lowest frame.
-  const contactSpeed = {};
-  for (const f of feet) {
-    const path = track.tracks[f];
-    const floor = Math.min(...path.map((p) => p[1])) + 0.02 * height;
-    const spans = [];
-    const steps = [];
-    path.forEach((p, n) => {
-      if (p[1] > floor) return;
-      const last = spans.at(-1);
-      if (last && last[1] === n - 1) {
-        last[1] = n;
-        steps.push(Math.hypot(p[0] - path[n - 1][0], p[2] - path[n - 1][2]));
-      } else spans.push([n, n]);
-    });
-    track.contacts[f] = spans.filter(([a, b]) => b > a).map(([a, b]) => [a / fps, b / fps]);
-    steps.sort((a, b) => a - b); // the middle step, so touchdown and lift-off do not count
-    contactSpeed[f] = steps.length ? steps[steps.length >> 1] * fps : 0;
+    // A foot counts as planted while its sole point is within 2% of the body height of its lowest frame.
+    const contactSpeed = {};
+    for (const f of feet) {
+      const path = track.tracks[f];
+      const floor = Math.min(...path.map((p) => p[1])) + 0.02 * height;
+      const spans = [];
+      const steps = [];
+      path.forEach((p, n) => {
+        if (p[1] > floor) return;
+        const last = spans.at(-1);
+        if (last && last[1] === n - 1) {
+          last[1] = n;
+          steps.push(Math.hypot(p[0] - path[n - 1][0], p[2] - path[n - 1][2]));
+        } else spans.push([n, n]);
+      });
+      track.contacts[f] = spans.filter(([a, b]) => b > a).map(([a, b]) => [a / fps, b / fps]);
+      steps.sort((a, b) => a - b); // the middle step, so touchdown and lift-off do not count
+      contactSpeed[f] = steps.length ? steps[steps.length >> 1] * fps : null;
+    }
+    return { width, contactSpeed, track };
+  } finally {
+    mixer.stopAllAction();
+    for (const [v, was] of home) v.copy(was); // place() moved the model
   }
-  mixer.stopAllAction();
-  return { width, contactSpeed, track };
 }
 
 /**

@@ -63,8 +63,9 @@ that carries the sole. `height` is the body height in world units.
 
 - **Match the speeds.** Probe the clip in place: `contactSpeed` is its stride speed. Set
   `action.timeScale = gameSpeed / strideSpeed`. Outside about 0.75–1.3 (inferred), use another clip.
-- **Skip the match at rest.** When either speed is 0, do not set or probe a `timeScale`: blend to the idle clip. A
-  stride speed of 0 means the clip has no step.
+- **Skip the match at rest.** When either speed is 0, do not set or probe a `timeScale`: blend to the idle clip.
+- **A `null` stride speed was not measured.** The foot was never down for two frames in a row. Probe again with a
+  higher `fps`. If it stays `null`, the clip has no step to match.
 - **Then prove it.** Probe again with the same `timeScale` and `place: (t) => …` moving `model` as the game does. Save `track` as JSON and run
   `python3 ../juice/motion.py track.json --size <height>`. It fails a planted foot that drifts.
 - **Lock what still slides.** Hold the planted foot with IK at the point where it touched down, and release it over a
