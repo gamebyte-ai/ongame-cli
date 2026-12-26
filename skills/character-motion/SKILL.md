@@ -67,7 +67,8 @@ that carries the sole. `height` is the body height in world units.
 - **A `null` stride speed was not measured.** The foot was never down for two frames in a row. Probe again with a
   higher `fps`. If it stays `null`, the clip has no step to match.
 - **Then prove it.** Probe again with the same `timeScale` and `place: (t) => …` moving `model` as the game does. Save `track` as JSON and run
-  `python3 ../juice/motion.py track.json --size <height>`. It fails a planted foot that drifts.
+  `python3 ../juice/motion.py track.json --size <height>`. It fails a planted foot that drifts across the ground.
+  A foot that only lowers or lifts passes.
 - **Lock what still slides.** Hold the planted foot with IK at the point where it touched down, and release it over a
   few frames. On a lift or a moving platform, store that point in the platform's space, not the world's.
 - **Land through the whole leg.** Contact comes first. Then ankle, knee and hip give way together and the chest

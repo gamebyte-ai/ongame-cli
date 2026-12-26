@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.171 — 2026-12-26
+
+- **A foot that only lowers or lifts no longer counts as sliding (`skills/character-motion`, `skills/juice`):** the walk
+  check of a 3D character now judges a planted foot by its movement across the ground. A foot that slides still fails.
+
 ## 1.7.170 — 2026-12-26
 
 - **3D characters whose joints and steps look natural:** the new skill `character-motion` finds why a knee collapses, a

@@ -9,6 +9,9 @@
 
 snap   a speed change inside one frame, as a share of the top speed of that track
 slide  how far a contact may drift, as a share of --size (the subject's size in scene units)
+
+"up" in the file (1 for y, 2 for z) names the axis that points up. A contact then drifts across the ground only: a foot that
+lowers onto its sole or lifts off does not slide.
 """
 import argparse, json, math, sys
 
@@ -44,6 +47,10 @@ def main():
     tracks = d.get("tracks") or {}
     if not tracks:
         print("FAIL no tracks")
+        sys.exit(1)
+    up = d.get("up")
+    if up is not None and (type(up) is not int or up not in (1, 2)):
+        print(f"FAIL invalid up axis: {up}")
         sys.exit(1)
     near_hit = lambda t: any(abs(t - h) <= 2.5 / fps for h in hits)
     valid_tracks = set()
@@ -102,6 +109,8 @@ def main():
                 print(f"\ncontact {name} {lo}-{hi}s: FAIL, fewer than 2 samples in span")
                 bad += 1
                 continue
+            if up is not None:
+                pts = [p[:up] + p[up + 1:] for p in pts]
             drift = max(norm(sub(p, pts[0])) for p in pts)
             ok = drift <= o.slide * o.size
             bad += not ok
