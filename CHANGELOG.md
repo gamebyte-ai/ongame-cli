@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.170 — 2026-12-26
+
+- **3D characters whose joints and steps look natural:** the new skill `character-motion` finds why a knee collapses, a
+  wrist twists, feet slide or a hand misses its prop, and repairs that layer. Its script measures the skin while a clip
+  plays and adds a helper bone that keeps a bent joint's width.
+
 ## 1.7.169 — 2026-12-26
 
 - **Realistic bark, cobble, stone walls and forest ground without a download (`skills/caldera`):** 120 tileable
