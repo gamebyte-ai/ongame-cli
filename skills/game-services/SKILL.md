@@ -30,8 +30,8 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
    `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> all`
 
-   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, `player-profile`, or a comma-separated subset for individual adoption. Later invocations
-   retain previously installed packages. `all` adds `wallet`, `liveops` and `player-profile` only when the config has their section (`playerProfile` for `player-profile`); `player-profile` can also be installed directly with defaults. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
+   Use `store`, `ads`, `analytics`, `wallet`, `liveops`, `remote-config`, `player-profile`, `attribution`, or a comma-separated subset for individual adoption. Later invocations
+   retain previously installed packages. `all` adds `wallet`, `liveops` and `player-profile` only when the config has their section (`playerProfile` for `player-profile`); `player-profile` can also be installed directly with defaults. `attribution` is explicit opt-in and is never added by `all`. `liveops` needs `wallet`. The config must still contain all required fields. Repeating the
    same install changes nothing. Updating the config regenerates managed modules; keep game logic outside them.
 6. Build and type-check the actual game. Play purchase confirm/cancel, failed save, repeated taps, reward
    cancellation, cooldown, and level transitions. Run the game's play gate. Verify analytics with an authorized
@@ -63,10 +63,12 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   attribution; and non-blocking background policy sync (`requestPolicySync`, `applyRemotePolicy`,
   `rollbackPolicy`). The policy format, the request a game sends and the events it reports are defined in
   `skills/game-services/monetization/policy-schema.ts`.
-  The ads package has no country gate and no children audience of its own: it requests its policy and sends its
-  events in every country. It follows the analytics package's consent answer (the `consent` option, or
-  `globalThis.ongameTelemetry.consent()`): before the player answers, and while analytics is off, it requests no
-  policy and collects, tracks and sends no event. It asks no consent question of its own — never add one around it.
+  The ads package follows analytics in every country. An explicit `consent` reader overrides the default.
+  On the web, when `ongameTelemetry.consent()` returns `unknown`, a web config with mode `on` or no
+  mode allows events and policy requests. A missing config or telemetry handle, an app awaiting consent,
+  or mode `ask` awaiting an answer holds both. Refusal or analytics `off` blocks both.
+  Pending events wait in memory. Call `monetization.flushFeedback()` after each answer to send them
+  once on approval or drop them on refusal. The ads package never asks its own consent question.
   The holdout group plays the game's standard rules. `standard` mode requests no policy and refuses a remote one;
   its events still go out.
   A real adapter registers as `globalThis.ongameAdsAdapter` (or the `adAdapter` option) and wins over the legacy
@@ -74,6 +76,13 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   screen; without it the show pays nothing), `paid({ amount, currency })` (network income, whenever it arrives,
   also after close) and closes with `{ closed: 'completed' }` or `{ closed: 'failed' }`. A `failed` close pays no
   reward. Income goes out as `ad_revenue` events in the network's own currency; nothing is converted on the device.
+  `src/ads.ts` includes built-in native adapters for AppLovin MAX (`createAppLovinMaxAdapter`), Google AdMob
+  (`createAdMobAdapter`) and Unity Ads (`createUnityAdsAdapter`), plus `createAdNetworkAdapter` and
+  `attachAdNetworkProvider` to turn a network on from build-time env keys without changing any game call or ad rule.
+  None of the three ships a browser/web SDK: on web every provider is a clean no-op (`supportedOnWeb: false`).
+  When no key is set, `createAdNetworkAdapter` and `attachAdNetworkProvider` return `null` and the game behaves
+  identically to today. Never place keys in `config.json`, code, logs or comments. See `references/ad-rules.md`
+  section 3a for the Capacitor plugin setup and env-key wiring.
   A bridge's `showRewarded` must return `true` or `{ shown: true, completed: true }` to pay the reward; it may add
   `revenue: { amount, currency }`, which goes out on its `ad_impression`, never converted.
   Dispose readiness subscriptions when their UI is removed.
@@ -179,6 +188,31 @@ Set `monetization.starter` or `monetization.interstitial` only when the game nee
   `design:player_knowledge` snapshots (<= 8 primitive keys) through the existing `ongameTelemetry` SDK when
   consent allows. Optional config `playerProfile`: `windowSize`, `moveWindowSize`, `minSamples`, `emitEvents`,
   `maxDelta`, `tutorialLevels`.
+- `src/attribution.ts`: `createAttribution`, `initAttribution`, `getAttributionStatus`, `getInstallAttribution`,
+  `getAttributionId`, `setAttributionConsent`, `syncAttributionConsent`, `forgetAttributionDevice`,
+  `trackPurchase`, `trackAdRevenue`, `forwardFeedbackEvent`, `forwardFeedbackEvents`,
+  `createAttributionFeedbackSink`.
+  Install with `node <pluginRoot>/skills/game-services/install.mjs <gameDir> <config.json> attribution`.
+  Supports two install attribution providers, **Adjust** and **AppsFlyer**, selected at runtime by which key is
+  supplied to `initAttribution(...)`. Never place an Adjust App Token or AppsFlyer Dev Key in `config.json`,
+  `src/ongame-services/config.ts`, source code, logs, or comments; pass the key at boot from build or native
+  environment configuration. When no key is supplied, every call is a clean no-op and the game behaves as before.
+  - **Adjust**: pass `{ adjust: { appToken, environment, purchaseEventToken, sdk? } }`. On Capacitor, installs
+    against `com.adjust.sdk` v5 (`globalThis.Adjust` / `Capacitor.Plugins.Adjust`) and forwards both real
+    purchases and real ad revenue. On web, uses `@adjustcom/adjust-web-sdk` when provided (`adjust.sdk` or
+    `globalThis.AdjustWebSdk`) for attribution and purchases; Adjust's Web SDK has no `trackAdRevenue` API, so
+    ad revenue is a clean no-op on web.
+  - **AppsFlyer**: pass `{ appsflyer: { devKey, appId, isDebug?, sdk? } }`. On Capacitor, installs against
+    `appsflyer-capacitor-plugin` v7 (`Capacitor.Plugins.AppsFlyer`) and forwards real purchases (`af_purchase`)
+    and real ad revenue (`logAdRevenue`). AppsFlyer has no browser-game web attribution SDK, so web runs are a
+    clean no-op.
+  - **Forwarding existing SDK events**: pass `feedbackSink: createAttributionFeedbackSink(attribution, existingSink)`
+    to `createAdaptiveMonetization(...)`, or call `await forwardFeedbackEvents(await monetization.flushFeedback())`.
+    Only `revenueSource: 'real'` events (and purchases with `test !== true`) are forwarded, with deduplication by
+    `transactionId`, `eventId`, and `exposureId`, and exact ad-revenue currency preserved. Follows analytics
+    consent (`ongameTelemetry.consent()`): holds pre-consent events in memory only until granted, drops them on
+    denial, and stops the provider SDK on opt-out.
+  - **Unity**: Unity install attribution lives in `gamebyte-ai/ongame` under `packages/unity-telemetry`.
 
 ## Managed files and recovery
 
@@ -191,3 +225,74 @@ After a process crash, first verify no installer is running, then remove its sta
 directory and run `node <pluginRoot>/skills/game-services/install.mjs --rollback <gameDir>`.
 Recovery refuses files edited since the interruption. Preserve those edits and reconcile them before retrying;
 do not delete the journal to bypass the check. The lock prevents cooperating installer runs from overlapping.
+
+## Optional Firebase Analytics and Remote Config
+
+Enable either service independently. Leave it unregistered without its project configuration.
+Keep credentials outside source and logs. Review the audience, disclosures and consent before enabling collection.
+Skip Analytics for children. Disable automatic collection before startup and honor opt-out in Firebase too.
+
+**Web and Capacitor WebView.** Install `firebase` in the game. Initialize the app once with the
+Firebase console's web configuration from the deployment environment. Include the Analytics measurement ID.
+Use each module's `isSupported()` first. Skip unsupported modules and catch setup failures.
+With the initialized `app`, use the following bindings in the game's startup code.
+
+```ts
+import * as analytics from 'firebase/analytics';
+import * as rc from 'firebase/remote-config';
+import { setFirebaseAnalytics } from './telemetry';
+import { setFirebaseRemoteConfig } from './remote-config';
+
+// After consent is granted. On withdrawal, unregister and disable collection.
+const events = analytics.getAnalytics(app);
+setFirebaseAnalytics((name, params) => analytics.logEvent(events, name, params));
+// Before loadConfig(), independently of the event binding.
+const settings = rc.getRemoteConfig(app);
+setFirebaseRemoteConfig({
+  fetchAndActivate: () => rc.fetchAndActivate(settings),
+  getString: key => rc.getString(settings, key),
+});
+```
+
+On opt-out call `setFirebaseAnalytics()` and `analytics.setAnalyticsCollectionEnabled(events, false)`.
+Re-enable collection only after permission returns. Keep calling the shim once per event.
+The mirror requires granted onGame consent. It maps `design:bonus` to `design_bonus` and booleans to 0/1.
+Automatic SDK events stay separate. Publish the existing revision/values/cohorts JSON as the
+`ongame_config` string parameter. A valid Firebase revision takes priority. Missing or invalid
+data falls back to the game file within the same boot deadline, then cache or defaults.
+
+## Optional Firebase Crashlytics
+
+Keep Sentry and the shared SDK's boot and consent paths intact. Reuse the game's Firebase project.
+Without Firebase configuration, omit the native Crashlytics dependency and skip initialization.
+Never copy keys into source, service config or logs. Follow the game's privacy and reporting choices.
+Native SDKs can start before game code. Disable automatic collection by default in AndroidManifest.xml
+(`firebase_crashlytics_collection_enabled`) and Info.plist (`FirebaseCrashlyticsCollectionEnabled`) for opt-in builds.
+Apply changes through Firebase too. Native settings can persist across launches.
+
+For TypeScript, explicitly select `crashlytics` in step 5. `all` leaves it out on first install.
+Import `connectCrashlytics` from `./crashlytics`. Choose one setup at boot after checking configuration and permission.
+
+- [Web preview](https://firebase.google.com/docs/crashlytics/web/get-started) uses the existing Firebase app and release version.
+  Install `@firebase/crashlytics` in the host game.
+  ```ts
+  const report = await connectCrashlytics(allowed && !!app.options.apiKey?.trim(), async () => {
+    const { getCrashlytics, recordError } = await import('@firebase/crashlytics');
+    const client = getCrashlytics(app, { appVersion });
+    return { recordError: (error: Error) => recordError(client, error) };
+  });
+  ```
+- [Capacitor](https://capawesome.io/plugins/firebase/crashlytics/) requires the matching
+  `@capacitor-firebase/crashlytics` plugin, Firebase native configuration, platform setup and `npx cap sync`.
+  Derive `nativeConfigured` from the build that supplies the Firebase files and plugin.
+  ```ts
+  const report = await connectCrashlytics(allowed && nativeConfigured, async () => {
+    const { FirebaseCrashlytics } = await import('@capacitor-firebase/crashlytics');
+    await FirebaseCrashlytics.setEnabled({ enabled: true });
+    return FirebaseCrashlytics;
+  });
+  ```
+
+Call `void report(error)` alongside existing Sentry reporting for handled exceptions only.
+Send sanitized errors. Stop calling it on opt-out and disable native collection with `setEnabled({ enabled: false })`.
+A true result means the call succeeded locally. Check delivery separately in Firebase.

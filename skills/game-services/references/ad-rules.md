@@ -93,6 +93,7 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
 | The player taps or leaves an offer | `monetization.recordShopEvent('click')` or `('cancel')` |
 | A purchase is granted | `monetization.recordPurchase({ transactionId, sku, productKind, entitlement, revenueUsd, revenueSource })`, with `test: true` for a store test purchase |
 | The app goes to the background, then returns | `monetization.onAppBackground()`, `monetization.onAppResume()` |
+| The player answers consent, or switches analytics on or off | `setConsent(on)`, then `monetization.flushFeedback()` (section 6) |
 | The page closes (`pagehide`) | `monetization.recordSessionEnd()` |
 | The player had the game before this SDK | `monetization.importPlayer({ paid, playTimeMs, sessionsCount })` once, at start |
 | A real ad SDK is attached | set `globalThis.ongameAdsAdapter` before the first call (see below) |
@@ -118,6 +119,68 @@ import { setLevel, showInterstitial, showRewarded, rewardedReady, evaluateIapOff
 - `recordAction` and `recordHeartbeat` tell the rules that the player kept playing after an ad.
   By default, 45 s without either after an ad reads as "left after the ad" at the next start.
 - `src/player-profile.ts` has calls with the same names. They are separate. A game that uses both makes both calls.
+
+## 3a. Turn on AppLovin MAX, Google AdMob or Unity Ads by adding a key
+
+`src/ads.ts` ships three native adapters behind `RealAdsAdapter`. All ad rules (`starter`, `interstitial`, `dailyCap`,
+`cooldownMs`, `no_ads`, consent and `ad_revenue`) stay unchanged.
+
+| Network | Capacitor / Cordova plugin | Required keys (from build env) | Web support |
+|---|---|---|---|
+| AppLovin MAX | `AppLovin-MAX-Cordova` (`globalThis.AppLovinMAX`) or Capacitor bridge | `sdkKey` + at least one ad unit id | None (clean no-op) |
+| Google AdMob | `@capacitor-community/admob` (`Capacitor.Plugins.AdMob`) + native App ID in `Info.plist` / `AndroidManifest.xml` | At least one ad unit id | None (clean no-op) |
+| Unity Ads | `@openanime/capacitor-plugin-unityads` or Capacitor Unity Ads bridge (`Capacitor.Plugins.UnityAds`) | `gameId` + at least one ad unit id | None (clean no-op) |
+
+Call `attachAdNetworkProvider` once at boot, reading keys from build-time environment variables (never from `config.json`,
+source literals, logs or comments):
+
+```ts
+import { attachAdNetworkProvider } from './ads';
+
+attachAdNetworkProvider({
+  applovinMax: {
+    sdkKey: import.meta.env.VITE_APPLOVIN_MAX_SDK_KEY,
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_APPLOVIN_MAX_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_APPLOVIN_MAX_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_APPLOVIN_MAX_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_APPLOVIN_MAX_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+  admob: {
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_ADMOB_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_ADMOB_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_ADMOB_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_ADMOB_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+  unityAds: {
+    gameId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_GAME_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_GAME_ID,
+    },
+    rewardedAdUnitId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_REWARDED_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_REWARDED_ID,
+    },
+    interstitialAdUnitId: {
+      ios: import.meta.env.VITE_UNITY_ADS_IOS_INTERSTITIAL_ID,
+      android: import.meta.env.VITE_UNITY_ADS_ANDROID_INTERSTITIAL_ID,
+    },
+  },
+});
+```
+
+- When no key is set, `attachAdNetworkProvider` returns `null` and leaves the game behaving identically to today.
+- When multiple networks have keys, `priority` picks the first configured one (default: `['applovin_max', 'admob', 'unity_ads']`).
+- On the web, all three providers are clean no-ops (`supportedOnWeb: false`) and never overwrite web preview behavior.
+- You can also construct one provider directly with `createAppLovinMaxAdapter`, `createAdMobAdapter`, `createUnityAdsAdapter` or `createAdNetworkAdapter`.
+- Use `rewardedUnitIds` / `interstitialUnitIds` to map individual placements (for example `double` or `revive`) to separate unit IDs.
 
 ## 4. No Ads
 
@@ -145,8 +208,12 @@ Null, an empty id or an all-zero id means the device has none. The call then dro
 
 - `const events = await monetization.flushFeedback()` returns the waiting events and empties the queue.
   Send them to your server after each level and when the app goes to the background.
-  Nothing is collected or sent before the player answers the analytics consent question, and nothing while
-  analytics is off: `flushFeedback` returns an empty list then. The ads package asks no consent question of its own.
+  With web analytics `on` (the default if the mode is omitted), an `unknown` answer allows feedback and
+  policy requests. Both require a telemetry handle and config for this default to apply. In `ask` mode
+  or while waiting for an app answer, events stay in memory and no policy request goes out.
+  Approval sends pending events once. Refusal or analytics `off` drops them and stops both paths.
+  Call `flushFeedback()` right after every consent answer, yes or no, and send what it returns.
+  The ads package asks no consent question of its own.
   The queue lives in memory and keeps the newest 500 events. Events not flushed before the page closes are lost.
   Keep a batch your server did not accept and send it again. Each event carries an `eventId`, so your server can count it once.
 - For `adaptive` mode set `monetization.policyEndpoint` to a relative or `https:` address.

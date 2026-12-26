@@ -424,8 +424,10 @@ export interface AdImpressionFeedbackEvent extends FeedbackEventBase {
   currency?: string;
 }
 
-/** What the network paid for one ad, as it reported it. A paid report may arrive after the ad closed. */
-export interface AdRevenueFeedbackEvent extends FeedbackEventBase {
+/** What the network paid for one ad, as it reported it. A paid report may arrive after the ad closed.
+ * `exposureId` names the ad. It is absent when the adapter reported income before the ad was recorded. */
+export interface AdRevenueFeedbackEvent extends FeedbackEventBase,
+  Partial<Pick<AdImpressionFeedbackEvent, 'exposureId' | 'decisionId' | 'policyId' | 'policyRevision' | 'treatment' | 'armId' | 'propensity'>> {
   type: 'ad_revenue';
   placement: string;
   format: 'interstitial' | 'rewarded';
@@ -433,6 +435,8 @@ export interface AdRevenueFeedbackEvent extends FeedbackEventBase {
   amount: number;
   /** ISO 4217 code of the payment currency. */
   currency: string;
+  /** `amount` when it is in USD, else 0: no rate is invented on the device. */
+  revenueUsd: number;
   network?: string;
   revenueSource: RevenueSource;
 }

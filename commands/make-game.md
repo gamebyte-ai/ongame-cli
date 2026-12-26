@@ -70,6 +70,9 @@ result is different: follow the documented fallback and explain the actual limit
 Do not reconstruct a withheld paid recipe. `upgrade`, `billing_status`, `usage_status` and `set_spend_cap` remain
 available for account questions. Do not expose credentials or private service details.
 
+Before planning a new gamelabs game or coding a feature,
+[choose game systems](../skills/game-design/game-rules.md#choose-game-systems) using `pattern:module-selection`.
+
 ## Build simple requests directly
 
 When active intake judges a **simple template build**, deliver the requested playable loop using the existing template infrastructure.
@@ -162,6 +165,8 @@ it takes that artifact's path with `intent: "derive"`. Never switch an existing 
 ## Small edits take the fast path
 
 A small edit to a built game is a text, colour or number change with no new mechanic, screen or level.
+For games with levels, even a price-only, reward, unlock or booster edit requires Step 6 from
+`skills/level-design/SKILL.md` on this path.
 YOU judge that from the request. The fast path replaces these steps of the sections below:
 - Do not call `intake_context`. Set `personalization.userKnown` from the game's own build history.
 - Skip the analytics check and the bottom-menu icon check. Publishing still runs both.
@@ -310,8 +315,10 @@ new game and in a change to a finished one:
   store builds (`MODE !== 'store'`). Run `node <pluginRoot>/skills/dev-panel/apply.mjs {gameDir}` for every gamelabs
   web game.
 
-Before the levels of a level-based game are generated or authored — a numbered sequence of puzzle, casual or
-hybrid-casual stages — consult `skills/level-design/SKILL.md` — or, where that file is not on disk, the same procedure as
+When planning any game with a level sequence, before generating or authoring levels, follow
+`skills/level-design/SKILL.md` including Step 6 for levels, boosters and the economy together.
+Revisit it on level, curve or economy changes, including price-only, reward, unlock and booster edits.
+Where that file is not on disk, get the same procedure from
 `knowledge_get({ key: 'pattern:level-design' })`. For such games it is required. It is a working artifact, not a
 phase or an approval gate. Carry the resulting `docs/LEVEL_DESIGN.md` into later work and re-runs; skip it for
 games without a level sequence.
@@ -350,7 +357,7 @@ files are not on disk, apply the same five lessons: a purchase needs a loss to r
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
 big boards in parts; copy a proven core and win on the curve, economy and ads.
 
-**Guided first play and paced unlocks are a store-release requirement** (`skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md` when designing a store-ready game: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers.
+**Guided first play and paced unlocks are a store-release requirement** (`skills/game-design/game-rules.md`). Follow `skills/game-design/onboarding.md` when designing a store-ready game: first launch starts a step-by-step tutorial, then normally 4–5 levels without menus or offers. Boosters in a level-based game open one at a time at levels 4, 6, 8, 10 and 12, then pre-level boosters at 20 and 25 (`skills/game-design/ui-ux-standards.md` section 6).
 
 ## Design the game's rules before its content
 
@@ -371,7 +378,9 @@ game-rule code, and carry it into later work and re-runs:
 
 **Economy default:** before planning coins or monetization, apply `skills/game-design/economy.md`: no needed-item
 coin shortage before **12 completed sessions AND 3 full elapsed days** (four 5–6 minute sessions/day is the starting
-assumption). Run its `economy-check.mjs` simulation only for store-ready games with a coin economy (`skills/game-design/game-rules.md`).
+assumption). If the game sells coins, use `pattern:level-design` Step 6 to plan the first shortage soon after
+both limits. A late or missing shortage also fails. Always leave a free way to continue.
+Run `economy-check.mjs` for the early limit only in store-ready games with a coin economy (`skills/game-design/game-rules.md`).
 
 ## Work and verify
 
@@ -445,6 +454,9 @@ Do not infer an audience or add telemetry. Keep the requested edit, build and re
 Any other result keeps the analytics requirements below, including existing audience, consent and privacy checks.
 Never pass `--local-edit` when publishing, enabling analytics, or fulfilling an analytics request.
 
+**First launch.** Show linked Terms of Service and Privacy Policy with only **Accept**. Apply the saved
+answer on every launch as described in `skills/analytics/SKILL.md` under “Audience and consent”.
+
 **Every web game reports how it is played.** Write the analytics calls from `src/telemetry.ts` (shim v2) while
 you write the code they belong to: `screen('<id>')` where each screen is shown, `const a = levelStart(n)` when a
 level begins play and `levelEnd(a, 'complete' | 'fail' | 'quit')` when it ends, `economy(...)` when currency
@@ -465,7 +477,8 @@ PixiJS v8 `FillGradient` code and a source check.
 **Feedback starts from measured timings.** A snap, a score tick, particles, a sound cue, screen shake, a combo
 effect or a game-over beat takes its numbers from `skills/juice/SKILL.md`. Read it before adding the first one, in a
 new game or a change to a finished one. A routine action answers in one frame and stays quiet; a reward adds one
-layer per combo step.
+layer per combo step. The same skill gives animation weight and stagger rules plus `skills/juice/motion.py` to check
+sampled position tracks for sudden speed jumps, contact slide and loop seams while building.
 
 **Every new web game ships a living shader effect.** The glsl-studies effects are the default shader library: the
 maker does not have to ask for one. A quick prototype gets one too: the effect is the game's first look, not a polish

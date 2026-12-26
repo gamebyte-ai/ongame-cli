@@ -198,7 +198,9 @@ returns empty, continue with your own judgment.
 Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juice/motion recipes (burst counts, durations, easings, amplitudes, mobile-safe glow). If it returns empty, continue with your own judgment.
 **Timings and sizes start from `skills/juice/SKILL.md`.** Read it before the first effect. It gives each response in
 milliseconds, measured frame by frame, and says how it grows from a small event to a big one: by adding a layer per
-combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's.
+combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's. It also
+carries motion weight/stagger rules and the optional `skills/juice/motion.py` check to catch sudden speed jumps,
+contact slide and loop seams in sampled position tracks while tuning.
 Apply the [sourced effect rules](../../game-design/visual-quality.md#research-findings-and-their-limits):
 keep evidence labels and device limits, use one effect owner, and check settings, truthful outcomes and the full
 event timeline. The fixed-amplitude rule also overrides magnitude-scaled impact recipes; no hit-stop on matches.
@@ -482,14 +484,18 @@ did not clearly improve, keep its old assets.
        exactly as printed. Exit 1 → fix every entry in `problems`, rebuild, run it again; each `reason` is the one
        step 3 would refuse with. Step 3 names only the first bad file; this names them all. Exit 2 → no `dist/`.
      **Do NOT send a content type** — it is derived from the file itself, and anything you assert is ignored.
-  3. `publish_game({gameId: <game slug>, files: [{path, size}, ...]})` → returns
+  3. `publish_game({gameId: <game slug>, files: [{path, size}, ...], git: <git>})`, with `git` as
+     `publish_check({gameDir})` returned it (leave it out when an older CLI returns none) → returns
      `{publishId, publicUrl, signing, fileCount, source}` on current CLI clients; older clients
      return `{uploads, publicUrl, signing, source}`. No upload happens here.
+     If the result has `next`, the game is not live after the upload: right after step 4, do what `next` says.
+     Then do step 6 on the link it gives, and skip step 7.
      **It can REFUSE, as a typed result** — `{refused: true, reason, detail, path?}`. Every reason means *fix the
      build*, never *retry the call*: `no_such_build` (this account has no build of that game — it was not built
      here, so offer `/make-game` instead), `disallowed_file_type` (a file type a game cannot publish, named in
      `path` — drop it and rebuild), `no_entry_point` (no `index.html` at the root of `dist/`), `too_many_files` /
-     `payload_too_large` (trim the build). Surface the refusal to the user in those words; do not route around it.
+     `payload_too_large` (trim the build). Any other reason explains itself in `detail`: do what it says; with
+     `retryable: true`, call again unchanged. Surface the refusal to the user in those words; do not route around it.
   4. `publish_upload({gameDir, publishId})` using the ID from step 3 in this same session. Do not copy upload URLs
      or source slots. If `reason: "publish_session_unavailable"`, call `publish_game` again and use its new ID;
      IDs last up to one hour. Only when step 3 returned raw `uploads` instead of an ID, use the legacy

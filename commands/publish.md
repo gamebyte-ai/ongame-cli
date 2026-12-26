@@ -120,7 +120,9 @@ stops a test publish; mention it briefly and move on.
 
 ## 3. Publish
 
-`publish_game({gameId: <slug>, files: [{path, size}, ...]})` (an `ongame` cloud tool).
+First call `publish_check({gameDir})`. When its result has `git`, pass that value on unchanged; an older CLI has none.
+
+`publish_game({gameId: <slug>, files: [{path, size}, ...], git: <git>})` (an `ongame` cloud tool).
 
 **It can refuse, and the refusal is typed** — `{refused: true, reason, detail, path?}`. A refusal means *fix the
 build*, never *retry the call*:
@@ -132,6 +134,11 @@ build*, never *retry the call*:
 | `no_entry_point` | No `index.html` at the root of `dist/` | The build output is wrong — check the build config |
 | `too_many_files` / `payload_too_large` | Over the per-publish limits | Trim the build (unused assets, source maps) |
 | `missing_size` | A file was sent without its size (named in `path`) | Send every file as `{path, size}`, size in bytes |
+
+Any other `reason` explains itself in `detail`: do what it says. With `retryable: true`, call again unchanged.
+
+If the result has `next`, the game is not live after the upload: right after `publish_upload`, do what `next` says.
+Then do step 4's live check on the link it gives, and skip `publish.done` in step 5.
 
 Otherwise it returns `{publishId, publicUrl, signing, fileCount, source}` — no bytes moved yet. An older client
 returns raw `{uploads, publicUrl, signing}` slots instead of a `publishId`.

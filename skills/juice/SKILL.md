@@ -1,6 +1,6 @@
 ---
 name: juice
-description: Before adding feedback to a game — a snap, a pop, a score tick, particles, a sound cue, screen shake, a combo effect, a game-over beat — use these timings in milliseconds, measured frame by frame from 60 fps play video of a shipped grid puzzle game. Each number says what it is for, whether it was measured or inferred, and how to scale it from a small event to a big one.
+description: Before adding feedback or animations to a game — a snap, a pop, a score tick, particles, a sound cue, screen shake, a combo effect, a game-over beat, or object motion — use these timings in milliseconds, weight and stagger rules, and motion.py to catch sudden jumps, sliding contacts and loop seams. Each feedback number is measured frame by frame from 60 fps play video, marked measured or inferred, and says how to scale from a small event to a big one.
 ---
 
 **Feedback is a ladder, not a volume knob.** In the measured game a routine action gets a one-frame response and
@@ -248,3 +248,60 @@ action and a combo.
 4. Place ten pieces with no clear: the screen never moves and no particle appears.
 5. Run a combo to step 4: the banner has the same size at every step, and the pitch rises at steps 2, 3 and 4.
 6. Say which numbers you changed after tuning, and why. A changed number is no longer measured.
+
+## Motion weight and timing
+
+These are general animation principles (Basis: `I`, starting guidance — not measured from the puzzle video above). Read them while authoring or tuning gameplay and UI motion.
+
+### Weight
+
+| Feels heavy | Feels light |
+|---|---|
+| slow start, then hard to stop | fast start, stops fast |
+| small overshoot, long settle | clear overshoot, quick settle |
+| other things react: dust, floor, camera | nothing around it cares |
+| rotation lags behind the push | rotation is instant |
+
+### Timing that reads
+
+- A hit lands in 1 to 3 frames. The reaction takes 8 to 20 frames.
+- Neighbours start 2 to 4 frames apart. All at once looks templated; more than 6 frames apart looks slow.
+- Give the eye one place to look per moment. When the hero moves, the background rests.
+- After something big, hold. A rest of 0.3 to 0.6 s makes the next hit stronger.
+- A line of text needs about 0.3 s per word, plus 0.5 s.
+- For physics-driven motion, step the simulation at 120 to 1200 Hz depending on speed and stiffness, sample poses at display fps, and play them by time `t`. When a simulation does the right thing at the wrong moment, tune the start values rather than faking the outcome — change one value per run.
+
+## Measure animations with `motion.py`
+
+`motion.py` sits next to this file (Python 3 standard library only, no extra packages). Use it while building or tuning animations to catch jumps, sliding contacts and visible loop seams in numbers before anyone sees them. It is an author tool you can run on demand, not a publish gate.
+
+```sh
+python3 <this skill's dir>/motion.py track.json [--snap 0.25] [--slide 0.01] [--size 1.0] [--loop]
+```
+
+Write the sampled position values from your animation code or runtime clock into a JSON file:
+
+```json
+{
+  "fps": 60,
+  "hits": [0.25],
+  "tracks": {
+    "piece": [[0, 0], [12, -18], [28, -24]],
+    "foot": [[0, 0], [0, 0], [0, 0]]
+  },
+  "contacts": {
+    "foot": [[0.0, 0.03]]
+  }
+}
+```
+
+- Each track is a list of `[x, y]` or `[x, y, z]` (or `[v]`) positions sampled at `fps`. For `--loop`, include the closing frame at `t = duration` so the last point returns to the start pose.
+- `--size` is the subject's size in the same units as the positions (for example a sprite's pixel height or a 3D character's unit height). `--slide` is the allowed contact drift as a share of `--size` (default `0.01`).
+
+### Reading the report
+
+- **Sudden speed change (`--snap`, default `0.25`):** speed or direction jumped inside one frame by more than a quarter of that track's top speed. Real things do that only when they hit something. If the jump is an intentional hit, add its time in seconds to `hits`. Otherwise the curve has a corner: use an ease with zero velocity and zero acceleration at both ends, or blend two moves over 6 to 12 frames.
+- **Peak jerk:** how fast acceleration changes. There is no fixed limit; compare iterations. Heavy objects need a low number, a snap needs one short peak, and many equal peaks in a row mean shaking.
+- **Contact slide:** a foot, wheel patch or hand drifted during a span listed in `contacts`. For a rolling wheel, sample the hub too and compare distance travelled with radius times angle.
+- **Loop seam (`--loop`):** `gap` is the position error between the end and start; `speed change` is the velocity kink the eye sees as a hiccup. Fix both.
+- **Small moves:** if a track moves by a few pixels and stops, its top speed is tiny and every change looks large in percent. Inspect the reported timestamp before "fixing" anything.

@@ -60,7 +60,11 @@ directly; the code phase points here.
   (`skills/game-design/ui-ux-standards.md` section 10). On screen open, call
   `const stop = watchRewardedReady(ready => { watchButton.visible = ready; })`; call `stop()` on close or destruction.
   A single `rewardedReady()` check misses offers that arrive later. The watcher only updates visibility; the player
-  must still tap to show the ad. The win card's x2 coins ad follows the Cube Land rules in
+  must still tap to show the ad. If an unlocked video button stays visible but grey while loading, keep it
+  tappable. Send each tap to the SDK once, even when no video is ready. Never return early after logging
+  a local failure. With a ticket-based SDK, close the unavailable attempt unopened with
+  `ongame.rewarded(placement, level)?.closed(false)`. Grant no reward for that attempt.
+  The win card's x2 coins ad follows the Cube Land rules in
   `skills/game-services/SKILL.md`: from level 11, with `watchRewardedReady(onChange, 'double')` where the helper
   takes a placement. These helpers come from `src/ads.ts`. Ad calls do nothing until the game has an ad id,
   and must be awaited with the game paused; grant a reward

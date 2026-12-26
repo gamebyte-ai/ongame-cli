@@ -7,6 +7,51 @@
   `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
   store labels now cover all 33 events.
 
+## 1.7.167 — 2026-12-25
+
+- Publishing now passes along Git details when available and follows any extra update step before checking the live game.
+
+## 1.7.166 — 2026-12-25
+
+- Games can opt into Firebase Analytics for events, Firebase Remote Config for settings and Firebase Crashlytics for crash reports.
+- Choose Adjust or AppsFlyer for install attribution. The optional native ad adapters support AppLovin MAX, AdMob and Unity Ads.
+- On first launch, every game links to the Terms of Service and Privacy Policy and shows **Accept** as the only button.
+
+## 1.7.165 — 2026-12-25
+
+- **The first player snapshot arrives when consent comes after boot (`skills/game-services`):** ad and player events
+  made before the consent answer now wait in memory. A yes sends them once, with the device id the player has then. A
+  no, or analytics off, drops them. Games call `monetization.flushFeedback()` right after every consent answer.
+
+## 1.7.164 — 2026-12-25
+
+- **Every ad price arrives (`skills/game-services`):** ad income is kept to the millionth, so a view that pays less
+  than 0.00005 is no longer 0. A price that `ongameAdsAdapter` reports after the ad closed now names its ad.
+
+## 1.7.163 — 2026-12-25
+
+- **Motion weight, timing guidance, and `motion.py` measurement tool (`skills/juice`, `commands/make-game`, `skills/phases/polish`):**
+  extended `skills/juice/SKILL.md` with weight and timing guidance plus `skills/juice/motion.py` (adapted from
+  `seeconever/motion-studio` at commit `b9628049fbd71cc316b143e0f7120264e000cf0a`, MIT license preserved in
+  `skills/juice/LICENSE` and `NOTICE`). Agents can run `motion.py` during build and polish to measure animation
+  position tracks for sudden speed jumps, peak jerk, contact slide, and loop seams before review; it is an author tool,
+  not a publish gate.
+
+## 1.7.162 — 2026-12-25
+
+- **Late ad income names its ad (`skills/game-services`):** `recordAdShown` returns the exposure id, and
+  `recordAdRevenue` takes it with the ad's decision. The `ad_revenue` event then carries what the caller passed, plus
+  `revenueUsd` (0 for income in another currency). The built-in `ongameAdsAdapter` path passes the decision only.
+  An `ad_impression` sent before any income report names no currency.
+
+## 1.7.161 — 2026-12-25
+
+- **Boosters open at Cube Land's pace by default (`skills/game-design`, `skills/strategy`, `commands/make-game`):**
+  level-based games open in-level boosters one at a time at levels 4, 6, 8, 10 and 12, and pre-level boosters at 20
+  and 25. `ui-ux-standards.md` section 6 holds the table with each slot's effect, price and amount per purchase.
+  Pre-level boosters are taught on the pick screen, before the level starts. The levels are fixed: they no longer come
+  from measured play time and stay out of `onboarding.model.json`.
+
 ## 1.7.160 — 2026-12-25
 
 - **Ads package: real adapter contract, ad income in its own currency, consent-gated flow, No Ads owner modes,

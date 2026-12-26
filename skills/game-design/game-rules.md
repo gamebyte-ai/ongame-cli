@@ -3,12 +3,17 @@
 Read and apply these rules before building, changing or publishing a game. They also cover
 single assets, effects and additions to an already finished game.
 
+- For every game with a level sequence, follow `skills/level-design/SKILL.md` and its Step 6 calculation
+  during planning and after any level, curve, economy, price, reward, unlock or booster change.
+  Skip this calculation for games without levels and unrelated edits.
 - [Visual quality](visual-quality.md): every screen, asset and effect meets the top quality
   bar and the established style. No placeholder or off-style primitive ships. Every mascot
   animates. For store builds, check the rendered build against its locked references before completion.
 - [Concept-first environment representation](visual-quality.md#concept-first-environment-representation):
   before preparing environment assets, choose the simplest representation that matches the concept
   from playable views. Keep necessary depth and behavior where the camera or gameplay depends on them.
+- **First launch in every game.** Show linked Terms of Service and Privacy Policy with **Accept** as the only
+  button. Follow [first launch](onboarding.md) and the [analytics boot template](../analytics/SKILL.md#audience-and-consent).
 - [Guided start and unlocks](onboarding.md): apply the opening-play and progression rules; run their
   `playOnboarding` checks only for store builds.
 - [Studio tutorial finger, tile shatter and reward sparkles](visual-quality.md#studio-standard-effects): use
@@ -32,7 +37,8 @@ single assets, effects and additions to an already finished game.
     ribbons/banners with zero baked text underneath live text; Settings without Credits or always-on
     toggles and cleanly centered buttons; gold/bundle-only Shop; widened animated bottom tabs +
     non-store Dev tab; Cube Land single-focus Rescue deals and broken-heart Fail screen; and
-    level-gated pop-out boosters placed away from active gameplay touches.
+    pop-out boosters that open one at a time at levels 4, 6, 8, 10 and 12 (section 6), placed away from active
+    gameplay touches.
   - **Win celebration and post-level flow:** Fruit Stand-style energetic pre-celebration (`"Amazing!"`
     + optional theme-matched rank badge) BEFORE the end card, always 3 bright stars on win, balanced
     6-coin pile with animated sparkles, curved coin flight to the top-left HUD coin pill
@@ -95,3 +101,29 @@ they match the game's genre and design goal.
 
 Games are mobile first. Desktop checks (keyboard play, desktop layout) are advice only; waive them in
 `play_gate` with the reason. When the user asks to skip a check, skip or waive it and say so.
+
+## Choose game systems
+
+Before planning a new gamelabs game or coding a requested feature, call
+`knowledge_get({ key: "pattern:module-selection" })`. Share the result across steps of the same request.
+Read the ranked rows in order. Judge fit from the player's goal, genre and actual game loop.
+Never match by keywords, tags or regular expressions. For each job, keep the existing system if
+there is one and extend it as needed. Otherwise choose the highest-ranked compatible active template.
+
+- For a new game, include every applicable must-have in the plan and build. Describe what each
+  does for the player. Suggest the best fitting optional extra in one short sentence if one fits.
+  Continue without waiting and leave it out unless requested.
+- For a follow-up, limit changes to the requested behavior and its dependencies. A request in
+  everyday words already selects a fitting extra. Reuse it automatically without asking the user
+  to name a module or approve it again.
+- Before writing new code, fetch each selected missing template with `template_get({ key })`
+  using its exact catalog key. Connect it to the game's existing state and UI. Check the player
+  action and saved state after reload. Write custom logic only for uncovered behavior.
+
+If the pattern has no usable rows or is unavailable, say so and use this bundled starter list
+under the same selection rules. Respect access limits and report missing templates separately.
+
+1. Save progress with `template:core-save`.
+2. Give players sound controls with `template:shell-settings`.
+3. For puzzles, teach the first moves with `template:puzzle-newcomer-guide`.
+4. Optional for games with repeat visits, offer a daily gift with `template:meta-daily-rewards`.

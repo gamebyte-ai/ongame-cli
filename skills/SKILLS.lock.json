@@ -1,11 +1,11 @@
 {
-  "pluginVersion": "1.7.160",
-  "generatedAt": "2026-12-25",
+  "pluginVersion": "1.7.167",
+  "generatedAt": "2026-12-26",
   "skills": {
     "analytics": {
-      "sha256": "1859c86a6b4426a66f19cdc986bd93ef4e8c993dad3c98fdad4c962ce71e42f9",
-      "bytes": 14011,
-      "lines": 199
+      "sha256": "67b4237b1376a7dc29d4249d3a275e2259bc36f4b9886d5b49bc92b3f55e99a2",
+      "bytes": 14524,
+      "lines": 209
     },
     "art-direction": {
       "sha256": "afa62d50b768144996c1e6a99b04009746e537a3e7c7c621d9a06436df4eaca3",
@@ -43,9 +43,9 @@
       "lines": 93
     },
     "difficulty-curve": {
-      "sha256": "7fd76a66f3688fcc97bcd9e7434a4571bad08ec723db7063f868ec5f753fbb36",
-      "bytes": 3625,
-      "lines": 53
+      "sha256": "f03f24ac78f0fe3ea9871dd692f5fd4afcbb4a6ff913b77b101041b2be86f9d8",
+      "bytes": 3924,
+      "lines": 56
     },
     "forge-assets": {
       "sha256": "f2a62ee5176ad25ecc9e51c39c51af1b1381754ad95d0b202871eabfa36509b9",
@@ -53,29 +53,29 @@
       "lines": 73
     },
     "game-code": {
-      "sha256": "ddb9772c86ce5f8bcd641242ea2a3282fa6b13d73e251c4272a6ddba8220d769",
-      "bytes": 9692,
-      "lines": 103
+      "sha256": "3ad6143c791e2dbd4eb0f9e2418f508815a08d889b625a0397104780efda65b4",
+      "bytes": 10049,
+      "lines": 107
     },
     "game-concept": {
-      "sha256": "55497887f5831083b47cccb71e8f5e31c88cf1a0b6ed5dd4a00c0650eb849c9a",
-      "bytes": 4097,
-      "lines": 52
+      "sha256": "52e9d395317b3f2d39c50cfdd26b98d0b2cc1016b7eee8831ef52f1578cefd7e",
+      "bytes": 4254,
+      "lines": 54
     },
     "game-design": {
-      "sha256": "733b30cc90a03152850881b0753150f56baf07559374b12aca9501206e91530b",
-      "bytes": 6241,
-      "lines": 106
+      "sha256": "6c3ab9d691d27308d41876216268cae3bc9d6b8442b7bac9aa5e663bc15dbf58",
+      "bytes": 6740,
+      "lines": 110
     },
     "game-services": {
-      "sha256": "9fcd598c8920c8fd1ac53e12b6ce77e927a613e74f2a3685c5e8f2b5a901b4f8",
-      "bytes": 17074,
-      "lines": 194
+      "sha256": "c1810fe7cadf34afe2d33e064f02ea567dc4d1cd27a16176a8d47dfaf3f59c32",
+      "bytes": 24675,
+      "lines": 299
     },
     "game-verify": {
-      "sha256": "cece04693567fa11896fda3b05729b3d1a8b9274bdb609872526ddd42011acd5",
-      "bytes": 5265,
-      "lines": 78
+      "sha256": "a740fc2272917a04245efb37fe7bd5d67e334acee25fcaec7c1b672d226dcfa9",
+      "bytes": 5475,
+      "lines": 80
     },
     "gradients": {
       "sha256": "7f435eeed457d5bbdcf2619c1a8d6df2338064896e2a57b734476d62c4396b21",
@@ -88,14 +88,14 @@
       "lines": 231
     },
     "juice": {
-      "sha256": "52b3109d59a89d9cf485404ed8e1ee6583e37f3caf72eba46a2e5924c0456b7d",
-      "bytes": 18831,
-      "lines": 251
+      "sha256": "da7929e9590fd362667be53d82d0121af53c9862d5d05d5d153e9ac884bc06cc",
+      "bytes": 22445,
+      "lines": 307
     },
     "level-design": {
-      "sha256": "b25a09d0f6e791280790081ebf5446100f38062158319fd183e94e1c8b4bf21a",
-      "bytes": 1685,
-      "lines": 29
+      "sha256": "dfd696732d959e982c98f78262c557ce5fafaa4d0af065a34681b772f8f47176",
+      "bytes": 1980,
+      "lines": 31
     },
     "mascot-video": {
       "sha256": "fa69b492bfe3ec908770e8bbe05192696a4fd2583c6a73c5d2fe83319546e1a3",
@@ -123,29 +123,29 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "d979980751526a93c6efda47c523696306b09c64035f7b69a150a87f0e5da53f",
-      "bytes": 44190,
-      "lines": 450
+      "sha256": "a5983faf590e3e490695d8f5ec544e2010c496808c3d55bc4e84b226fb557adc",
+      "bytes": 44506,
+      "lines": 456
     },
     "phases/concept": {
-      "sha256": "043e848cb6c290aa08441c90971e419c70dc375ad5d4c4b3eba587ba8238c354",
-      "bytes": 11761,
-      "lines": 91
+      "sha256": "a1396d87c68249a39916ced7e80d37f9fbee823173a5477e0bb52bc9a63e40ee",
+      "bytes": 11910,
+      "lines": 94
     },
     "phases/docs": {
-      "sha256": "7c79bdd07931d3b98b8e9c3f4f540df3eace817c1f685be72ddf1e0e3d8c7595",
-      "bytes": 5806,
-      "lines": 32
+      "sha256": "3f5003c65f2d78f2c4b9b16458d13cf3774bbb43bdd1a6f0296ea69a61bd7d23",
+      "bytes": 6012,
+      "lines": 35
     },
     "phases/levels": {
-      "sha256": "784cbeb31eeb476bee843293923a2439fb8ae62727f8bad5e0f35af7059f5652",
-      "bytes": 8565,
-      "lines": 72
+      "sha256": "7302fb20f288619202227229d3bb1ded826d5b7060ffb564bb9659279e4af189",
+      "bytes": 8739,
+      "lines": 74
     },
     "phases/polish": {
-      "sha256": "3a3e17040b4180bb85e89fcadb88b4580fd9b9b4822566029772db70c108bb74",
-      "bytes": 59691,
-      "lines": 595
+      "sha256": "b7538acc8c61fe0a5abb7c8f3e444c3a83f0e0bccbce79959d297a232f2b329f",
+      "bytes": 60283,
+      "lines": 601
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -188,9 +188,9 @@
       "lines": 100
     },
     "store-prep": {
-      "sha256": "90a2b19fc4643ba98b929f59abbe5fc66a764baf45de0b10a7eb7889c024524e",
-      "bytes": 1885,
-      "lines": 29
+      "sha256": "c5a73c6e2400e54275b3420257dc34b3c40bb66d4d8fa3a7ffb345e969346a1f",
+      "bytes": 2291,
+      "lines": 33
     },
     "store-submit": {
       "sha256": "b4b4be61310484d2ea43ac4f164797f50688ff9d4c1e4e11d8e37af3c0f0229e",

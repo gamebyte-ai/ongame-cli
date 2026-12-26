@@ -9,6 +9,9 @@ how to remove it.
 Verified against Codex CLI **0.153.4** (`codex --version`). Older versions that have `codex mcp add` still
 get the MCP server and the skills; hooks need a version where `codex features list` shows `hooks`.
 
+When planning a new gamelabs game or adding a feature with Codex,
+[choose game systems](../skills/game-design/game-rules.md#choose-game-systems) using `pattern:module-selection`.
+
 ## Install
 
 **macOS / Linux**

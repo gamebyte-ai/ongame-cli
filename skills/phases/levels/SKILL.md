@@ -29,8 +29,10 @@ change the curve with measured reasons; that is not hand-tuning.)
 
 3–4. **Generate the curve and write it as the game's config:** follow `skills/difficulty-curve/SKILL.md`, steps 3 and 4.
 
-4b. **Level design (required for a level-based game):** follow `skills/level-design/SKILL.md` — or, where that file is
-   not on disk, the same procedure as `knowledge_get({ key: 'pattern:level-design' })`. It takes the curve written in
+4b. **Level design (required for a level-based game):** follow `skills/level-design/SKILL.md`, including Step 6
+   for the shared level and economy calculation. Revisit it even for price-only, reward, unlock or booster
+   edits. Skip 4b for games without a level sequence. If the skill is
+   not on disk, get the same procedure from `knowledge_get({ key: 'pattern:level-design' })`. It takes the curve written in
    step 4 as input, decides what it means for THIS game (hard, rest and booster levels), measures the levels against it
    and runs its expert review. Where it changes a number of the generated curve, its decision stands.
 

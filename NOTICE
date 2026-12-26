@@ -16,3 +16,6 @@ listed in this file.
 - `skills/gradients/vendor/babel-parser.cjs` is @babel/parser 7.29.14 (https://github.com/babel/babel), copied
   unchanged from its npm package. MIT License, Copyright (C) 2012-2014 by various contributors. The full license
   text is `skills/gradients/vendor/LICENSE`.
+- `skills/juice/motion.py` and the motion weight/timing guidance in `skills/juice/SKILL.md` are adapted from
+  motion-studio (https://github.com/seeconever/motion-studio, commit `b9628049fbd71cc316b143e0f7120264e000cf0a`,
+  2026-12-23). MIT License, Copyright (c) 2026 seeconever. The full license text is `skills/juice/LICENSE`.

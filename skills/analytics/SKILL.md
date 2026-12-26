@@ -70,9 +70,9 @@ The Android and iOS builds send the same list. This is where the data is usually
 - **Day 1 and day 7 need the random install id.** With `privacyMode: 'anonymous'` every launch looks like a new player, so
   neither can be measured. Use it only when the publisher chose it for this game, and say what is lost. A Unity
   project has the same setting in `OngameTelemetry/config.json`.
-- Where the store release added a consent step (Google's form, for example), load the SDK after it and forward the answer
-  with `setConsent(true | false)`. The settings block then carries `"consentFrom": "app"`. With `"consentDefault": "ask"`
-  nothing is sent until that call. Never add such a step to the game yourself.
+- Nothing is sent before the player taps Accept (see "One Accept button" below). Where the store release adds an ad
+  network's own form (Google's, for example), wait for its answer too and forward it with `setConsent(true | false)`:
+  a no there keeps the data off. The settings block then carries `"consentFrom": "app"`. Never add another consent step.
 - `appVersion` is the store version, so releases can be compared.
 - Firebase, GameAnalytics and the attribution SDK are copies for ad networks. Feed them from the same calls. Never
   write a second event list for them:
@@ -159,11 +159,13 @@ answer at boot (see "Audience and consent"); the upgrade run names what is missi
 
 | audience | consentDefault | telemetry |
 |---|---|---|
-| `general` | `on` | inject the `sdk.js` tag. Analytics is on until the player turns it off in settings. |
+| `general` | `on` | inject the `sdk.js` tag. Hold collection until acceptance. Respect Analytics off in Settings. |
 | `children` | `off` | inject nothing. Remove any `__ONGAME_TELEMETRY__` config and `sdk.js` tag. No id is ever made. |
 
-**No consent question in the game.** A `general` game must measure in every country, Germany included. Never add a
-consent dialog, a country check or a wait for a yes. The team and the store handle consent at the store release.
+**One Accept button.** Follow [first launch](../game-design/game-rules.md) everywhere, including Germany
+and the rest of the EEA. Link Terms of Service and Privacy Policy. Use no Refuse button, separate play-data
+question, regional dialog or country check. Leave OS and ad network forms alone and respect their answers.
+For a general audience, Accept includes the disclosed play data. Never enable telemetry for children.
 
 A `general` game's settings screen gets an **Analytics** on/off switch that calls `setConsent(on)`. The privacy page
 promises the switch only when you say the player has one: after adding it, run `upgrade.mjs` again with `--opt-out yes`.
@@ -173,9 +175,17 @@ A `setConsent` call alone is no switch (a game may call `setConsent(true)` at st
 **Apply a saved off at boot.** The deployed SDK starts after the game's own code. While it starts, it sends what an
 earlier visit left queued. So a game with the switch reads its saved answer in `src/main.ts`, before the first
 `await` of its boot. When that answer is off, it calls `setConsent(false)` there: `if (saved === 'off') setConsent(false);`.
-With nothing saved, make no call: analytics stays on. The template marks the place: before `await app.initialize()`.
-Called there, the no holds until the SDK starts, and the SDK then sends nothing. After an `await`, even a 0 ms timer,
-it can come too late. A `setConsent(true)` there only withdraws an earlier no; it is not the player's yes.
+Use this boot template before `await app.initialize()`. Read `accepted` as a boolean from the game's saved
+terms acceptance (default false). Keep it separate from the player's Analytics preference.
+
+```ts
+setConsent(accepted && saved !== 'off');
+```
+
+Run it on every launch. On Accept, save acceptance and apply the same expression with `accepted` now true.
+An early false blocks the SDK's queued sends. An early true only clears that block, so repeat the current
+answer when the SDK is ready. Keep a saved off until the player changes it in Settings. In Unity, apply
+the same answer with `OngameTelemetry.SetConsent`.
 
 **Never write the SDK's own storage keys**, `ongame_consent:*` and `ongame_spool:*`. Keep the switch's answer under
 the game's own key. Give it to the SDK only through `setConsent`.

@@ -14,6 +14,9 @@ description: Light GDD — an anchor document so the agent doesn't get lost duri
 > in the room. Report the gap up to the orchestrator so the final summary names it. See the refusal rule in
 > `/make-game` for the full reasoning.
 
+Before writing a gamelabs plan, [choose game systems](../../game-design/game-rules.md#choose-game-systems)
+using `pattern:module-selection`. Record the selected systems and their owners in the design doc.
+
 2–3a. **Write the light GDD:** follow `skills/game-concept/SKILL.md`, "Light design doc". It writes `docs/GAME_DESIGN.md`.
 4. **`trace_emit` the headline `phase.output`** (ONE per phase — the docs phase's main decision; nests as a `generation` observation under the phase span, so the eval can read context→artifact→why). Emit it **after** `GAME_DESIGN.md` is written, **before** `state_advance`:
    ```

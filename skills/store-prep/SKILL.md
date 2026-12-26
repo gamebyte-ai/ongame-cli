@@ -16,7 +16,11 @@ creatives phase before step 2.
 1. Find the game the same way `/publish` does: look where you are, then `games_list`, then ask.
 2. Call `knowledge_get({ key: "pattern:store-prep" })` and follow the returned procedure. It names the
    agents, their order and every check.
-3. Write the output to `store/release/` in the game. Never overwrite an existing listing or store graphic:
+3. Keep the listing, research, icon, feature graphic, rating notes, review page and `check.mjs` in
+   `store/release/` inside the game. Write only `screenshots/` and `video/` to a new `<game>-release/`
+   directory beside the repository (beside the game if it has no repository).
+   Use the repository name for `<game>`, or the game directory name without a repository. Point the checks and
+   review links at both locations and tell the user where they are. Never overwrite an existing listing or store graphic:
    a person may already have uploaded it.
    The one change to the game's own code is the in-app rating the procedure wires (its section 6): every
    store build asks, at the game's three high points.
