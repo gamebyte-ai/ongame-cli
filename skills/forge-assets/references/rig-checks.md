@@ -19,6 +19,8 @@ run them on every character.
   sunk between the shoulders", got its neck at chest height and its collarbones half a metre inside the body;
   the upper arms were skinned to the torso and stretched like a curtain in every clip. Weight fixes did not
   save it. Write "clear neck, arms straight out horizontally"; never "hunched" or "head sunk".
+- **Limbs apart.** Legs that touch, fingers in one lump or an arm joined to the body stay joined in every clip.
+  No weight or clip fix separates them: regenerate with the limbs apart.
 
 ## After `forge_rig`: the skeleton
 

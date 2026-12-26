@@ -200,7 +200,8 @@ Call `knowledge_get({ key: "pattern:polish-juice-recipes" })` for the tuned juic
 milliseconds, measured frame by frame, and says how it grows from a small event to a big one: by adding a layer per
 combo step, not by enlarging one. Where a recipe and that skill give different numbers, start from the skill's. It also
 carries motion weight/stagger rules and the optional `skills/juice/motion.py` check to catch sudden speed jumps,
-contact slide and loop seams in sampled position tracks while tuning.
+contact slide and loop seams in sampled position tracks while tuning. For a rigged 3D character, follow
+`skills/character-motion/SKILL.md` before calling its joints, feet and held props done.
 Apply the [sourced effect rules](../../game-design/visual-quality.md#research-findings-and-their-limits):
 keep evidence labels and device limits, use one effect owner, and check settings, truthful outcomes and the full
 event timeline. The fixed-amplitude rule also overrides magnitude-scaled impact recipes; no hit-stop on matches.

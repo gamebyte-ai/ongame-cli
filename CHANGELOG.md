@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.168 — 2026-12-26
+
+- **3D characters whose joints and steps look natural:** the new skill `character-motion` finds why a knee collapses, a
+  wrist twists, feet slide or a hand misses its prop, and repairs that layer. Its script measures the skin while a clip
+  plays and adds a helper bone that keeps a bent joint's width.
+
 ## 1.7.167 — 2026-12-25
 
 - Publishing now passes along Git details when available and follows any extra update step before checking the live game.

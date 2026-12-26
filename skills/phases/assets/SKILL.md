@@ -519,6 +519,8 @@ load real textures. Otherwise the game still renders line-art/placeholder.
    (`AssetTypes.GLTF`) into the Three.js world3d scene; do not use GLB in a pure 2D game (do not generate 3d-static/char
    in the first place). Call `knowledge_get({ key: "pattern:3d-animation" })` for GLB loading and driving a rigged
    character's clips. If it returns empty, continue with your own judgment.
+   When a character's clip looks wrong, check the rig first (`skills/forge-assets/SKILL.md` §5), then follow
+   `skills/character-motion/SKILL.md`.
    - **Read `measurements` before placing — do not scale/position a GLB blind.** `assets_materialize`'s result carries
      `measurements`, an array INDEX-ALIGNED with its `paths` (undefined for a non-GLB entry) — for GLB assets
      (3d-static/3d-char/rig) each is `{bbox, size, groundOffsetY, centerXZ, meshCount, rigged, confidence}`, measured
