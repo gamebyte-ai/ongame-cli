@@ -60,7 +60,7 @@ that carries the sole. `height` is the body height in world units.
 
 - **Match the speeds.** Probe the clip in place: `contactSpeed` is its stride speed. Set
   `action.timeScale = gameSpeed / strideSpeed`. Outside about 0.75–1.3 (inferred), use another clip.
-- **Then prove it.** Probe again with `place: (t) => …` moving `model` as the game does. Save `track` as JSON and run
+- **Then prove it.** Probe again with the same `timeScale` and `place: (t) => …` moving `model` as the game does. Save `track` as JSON and run
   `python3 ../juice/motion.py track.json --size <height>`. It fails a planted foot that drifts.
 - **Lock what still slides.** Hold the planted foot with IK at the point where it touched down, and release it over a
   few frames. On a lift or a moving platform, store that point in the platform's space, not the world's.

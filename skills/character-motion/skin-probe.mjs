@@ -93,19 +93,25 @@ function narrowest(THREE, pairs) {
   return least;
 }
 
-function solePoint(THREE, root, foot) {
+/** The skin point of `foot` that gets lowest in the clip, so it is one the foot really stands on. */
+function solePoint(THREE, root, foot, eachPose) {
   const bone = boneNamed(root, foot);
-  let sole = null;
+  const points = [];
   for (const mesh of skins(root)) {
     const id = mesh.skeleton.bones.indexOf(bone);
     if (id < 0) continue;
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
-      if (weightOn(mesh, i, [id]) < 0.5) continue;
-      const y = posedPoint(THREE, mesh, i).y;
-      if (!sole || y < sole.y) sole = { mesh, i, y };
+      if (weightOn(mesh, i, [id]) >= 0.5) points.push({ mesh, i });
     }
   }
-  if (!sole) throw new Error(`no skin follows "${foot}"`);
+  if (!points.length) throw new Error(`no skin follows "${foot}"`);
+  let sole = null, lowest = Infinity;
+  eachPose(() => {
+    for (const p of points) {
+      const { y } = posedPoint(THREE, p.mesh, p.i);
+      if (y < lowest) [sole, lowest] = [p, y];
+    }
+  });
   return sole;
 }
 
@@ -113,22 +119,26 @@ function solePoint(THREE, root, foot) {
  * Play one clip and measure the real skin.
  * joints: lower bones to check (shin = knee, forearm = elbow, hand = wrist). feet: the bone that carries the sole.
  * place(t): move `root` as the game does. Leave it out for an in-place clip: `contactSpeed` is then the stride speed.
+ * timeScale: the action.timeScale the game uses. place(t) and `track` stay in game seconds.
  * after(): whatever the game runs after the mixer (joint helpers, IK).
  */
-export function probeClip({ THREE, root, clip, joints = [], feet = [], height, place, after, fps = 60, slab = 0.12 }) {
+export function probeClip({ THREE, root, clip, joints = [], feet = [], height, place, after, timeScale = 1, fps = 60, slab = 0.12 }) {
   const mixer = new THREE.AnimationMixer(root);
-  mixer.clipAction(clip).play();
+  const action = mixer.clipAction(clip).play();
+  action.timeScale = timeScale;
+  const duration = clip.duration / timeScale;
   const pose = (t) => { mixer.setTime(t); place?.(t); after?.(); root.parent?.updateWorldMatrix(true, false); root.updateMatrixWorld(true); };
   pose(0);
   const pairs = Object.fromEntries(joints.map((j) => [j, jointPairs(THREE, root, j, slab)]));
-  const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f)]));
+  const eachPose = (look) => { for (let n = 0; n < 24; n++) { pose((n / 24) * duration); look(); } };
+  const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f, eachPose)]));
   const width = Object.fromEntries(joints.map((j) => [j, { narrowest: Infinity, at: 0 }]));
   const track = { fps, tracks: {}, contacts: {} };
   for (const j of joints) track.tracks[`${j} bend`] = [];
   for (const f of feet) track.tracks[f] = [];
 
   const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-  const frames = Math.floor(clip.duration * fps - 1e-6); // stop before the loop point, where the mixer wraps to 0
+  const frames = Math.floor(duration * fps - 1e-6); // stop before the loop point, where the mixer wraps to 0
   for (let n = 0; n <= frames; n++) {
     const t = n / fps;
     pose(t);
@@ -149,18 +159,18 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
     const path = track.tracks[f];
     const floor = Math.min(...path.map((p) => p[1])) + 0.02 * height;
     const spans = [];
-    let travelled = 0, steps = 0;
+    const steps = [];
     path.forEach((p, n) => {
       if (p[1] > floor) return;
       const last = spans.at(-1);
       if (last && last[1] === n - 1) {
         last[1] = n;
-        travelled += Math.hypot(p[0] - path[n - 1][0], p[2] - path[n - 1][2]);
-        steps++;
+        steps.push(Math.hypot(p[0] - path[n - 1][0], p[2] - path[n - 1][2]));
       } else spans.push([n, n]);
     });
     track.contacts[f] = spans.filter(([a, b]) => b > a).map(([a, b]) => [a / fps, b / fps]);
-    contactSpeed[f] = steps ? (travelled / steps) * fps : 0;
+    steps.sort((a, b) => a - b); // the middle step, so touchdown and lift-off do not count
+    contactSpeed[f] = steps.length ? steps[steps.length >> 1] * fps : 0;
   }
   mixer.stopAllAction();
   return { width, contactSpeed, track };
@@ -189,7 +199,7 @@ export function addJointHelper(THREE, root, joint) {
     bone.parent.add(helper);
 
     const extended = new Map(); // meshes that share a skeleton keep sharing one
-    const edited = new Set();
+    const edited = new Map(); // own copies, so a mesh outside this model keeps its weights
     for (const mesh of meshes) {
       const old = mesh.skeleton;
       const [up, id] = limb.map((b) => old.bones.indexOf(b));
@@ -197,8 +207,11 @@ export function addJointHelper(THREE, root, joint) {
         extended.set(old, new THREE.Skeleton([...old.bones, helper], [...old.boneInverses, old.boneInverses[id].clone()]));
       }
       mesh.bind(extended.get(old), mesh.bindMatrix);
-      if (edited.has(mesh.geometry)) continue;
-      edited.add(mesh.geometry);
+      const shared = mesh.geometry;
+      const done = edited.has(shared);
+      if (!done) edited.set(shared, shared.clone());
+      mesh.geometry = edited.get(shared);
+      if (done) continue;
       const { skinIndex, skinWeight } = mesh.geometry.attributes;
       for (let i = 0; i < skinIndex.count; i++) {
         const [a, b] = [slotOf(mesh, i, up), slotOf(mesh, i, id)];
