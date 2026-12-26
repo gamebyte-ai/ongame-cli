@@ -204,6 +204,6 @@ Raw 2048×2048 16-bit PNGs are desktop-grade and too heavy for mobile web games:
 Preserve Caldera's MIT copyright notice (`gokayfem/caldera`, MIT License) when shipping materials or shader/bake code
 from the repository.
 
-Matsynth (`xirtus/Matsynth`) is MPL-2.0. Pictures it grows carry no licence notice. A game that ships `matsynth.wasm`
+Matsynth (`xirtus/Matsynth`) is MPL-2.0. A game that ships only the pictures ships none of its code. A game that ships `matsynth.wasm`
 must ship `matsynth/LICENSE` and say that the source is at `https://github.com/gamebyte-ai/ongame-cli` in
 `skills/caldera/matsynth/source/`.

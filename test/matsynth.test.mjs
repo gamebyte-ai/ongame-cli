@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,4 +45,16 @@ test('the command writes real PNGs and refuses an unknown preset', () => {
     assert.match(bad.stderr, /unknown preset "nope"/);
     assert.equal(readdirSync(out).length, 3);
   } finally { rmSync(out, { recursive: true, force: true }); }
+});
+
+test('a rebuild that fails keeps the shipped wasm and leaves no folder behind', { skip: process.platform === 'win32' }, () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'matsynth-build-'));
+  const wasm = readFileSync(new URL('matsynth.wasm', dir));
+  try {
+    writeFileSync(join(tmp, 'git'), '#!/bin/sh\nexit 7\n', { mode: 0o755 });
+    const run = spawnSync('sh', [fileURLToPath(new URL('source/build.sh', dir))], { env: { PATH: `${tmp}:${process.env.PATH}`, HOME: tmp, TMPDIR: tmp } });
+    assert.equal(run.status, 7);
+    assert.deepEqual(readdirSync(tmp), ['git']);
+    assert.deepEqual(readFileSync(new URL('matsynth.wasm', dir)), wasm);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });

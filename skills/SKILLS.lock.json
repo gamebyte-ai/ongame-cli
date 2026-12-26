@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.168",
+  "pluginVersion": "1.7.169",
   "generatedAt": "2026-12-26",
   "skills": {
     "analytics": {
@@ -18,8 +18,8 @@
       "lines": 63
     },
     "caldera": {
-      "sha256": "31c13ee682a838df8531fc60af31baaf6433c1fd3360316801275462fdc24d57",
-      "bytes": 12098,
+      "sha256": "59770e8e234075d702aa307f4bd02bbba1b9d1944113dcbe92ed17278e5063ae",
+      "bytes": 12115,
       "lines": 210
     },
     "character-cloth": {
