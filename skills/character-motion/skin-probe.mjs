@@ -1,6 +1,8 @@
 // Measures and repairs how a skinned character deforms while a clip plays (three.js). Pass your game's THREE in.
 // Run it in a dev page: probeClip() -> save `track` as JSON -> python3 skills/juice/motion.py track.json
 
+const MAX_FRAMES = 3600; // one minute at 60 fps
+
 function skins(root) {
   const out = [];
   root.traverse((o) => { if (o.isSkinnedMesh) out.push(o); });
@@ -119,14 +121,20 @@ function solePoint(THREE, root, foot, eachPose) {
  * Play one clip and measure the real skin.
  * joints: lower bones to check (shin = knee, forearm = elbow, hand = wrist). feet: the bone that carries the sole.
  * place(t): move `root` as the game does. Leave it out for an in-place clip: `contactSpeed` is then the stride speed.
- * timeScale: the action.timeScale the game uses. place(t) and `track` stay in game seconds.
+ * timeScale: the action.timeScale the game uses, above 0. place(t) and `track` stay in game seconds.
  * after(): whatever the game runs after the mixer (joint helpers, IK).
  */
 export function probeClip({ THREE, root, clip, joints = [], feet = [], height, place, after, timeScale = 1, fps = 60, slab = 0.12 }) {
+  if (!(timeScale > 0 && fps > 0)) throw new RangeError(`timeScale ${timeScale} and fps ${fps} must be above 0: a stopped character has no stride to probe`);
+  if (feet.length && !(height > 0)) throw new RangeError(`height ${height} must be above 0 to find planted feet`);
+  const duration = clip.duration / timeScale;
+  const lastFrame = Math.floor(duration * fps - 1e-6); // stop before the loop point, where the mixer wraps to 0
+  if (!(lastFrame >= 1 && lastFrame < MAX_FRAMES)) {
+    throw new RangeError(`"${clip.name}" plays for ${duration} s at ${fps} fps: probe 2 to ${MAX_FRAMES} frames`);
+  }
   const mixer = new THREE.AnimationMixer(root);
   const action = mixer.clipAction(clip).play();
   action.timeScale = timeScale;
-  const duration = clip.duration / timeScale;
   const pose = (t) => { mixer.setTime(t); place?.(t); after?.(); root.parent?.updateWorldMatrix(true, false); root.updateMatrixWorld(true); };
   pose(0);
   const pairs = Object.fromEntries(joints.map((j) => [j, jointPairs(THREE, root, j, slab)]));
@@ -138,8 +146,7 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
   for (const f of feet) track.tracks[f] = [];
 
   const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-  const frames = Math.floor(duration * fps - 1e-6); // stop before the loop point, where the mixer wraps to 0
-  for (let n = 0; n <= frames; n++) {
+  for (let n = 0; n <= lastFrame; n++) {
     const t = n / fps;
     pose(t);
     for (const j of joints) {

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import '../skills/character-motion/skin-probe.mjs'; // fails here if the shipped script does not parse
+import { probeClip } from '../skills/character-motion/skin-probe.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const skill = read('skills/character-motion/SKILL.md');
@@ -18,4 +18,16 @@ test('the steps that load, check and finish a 3D character name the skill', () =
     'skills/phases/polish/SKILL.md']) {
     assert.ok(read(file).includes('skills/character-motion/SKILL.md'), file);
   }
+});
+
+test('the probe refuses a speed or a length it cannot play, before it plays anything', () => {
+  let played = 0;
+  const THREE = { AnimationMixer: class { constructor() { played++; throw new Error('played'); } } };
+  const probe = (options) => () => probeClip({ THREE, clip: { name: 'walk', duration: 1 }, ...options });
+  for (const bad of [{ timeScale: 0 }, { timeScale: -1 }, { timeScale: NaN }, { timeScale: Infinity }, { timeScale: 1e-6 },
+    { fps: 0 }, { fps: Infinity }, { clip: { name: 'pose', duration: 0 } }, { feet: ['LeftFoot'] }]) {
+    assert.throws(probe(bad), RangeError, JSON.stringify(bad));
+  }
+  assert.equal(played, 0);
+  assert.throws(probe({}), /played/); // control: a normal walk does reach playback
 });

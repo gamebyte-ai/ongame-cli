@@ -1,0 +1,15 @@
+diff --git a/src/field.rs b/src/field.rs
+index 184afa6..37e7a43 100644
+--- a/src/field.rs
++++ b/src/field.rs
+@@ -2,6 +2,10 @@
+ 
+ /// Run `f(y, row)` for every row of an `n`-wide buffer on all cores.
+ pub fn par_rows<T: Send>(data: &mut [T], n: usize, f: impl Fn(usize, &mut [T]) + Sync) {
++    // WebAssembly has no threads to spawn: same rows, one after another.
++    if cfg!(target_family = "wasm") {
++        return data.chunks_mut(n).enumerate().for_each(|(y, row)| f(y, row));
++    }
+     let threads = std::thread::available_parallelism().map(|c| c.get()).unwrap_or(4);
+     let rows = data.len() / n;
+     let per = rows.div_ceil(threads).max(1);

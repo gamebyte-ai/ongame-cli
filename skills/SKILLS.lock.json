@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.168",
+  "pluginVersion": "1.7.170",
   "generatedAt": "2026-12-26",
   "skills": {
     "analytics": {
@@ -18,9 +18,9 @@
       "lines": 63
     },
     "caldera": {
-      "sha256": "33d0c9e7c2063cc32bf164a41d8c166fcef1cb3a756088a25fd5e0a5e890ecba",
-      "bytes": 9008,
-      "lines": 165
+      "sha256": "59770e8e234075d702aa307f4bd02bbba1b9d1944113dcbe92ed17278e5063ae",
+      "bytes": 12115,
+      "lines": 210
     },
     "character-cloth": {
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",
@@ -28,9 +28,9 @@
       "lines": 23
     },
     "character-motion": {
-      "sha256": "01f28f6d750118d3ef6f58b35d9edb218c0c638a87411fe02efd8fa05f07d73a",
-      "bytes": 5912,
-      "lines": 87
+      "sha256": "1911cf85c5bd48cfda5d8301ebfc913009f4d1dfe3357d8261a71b84137d5826",
+      "bytes": 6075,
+      "lines": 89
     },
     "concept-diff": {
       "sha256": "db14a065eddb4770ceead816e7e8f4f8684b5d35a3f83bb451a73a79cb21c218",
@@ -118,9 +118,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "da45270cd956272307f891170be7eec16b1f343275866969653cd8bb6a32c183",
-      "bytes": 45885,
-      "lines": 587
+      "sha256": "9f821a80bff40150a8a89973df0fe90fe8d59d79bfb9497d5359bc109f136ae0",
+      "bytes": 45988,
+      "lines": 588
     },
     "phases/audio": {
       "sha256": "3b3b5b81adc4e47da93e1f70d5296cd58b078844a2472b2cd91af881030541a1",
