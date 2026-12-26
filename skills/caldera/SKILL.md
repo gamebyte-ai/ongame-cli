@@ -1,6 +1,6 @@
 ---
 name: caldera
-description: Before a 3D game needs seamless PBR surface materials (stone, metal, ceramic, wood, fabric, plaster, glass, foliage) from a single image or a ready-made material library — use gokayfem/caldera to pull its 24 seamless 6-map PBR materials or bake new seamless 6-map PBR sets from a single image, and wire them cleanly into Three.js or Unity within phone budgets.
+description: Before a 3D game needs seamless PBR surface materials (stone, metal, ceramic, wood, fabric, plaster, glass, foliage) from a single image or a ready-made material library — use gokayfem/caldera to pull its 24 seamless 6-map PBR materials or bake new seamless 6-map PBR sets from a single image, or grow realistic bark, cobble, stone wall and forest ground with the bundled Matsynth (Node only), and wire them cleanly into Three.js or Unity within phone budgets.
 ---
 
 Caldera (`https://github.com/gokayfem/caldera`, MIT license) turns a single reference image (for example, a Forge
@@ -90,9 +90,51 @@ top-down flat-lit surface still with no cast shadows).
    ```
    Output lives in `materials/<slug>/` with the 6 standard PNG maps plus `material.frag`.
 
+### Path C — Grow realistic bark, cobble, stone wall or forest ground with Matsynth (Node only)
+
+`matsynth/` beside this file grows 120 tileable surfaces from numbers: 22 bark, 35 ground, 28 masonry, 35 rock. It
+needs Node 20.15 or later. It needs no Rust, no Python and no download.
+
+**Choose it** when a realistic 3D game needs one of the good surfaces below, or many variations of one surface.
+**Choose something else** for these:
+
+- Stylised, cartoon or painted games: a Forge `2d-static` picture. Every Matsynth preset looks realistic.
+- Metal, fabric, ceramic, glass or timber: Path A. Matsynth has none.
+- One exact surface from the concept: Path B. Matsynth cannot follow a picture.
+
+```bash
+M=<plugin>/skills/caldera/matsynth
+node $M/grow.mjs list masonry                                       # presets, with the width of one tile in metres
+node $M/grow.mjs cobblestone_square --out /tmp/surface --size 512   # add --seed 11 for a new variation
+```
+
+| | Presets |
+|---|---|
+| Good | `bark_brown_02` and most other bark, `cobblestone_square`, `cobblestone_02`, `mossy_cobblestone`, `stone_wall`, `forest_leaves_04`, `leaves_forest_ground`, `forest_floor` |
+| Only at a distance | the rock presets: close up they look synthetic |
+| Avoid | `dry_river_pebbles`, `clean_pebbles`, `gravel_stones`, `river_small_rocks`, `sand_01`, `withered_grass` (they look like leaves), `sparse_grass` (purple), `cobblestone_floor_01`, `square_cobblestone`, `sandstone_blocks_04` (flat), plaster and stucco (cell pattern) |
+
+Look at the colour picture before you use a surface. `matsynth/sample/` holds one finished set and a lit
+three.js scene.
+
+**Ship pictures by default.** Convert the three PNGs to WebP: a 512 set is 137-246 KB, a 1024 set 426-1054 KB.
+**Grow at load** only when a game uses many surfaces. Then ship `matsynth.mjs` and `matsynth.wasm` (159 KB gzipped)
+and call `loadMatsynth(bytes)` and `grow(name, 512, seed)` inside a Worker. One 512 surface took 1.4 to 4.1 seconds in
+headless Chromium on a Linux server. Phone speed is not measured, so measure it before you choose this.
+
+Wire the maps with one packed texture instead of three:
+
+```ts
+color.colorSpace = THREE.SRGBColorSpace; // normal and orm stay linear
+for (const t of [color, normal, orm]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+orm.channel = 0; // aoMap reads uv1 by default
+// orm: R occlusion, G roughness, B metalness (always 0). normal is OpenGL +Y.
+new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, roughness: 1, metalness: 0 });
+```
+
 ## 2. The 6-map convention
 
-Every Caldera material outputs six tileable PNG files:
+Every Caldera material (Paths A and B) outputs six tileable PNG files:
 
 | File | Format | Color space | Notes |
 |---|---|---|---|
@@ -162,3 +204,7 @@ Raw 2048×2048 16-bit PNGs are desktop-grade and too heavy for mobile web games:
 
 Preserve Caldera's MIT copyright notice (`gokayfem/caldera`, MIT License) when shipping materials or shader/bake code
 from the repository.
+
+Matsynth (`xirtus/Matsynth`) is MPL-2.0. Pictures it grows carry no licence notice. A game that ships `matsynth.wasm`
+must ship `matsynth/LICENSE` and say that the source is at `https://github.com/gamebyte-ai/ongame-cli` in
+`skills/caldera/matsynth/source/`.

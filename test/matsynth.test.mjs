@@ -1,0 +1,47 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
+import { loadMatsynth } from '../skills/caldera/matsynth/matsynth.mjs';
+
+const dir = new URL('../skills/caldera/matsynth/', import.meta.url);
+const cli = fileURLToPath(new URL('grow.mjs', dir));
+const matsynth = await loadMatsynth(readFileSync(new URL('matsynth.wasm', dir)));
+
+test('every preset the skill names exists', () => {
+  const names = new Set(matsynth.list().map((p) => p.name));
+  assert.equal(names.size, 120);
+  const table = readFileSync(new URL('../SKILL.md', dir), 'utf8').split('\n').filter((l) => /^\| (Good|Avoid)/.test(l)).join();
+  const named = [...table.matchAll(/`([a-z_0-9]+)`/g)].map((m) => m[1]);
+  assert.ok(named.length > 10);
+  for (const name of named) assert.ok(names.has(name), name);
+});
+
+test('a surface repeats exactly, changes with the seed and wraps without a seam', () => {
+  const size = 128, row = size * 3;
+  const a = matsynth.grow('cobblestone_square', size);
+  assert.deepEqual(matsynth.grow('cobblestone_square', size), a);
+  assert.notDeepEqual(matsynth.grow('cobblestone_square', size, 11).color, a.color);
+  const step = (y, z) => { let d = 0; for (let i = 0; i < row; i++) d += Math.abs(a.color[y * row + i] - a.color[z * row + i]); return d; };
+  const inside = Math.max(...Array.from({ length: size - 1 }, (_, y) => step(y, y + 1)));
+  assert.ok(step(size - 1, 0) <= inside * 1.25);
+});
+
+test('the command writes real PNGs and refuses an unknown preset', () => {
+  const out = mkdtempSync(join(tmpdir(), 'matsynth-'));
+  try {
+    execFileSync(process.execPath, [cli, 'bark_brown_02', '--out', out, '--size', '64']);
+    assert.deepEqual(readdirSync(out).sort(), ['color', 'normal', 'orm'].map((m) => `bark_brown_02-${m}.png`));
+    const png = readFileSync(join(out, 'bark_brown_02-color.png'));
+    assert.equal(png.readUInt32BE(16), 64);
+    const at = png.indexOf('IDAT');
+    assert.equal(inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4))).length, 64 * (64 * 3 + 1));
+    const bad = spawnSync(process.execPath, [cli, 'nope', '--out', out], { encoding: 'utf8' });
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /unknown preset "nope"/);
+  } finally { rmSync(out, { recursive: true, force: true }); }
+});

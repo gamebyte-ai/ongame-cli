@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.168 — 2026-12-26
+
+- **Realistic bark, cobble, stone walls and forest ground without a download (`skills/caldera`):** 120 tileable
+  surfaces grow on the maker's machine with Node alone, using Matsynth (MPL-2.0). A 512 set is 137-246 KB as WebP. The
+  skill says which presets look good, which to avoid, and when a forge picture or Caldera fits better.
+
 ## 1.7.167 — 2026-12-25
 
 - Publishing now passes along Git details when available and follows any extra update step before checking the live game.

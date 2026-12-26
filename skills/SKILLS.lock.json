@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.167",
+  "pluginVersion": "1.7.168",
   "generatedAt": "2026-12-26",
   "skills": {
     "analytics": {
@@ -18,9 +18,9 @@
       "lines": 63
     },
     "caldera": {
-      "sha256": "33d0c9e7c2063cc32bf164a41d8c166fcef1cb3a756088a25fd5e0a5e890ecba",
-      "bytes": 9008,
-      "lines": 165
+      "sha256": "24981cee5508eda52d9909d06bfd9c1bb2d6cd1836f0cf1475c563a7306b5ec7",
+      "bytes": 11945,
+      "lines": 211
     },
     "character-cloth": {
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",
@@ -113,9 +113,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "a7747b2923e66d3c84ce031f65430c60820f1c7748eed23f10a90beb693bd204",
-      "bytes": 45736,
-      "lines": 585
+      "sha256": "49c3fa132172bf2d51db9e9f6062fac1c0f543dde8bad2762f57b9fa78613f5e",
+      "bytes": 45839,
+      "lines": 586
     },
     "phases/audio": {
       "sha256": "3b3b5b81adc4e47da93e1f70d5296cd58b078844a2472b2cd91af881030541a1",
