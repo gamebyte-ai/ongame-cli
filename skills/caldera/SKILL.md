@@ -15,7 +15,8 @@ library across 8 families.
 - **Matching a concept's exact surface look in 3D** — when a forged `3d-static` mesh has soft/flat albedo or you are
   building modular 3D environments (arenas, rooms, tracks, boards, buildings) from simple geometry and want real
   normal/roughness/metalness/AO response.
-- **Fast ready-made surfaces first** — check Caldera's 24 prebuilt materials before baking a custom one.
+- **Fast ready-made surfaces first** — check Caldera's 24 prebuilt materials before baking a custom one. For realistic bark, cobble, stone wall or forest
+  ground, grow the surface instead (Path C).
 
 ## When NOT to use Caldera
 
@@ -93,7 +94,7 @@ top-down flat-lit surface still with no cast shadows).
 ### Path C — Grow realistic bark, cobble, stone wall or forest ground with Matsynth (Node only)
 
 `matsynth/` beside this file grows 120 tileable surfaces from numbers: 22 bark, 35 ground, 28 masonry, 35 rock. It
-needs Node 20.15 or later. It needs no Rust, no Python and no download.
+needs Node 22.2 or later, or 20.15 or later in the 20 line. It needs no Rust, no Python and no download.
 
 **Choose it** when a realistic 3D game needs one of the good surfaces below, or many variations of one surface.
 **Choose something else** for these:
@@ -117,20 +118,13 @@ node $M/grow.mjs cobblestone_square --out /tmp/surface --size 512   # add --seed
 Look at the colour picture before you use a surface. `matsynth/sample/` holds one finished set and a lit
 three.js scene.
 
-**Ship pictures by default.** Convert the three PNGs to WebP: a 512 set is 137-246 KB, a 1024 set 426-1054 KB.
-**Grow at load** only when a game uses many surfaces. Then ship `matsynth.mjs` and `matsynth.wasm` (159 KB gzipped)
-and call `loadMatsynth(bytes)` and `grow(name, 512, seed)` inside a Worker. One 512 surface took 1.4 to 4.1 seconds in
-headless Chromium on a Linux server. Phone speed is not measured, so measure it before you choose this.
+**Ship pictures by default.** Convert the three PNGs to WebP: a 512 set is 130-250 KB, a 1024 set 426-1054 KB.
+**Grow at load** only when a game uses many surfaces. Then ship `matsynth.mjs` and `matsynth.wasm` (158 KB gzipped)
+and call `loadMatsynth(bytes)` and `grow(name, 512, seed)` inside a Worker. End the Worker after the last
+surface, because its memory never shrinks. One 512 surface took 1.4 to 4.2 seconds in headless Chromium on a Linux
+server. Phone speed is not measured, so measure it before you choose this.
 
-Wire the maps with one packed texture instead of three:
-
-```ts
-color.colorSpace = THREE.SRGBColorSpace; // normal and orm stay linear
-for (const t of [color, normal, orm]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-orm.channel = 0; // aoMap reads uv1 by default
-// orm: R occlusion, G roughness, B metalness (always 0). normal is OpenGL +Y.
-new THREE.MeshStandardMaterial({ map: color, normalMap: normal, aoMap: orm, roughnessMap: orm, roughness: 1, metalness: 0 });
-```
+Wire the maps as §3 says for a packed `orm` picture.
 
 ## 2. The 6-map convention
 
@@ -176,6 +170,9 @@ const material = new THREE.MeshStandardMaterial({
 });
 ```
 
+**Packed `orm` picture (Path C):** use the one texture as both `aoMap` and `roughnessMap`, with `orm.channel = 0`,
+`roughness: 1`, `metalness: 0` and no `metalnessMap`. R is occlusion, G is roughness and B (metalness) is always 0.
+
 Use `MeshPhysicalMaterial` only for hero optical/glazed/fabric surfaces (`Optical` → `transmission`/`ior`, `Fibre` →
 `sheen`, glazed ceramic/wet stone → subtle `clearcoat`). On standard gameplay meshes, prefer `MeshStandardMaterial`.
 Include an environment map (`PMREMGenerator` + `RoomEnvironment` or a light HDRI/cubemap) — metallic and glossy PBR
@@ -190,6 +187,8 @@ surfaces look dark or plastic without IBL.
 - **Important — Roughness vs Smoothness:** Unity Lit expects **Smoothness = `1 - Roughness`** in the Alpha channel of
   the Metallic map (`Metallic (R)` + `1 - Roughness (A)`). Invert `Roughness.png` into the Metallic map's alpha channel
   (or pack a mask map for URP/HDRP) instead of wiring raw Roughness directly.
+- **Path C pictures:** `-color` and `-normal` go to the Base and Normal maps. Split `-orm`: R is occlusion, and `1 - G`
+  is Smoothness.
 
 ## 4. Phone and web bundle budget
 

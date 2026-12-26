@@ -506,7 +506,8 @@ cost and how to layer it under the HUD.
 
 **Seamless 3D PBR surfaces come from Caldera.** When a Three.js or Unity 3D game needs tileable PBR surfaces under
 dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library, single-image 6-map bake,
-or bark, cobble, stone wall and forest ground grown with Node, downscaled for phones). Skip it for 2D games, UI, or fixed-view scenery where painted art already matches the concept.
+or realistic bark, cobble, stone wall and forest ground grown with Node, downscaled for phones). Skip it for 2D games,
+UI, or fixed-view scenery where painted art already matches the concept.
 
 **Custom WebGL2 shaders use shader-skills.** When a web game needs a bespoke GLSL ES 3.00 shader not covered by
 `template:shader-effects`, follow `skills/shader-skills/SKILL.md` instead of writing GLSL from memory. Keep

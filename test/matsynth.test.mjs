@@ -43,5 +43,6 @@ test('the command writes real PNGs and refuses an unknown preset', () => {
     const bad = spawnSync(process.execPath, [cli, 'nope', '--out', out], { encoding: 'utf8' });
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /unknown preset "nope"/);
+    assert.equal(readdirSync(out).length, 3);
   } finally { rmSync(out, { recursive: true, force: true }); }
 });

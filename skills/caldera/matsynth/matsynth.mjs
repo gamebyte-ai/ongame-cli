@@ -20,7 +20,7 @@ export async function loadMatsynth(wasm) {
       const length = x.grow(size, seed);
       if (!length) throw new Error(`unknown preset "${name}"; run: node grow.mjs list`);
       const all = read(length), n = size * size;
-      return { size, color: all.subarray(0, 3 * n), normal: all.subarray(3 * n, 6 * n), orm: all.subarray(6 * n, 9 * n), height: all.subarray(9 * n) };
+      return { size, color: all.subarray(0, 3 * n), normal: all.subarray(3 * n, 6 * n), orm: all.subarray(6 * n) };
     },
   };
 }
