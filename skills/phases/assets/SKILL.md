@@ -418,6 +418,7 @@ Flag rows whose asset returns `placeholder: true` separately (generation was una
 
 **Seamless 3D PBR surface materials:** for tileable 3D surfaces under dynamic lighting (Three.js or Unity), follow
 `skills/caldera/SKILL.md` instead of requesting a `3d-static` mesh or shipping a flat albedo texture.
+Realistic bark, cobble, stone wall and forest ground need no forge request: grow them with its Path C.
 
 ---
 
