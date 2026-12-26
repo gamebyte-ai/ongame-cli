@@ -7,6 +7,18 @@
   `check-core.mjs` names every core call a game does not make. A game's own events stay in a separate list of at most 10. The event registry and the
   store labels now cover all 33 events.
 
+## 1.7.170 — 2026-12-26
+
+- **3D characters whose joints and steps look natural:** the new skill `character-motion` finds why a knee collapses, a
+  wrist twists, feet slide or a hand misses its prop, and repairs that layer. Its script measures the skin while a clip
+  plays and adds a helper bone that keeps a bent joint's width.
+
+## 1.7.169 — 2026-12-26
+
+- **Realistic bark, cobble, stone walls and forest ground without a download (`skills/caldera`):** 120 tileable
+  surfaces grow on the maker's machine with Node alone, using Matsynth (MPL-2.0). A 512 set is 130-250 KB as WebP. The
+  skill says which presets look good, which to avoid, and when a forge picture or Caldera fits better.
+
 ## 1.7.167 — 2026-12-25
 
 - Publishing now passes along Git details when available and follows any extra update step before checking the live game.

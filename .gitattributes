@@ -18,3 +18,4 @@ bin/win/*.c     text eol=lf
 # touches its bytes and never tries to diff it.
 bin/ongame-launcher.exe binary
 *.mp3 binary
+*.wasm binary

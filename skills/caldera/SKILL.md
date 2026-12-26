@@ -1,6 +1,6 @@
 ---
 name: caldera
-description: Before a 3D game needs seamless PBR surface materials (stone, metal, ceramic, wood, fabric, plaster, glass, foliage) from a single image or a ready-made material library — use gokayfem/caldera to pull its 24 seamless 6-map PBR materials or bake new seamless 6-map PBR sets from a single image, and wire them cleanly into Three.js or Unity within phone budgets.
+description: Before a 3D game needs seamless PBR surface materials (stone, metal, ceramic, wood, fabric, plaster, glass, foliage) from a single image or a ready-made material library — use gokayfem/caldera to pull its 24 seamless 6-map PBR materials or bake new seamless 6-map PBR sets from a single image, or grow realistic bark, cobble, stone wall and forest ground with the bundled Matsynth (Node only), and wire them cleanly into Three.js or Unity within phone budgets.
 ---
 
 Caldera (`https://github.com/gokayfem/caldera`, MIT license) turns a single reference image (for example, a Forge
@@ -15,7 +15,8 @@ library across 8 families.
 - **Matching a concept's exact surface look in 3D** — when a forged `3d-static` mesh has soft/flat albedo or you are
   building modular 3D environments (arenas, rooms, tracks, boards, buildings) from simple geometry and want real
   normal/roughness/metalness/AO response.
-- **Fast ready-made surfaces first** — check Caldera's 24 prebuilt materials before baking a custom one.
+- **Fast ready-made surfaces first** — check Caldera's 24 prebuilt materials before baking a custom one. For realistic bark, cobble, stone wall or forest
+  ground, grow the surface instead (Path C).
 
 ## When NOT to use Caldera
 
@@ -90,9 +91,44 @@ top-down flat-lit surface still with no cast shadows).
    ```
    Output lives in `materials/<slug>/` with the 6 standard PNG maps plus `material.frag`.
 
+### Path C — Grow realistic bark, cobble, stone wall or forest ground with Matsynth (Node only)
+
+`matsynth/` beside this file grows 120 tileable surfaces from numbers: 22 bark, 35 ground, 28 masonry, 35 rock. It
+needs Node 22.2 or later, or 20.15 or later in the 20 line. It needs no Rust, no Python and no download.
+
+**Choose it** when a realistic 3D game needs one of the good surfaces below, or many variations of one surface.
+**Choose something else** for these:
+
+- Stylised, cartoon or painted games: a Forge `2d-static` picture. Every Matsynth preset looks realistic.
+- Metal, fabric, ceramic, glass or timber: Path A. Matsynth has none.
+- One exact surface from the concept: Path B. Matsynth cannot follow a picture.
+
+```bash
+M=<plugin>/skills/caldera/matsynth
+node $M/grow.mjs list masonry                                       # presets, with the width of one tile in metres
+node $M/grow.mjs cobblestone_square --out /tmp/surface --size 512   # add --seed 11 for a new variation
+```
+
+| | Presets |
+|---|---|
+| Good | `bark_brown_02` and most other bark, `cobblestone_square`, `cobblestone_02`, `mossy_cobblestone`, `stone_wall`, `forest_leaves_04`, `leaves_forest_ground`, `forest_floor` |
+| Only at a distance | the rock presets: close up they look synthetic |
+| Avoid | `dry_river_pebbles`, `clean_pebbles`, `gravel_stones`, `river_small_rocks`, `sand_01`, `withered_grass` (they look like leaves), `sparse_grass` (purple), `cobblestone_floor_01`, `square_cobblestone`, `sandstone_blocks_04` (flat), plaster and stucco (cell pattern) |
+
+Look at the colour picture before you use a surface. `matsynth/sample/` holds one finished set and a lit
+three.js scene.
+
+**Ship pictures by default.** Convert the three PNGs to WebP: a 512 set is 130-250 KB, a 1024 set 426-1054 KB.
+**Grow at load** only when a game uses many surfaces. Then ship `matsynth.mjs` and `matsynth.wasm` (158 KB gzipped)
+and call `loadMatsynth(bytes)` and `grow(name, 512, seed)` inside a Worker. End the Worker after the last
+surface, because its memory never shrinks. One 512 surface took 1.4 to 4.2 seconds in headless Chromium on a Linux
+server. Phone speed is not measured, so measure it before you choose this.
+
+Wire the maps as §3 says for a packed `orm` picture.
+
 ## 2. The 6-map convention
 
-Every Caldera material outputs six tileable PNG files:
+Every Caldera material (Paths A and B) outputs six tileable PNG files:
 
 | File | Format | Color space | Notes |
 |---|---|---|---|
@@ -134,6 +170,9 @@ const material = new THREE.MeshStandardMaterial({
 });
 ```
 
+**Packed `orm` picture (Path C):** use the one texture as both `aoMap` and `roughnessMap`, with `orm.channel = 0`,
+`roughness: 1`, `metalness: 0` and no `metalnessMap`. R is occlusion, G is roughness and B (metalness) is always 0.
+
 Use `MeshPhysicalMaterial` only for hero optical/glazed/fabric surfaces (`Optical` → `transmission`/`ior`, `Fibre` →
 `sheen`, glazed ceramic/wet stone → subtle `clearcoat`). On standard gameplay meshes, prefer `MeshStandardMaterial`.
 Include an environment map (`PMREMGenerator` + `RoomEnvironment` or a light HDRI/cubemap) — metallic and glossy PBR
@@ -148,6 +187,8 @@ surfaces look dark or plastic without IBL.
 - **Important — Roughness vs Smoothness:** Unity Lit expects **Smoothness = `1 - Roughness`** in the Alpha channel of
   the Metallic map (`Metallic (R)` + `1 - Roughness (A)`). Invert `Roughness.png` into the Metallic map's alpha channel
   (or pack a mask map for URP/HDRP) instead of wiring raw Roughness directly.
+- **Path C pictures:** `-color` and `-normal` go to the Base and Normal maps. Split `-orm`: R is occlusion, and `1 - G`
+  is Smoothness.
 
 ## 4. Phone and web bundle budget
 
@@ -162,3 +203,7 @@ Raw 2048×2048 16-bit PNGs are desktop-grade and too heavy for mobile web games:
 
 Preserve Caldera's MIT copyright notice (`gokayfem/caldera`, MIT License) when shipping materials or shader/bake code
 from the repository.
+
+Matsynth (`xirtus/Matsynth`) is MPL-2.0. A game that ships only the pictures ships none of its code. A game that ships `matsynth.wasm`
+must ship `matsynth/LICENSE` and say that the source is at `https://github.com/gamebyte-ai/ongame-cli` in
+`skills/caldera/matsynth/source/`.

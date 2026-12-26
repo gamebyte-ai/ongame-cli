@@ -70,3 +70,5 @@ Observed as of 2026-11 and not yet fixed on the server, so check every character
 - **Retargeting forge clips onto a Mixamo-rigged character:** bone names, rest-pose difference, ground lock.
 
 Look at every rig on a bare page before blaming game code: every cast member against three clips side by side.
+When the rig passes but a knee thins, a wrist pinches, feet slide or a hand misses its prop, follow
+`skills/character-motion/SKILL.md`.

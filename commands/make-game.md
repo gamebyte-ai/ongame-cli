@@ -275,6 +275,8 @@ new game and in a change to a finished one:
 - any asset request — `skills/asset-anchor/SKILL.md`: anchor it to what the game already has, never generate cold;
   then `skills/forge-assets/SKILL.md` before a generated file goes into the game: real alpha, sliced sheets, the
   returned sound length and the character's pose and arms, measured;
+- a rigged 3D character that moves in the game — `skills/character-motion/SKILL.md`: knees and elbows that keep their
+  width, feet that do not slide and props that stay in the hand, measured on the skin;
 - the HUD and screen layout, and before calling a game done on phones — `skills/phone-layout/SKILL.md`: layout
   components that reflow, and the device-reality checks; then `skills/mobile-ready/SKILL.md` for the pixel-ratio cap,
   late safe-area values, pause, backgrounding and the Android back key;
@@ -505,8 +507,9 @@ off the play screen. If `template_get` answers gated, keep the gradient. When `k
 cost and how to layer it under the HUD.
 
 **Seamless 3D PBR surfaces come from Caldera.** When a Three.js or Unity 3D game needs tileable PBR surfaces under
-dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library or single-image 6-map bake,
-downscaled for phones). Skip it for 2D games, UI, or fixed-view scenery where painted art already matches the concept.
+dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library, single-image 6-map bake,
+or realistic bark, cobble, stone wall and forest ground grown with Node, downscaled for phones). Skip it for 2D games,
+UI, or fixed-view scenery where painted art already matches the concept.
 
 **Custom WebGL2 shaders use shader-skills.** When a web game needs a bespoke GLSL ES 3.00 shader not covered by
 `template:shader-effects`, follow `skills/shader-skills/SKILL.md` instead of writing GLSL from memory. Keep
