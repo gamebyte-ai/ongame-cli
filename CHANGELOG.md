@@ -3,7 +3,8 @@
 ## 1.7.175 — 2026-12-27
 
 - **Boots that keep their shape (`skills/character-motion`):** the fault table now names why a boot or heel stretches in
-  each step, and how to repair the weights.
+  each step, and how to repair the weights. It also names why an ankle folds too far over a flat sole, and how to repair
+  the clip.
 
 ## 1.7.174 — 2026-12-27
 
