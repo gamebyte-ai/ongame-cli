@@ -51,7 +51,7 @@ function probeFoot(path, turn) {
   const root = { position: still(), quaternion: still(), scale: still(), traverse: (see) => see(mesh), getObjectByName: () => bone, updateMatrixWorld() {}, getWorldQuaternion: () => quaternion };
   const THREE = {
     Vector3: class { setFromMatrixPosition() { return this; } sub() { return this; } applyQuaternion() { return this; } toArray() { return [0, 0, 0]; } },
-    Quaternion: class {}, MathUtils: { radToDeg: (r) => (r * 180) / Math.PI },
+    Quaternion: class {},
     AnimationMixer: class { clipAction() { return { setLoop() { return this; }, play() { return this; } }; } setTime(t) { now = t; } stopAllAction() {} },
   };
   return probeClip({ THREE, root, clip: { name: 'walk', duration: 1 }, feet: ['LeftFoot'], bones: turn ? ['LeftFoot'] : [], height: 1 }).track;
@@ -108,6 +108,10 @@ test('the joint check passes a smooth loop, and fails a joint that snaps or a lo
     const open = check(probeFoot(down, (t) => 0.1 * t), '--loop'); // even speed, ends 6 degrees off
     assert.equal(open.status, 1);
     assert.match(open.stdout, /FAIL loop seam: gap 5\.7/);
+    const flip = probeFoot(down, wave); // an engine may write the same pose as q or -q
+    flip.tracks['LeftFoot turn'] = flip.tracks['LeftFoot turn'].map((q, n) => (n % 2 ? q.map((x) => -x) : q));
+    assert.equal(check(flip, '--loop').status, 0);
+    assert.equal(check(probeFoot(down, () => 0), '--loop', '--size', '0').stdout.includes('does not move'), true);
     const short = check(probeFoot(down, (t) => (2 * Math.PI - 0.1) * t), '--loop'); // a full turn that stops 6 degrees early
     assert.equal(short.status, 1);
     assert.match(short.stdout, /FAIL loop seam: gap 5\.7/);

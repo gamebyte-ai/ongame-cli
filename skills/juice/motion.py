@@ -12,9 +12,9 @@ slide  how far a contact may drift, as a share of --size (the subject's size in 
 
 "up" in the file (1 for y, 2 for z) names the axis that points up. A contact then drifts across the ground only: a foot that
 lowers onto its sole or lifts off does not slide.
-"degrees" names the tracks that hold angles: their loop may be 1 degree open. Four values are a quaternion, where q and -q are
-one pose, so a full turn closes. "travels" names the tracks that cross the ground: they end where the next step starts, so
---loop checks their speed only.
+"degrees" names the tracks that hold angles: their loop may be 1 degree open. Four values are a unit quaternion, read as
+degrees of turn; a full turn closes. "travels" names the tracks that cross the ground: they end where the next step starts,
+so --loop checks their speed only.
 """
 import argparse, json, math, sys
 
@@ -25,6 +25,16 @@ def sub(a, b):
 
 def norm(a):
     return math.sqrt(sum(x * x for x in a))
+
+
+def turned(quats):
+    """Unit quaternions as degrees of turn. q and -q are one pose, so each sample keeps the sign of the one before."""
+    out = []
+    for q in quats:
+        flip = out and sum(x * y for x, y in zip(q, out[-1])) < 0
+        out.append([-x if flip else x for x in q])
+    # a quaternion moves by half the angle, in radians
+    return [[2 * math.degrees(x) for x in q] for q in out]
 
 
 def is_num(v):
@@ -69,13 +79,16 @@ def main():
             bad += 1
             continue
         valid_tracks.add(name)
+        is_turn = name in degrees and len(pos[0]) == 4
+        if is_turn:
+            pos = turned(pos)
         vel = [[x * fps for x in sub(pos[i + 1], pos[i])] for i in range(len(pos) - 1)]
         acc = [[x * fps for x in sub(vel[i + 1], vel[i])] for i in range(len(vel) - 1)]
         jerk = [norm(sub(acc[i + 1], acc[i])) * fps for i in range(len(acc) - 1)]
         top = max(map(norm, vel), default=0)
         noise, open_by = (0.01, 1) if name in degrees else (1e-5 * o.size, o.slide * o.size)
         print(f"\n{name}: top speed {top:.3g}/s, peak jerk {max(jerk, default=0):.3g}/s3")
-        if max(norm(sub(p, pos[0])) for p in pos) < noise:
+        if max(norm(sub(p, pos[0])) for p in pos) <= noise:
             print("  does not move")
             continue
         # vel[i] covers frame i to i+1, so the change between vel[i] and vel[i+1] happens at frame i+1
@@ -92,7 +105,7 @@ def main():
             print(f"  note stands still {still:.0%} of the clip")
         if o.loop:
             end, end_vel = pos[-1], vel[-1]
-            if name in degrees and len(end) == 4 and sum(x * y for x, y in zip(end, pos[0])) < 0:
+            if is_turn and sum(x * y for x, y in zip(end, pos[0])) < 0:
                 end, end_vel = [-x for x in end], [-x for x in end_vel]
             seam = norm(sub(vel[0], end_vel)) / top
             gap = norm(sub(end, pos[0]))

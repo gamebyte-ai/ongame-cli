@@ -171,10 +171,7 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], bones = [
       const origin = at(root);
       for (const { bone, places, turns } of followed) {
         places.push(at(bone).sub(origin).applyQuaternion(facing).toArray());
-        // A quaternion moves by half the angle, in radians. q and -q are one pose: keep the sign of the frame before.
-        const turn = bone.quaternion.toArray().map((x) => 2 * THREE.MathUtils.radToDeg(x));
-        const flipped = turns.at(-1)?.reduce((sum, x, k) => sum + x * turn[k], 0) < 0;
-        turns.push(flipped ? turn.map((x) => -x) : turn);
+        turns.push(bone.quaternion.toArray()); // motion.py reads it as degrees
       }
     }
 
