@@ -1,5 +1,5 @@
 // skills/character-motion repairs a rigged character that moves wrongly. It must be found from the fault a maker
-// describes, and be named at each step where a 3D character is loaded or finished.
+// describes, and be named at each step where a 3D character is loaded or finished. It also gives the numbers for a new clip.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +14,7 @@ const skill = read('skills/character-motion/SKILL.md');
 
 test('the description names the faults a maker reports', () => {
   const [, description] = /^---\nname: character-motion\ndescription: (.+)\n---\n/.exec(skill);
-  for (const word of ['knee', 'collapses', 'lands', 'twists', 'feet slide', 'prop']) assert.ok(description.includes(word), word);
+  for (const word of ['Before you write', 'knee', 'collapses', 'twists', 'feet slide', 'prop']) assert.ok(description.includes(word), word);
 });
 
 test('the steps that load, check and finish a 3D character name the skill', () => {
@@ -36,36 +36,48 @@ test('the probe refuses a speed or a length it cannot play, before it plays anyt
   assert.throws(probe({}), /played/); // control: a normal walk does reach playback
 });
 
-// One foot with one skin point, 1 unit tall body: `path(t)` is where that point is. Enough of three.js for the foot check.
-function probeFoot(path) {
+// One foot with one skin point, 1 unit tall body: `path(t)` is where that point is, `turn(t)` the bone's angle
+// in radians. Enough of three.js for the checks.
+function probeFoot(path, turn) {
   let now = 0;
   const point = ([x, y, z]) => ({ x, y, z, toArray: () => [x, y, z] });
-  const bone = { isBone: true };
+  const quaternion = { toArray: () => [Math.sin(turn(now) / 2), 0, 0, Math.cos(turn(now) / 2)], invert() { return this; } };
+  const bone = { isBone: true, quaternion };
   const mesh = {
     isSkinnedMesh: true, skeleton: { bones: [bone] }, getVertexPosition: () => point(path(now)), localToWorld: (p) => p,
     geometry: { attributes: { position: { count: 1 }, skinIndex: { itemSize: 1, getComponent: () => 0 }, skinWeight: { getComponent: () => 1 } } },
   };
   const still = () => ({ clone: () => ({}), copy() {} });
-  const root = { position: still(), quaternion: still(), scale: still(), traverse: (see) => see(mesh), getObjectByName: () => bone, updateMatrixWorld() {} };
+  const root = { position: still(), quaternion: still(), scale: still(), traverse: (see) => see(mesh), getObjectByName: () => bone, updateMatrixWorld() {}, getWorldQuaternion: () => quaternion };
   const THREE = {
-    Vector3: class {},
-    AnimationMixer: class { clipAction() { return { play() { return this; } }; } setTime(t) { now = t; } stopAllAction() {} },
+    Vector3: class { setFromMatrixPosition() { return this; } sub() { return this; } applyQuaternion() { return this; } toArray() { return [0, 0, 0]; } },
+    Quaternion: class {}, MathUtils: { radToDeg: (r) => (r * 180) / Math.PI },
+    AnimationMixer: class { clipAction() { return { setLoop() { return this; }, play() { return this; } }; } setTime(t) { now = t; } stopAllAction() {} },
   };
-  return probeClip({ THREE, root, clip: { name: 'walk', duration: 1 }, feet: ['LeftFoot'], height: 1 }).track;
+  return probeClip({ THREE, root, clip: { name: 'walk', duration: 1 }, feet: ['LeftFoot'], bones: turn ? ['LeftFoot'] : [], height: 1 }).track;
 }
 
-test('the foot check passes a planted foot that only lowers or lifts, and fails one that slides', () => {
+const wave = (t) => (1 - Math.cos(2 * Math.PI * t)) / 2; // 0 to 1 and back
+
+function withCheck(run) {
   const python = ['python3', 'python'].find((bin) => spawnSync(bin, ['-c', 'import sys; assert sys.version_info[0] == 3']).status === 0);
   assert.ok(python, 'python 3 is available to run motion.py');
   const dir = mkdtempSync(join(tmpdir(), 'character-motion-'));
-  const check = (track) => {
+  const check = (track, ...flags) => {
     const file = join(dir, 'track.json');
     writeFileSync(file, JSON.stringify(track));
-    const { status, stdout } = spawnSync(python, [fileURLToPath(new URL('../skills/juice/motion.py', import.meta.url)), file], { encoding: 'utf8' });
+    const { status, stdout } = spawnSync(python, [fileURLToPath(new URL('../skills/juice/motion.py', import.meta.url)), file, ...flags], { encoding: 'utf8' });
     return { status, stdout };
   };
-  const wave = (t) => (1 - Math.cos(2 * Math.PI * t)) / 2; // 0 to 1 and back
   try {
+    run(check);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the foot check passes a planted foot that only lowers or lifts, and fails one that slides', () => {
+  withCheck((check) => {
     const lift = check(probeFoot((t) => [0, 0.015 * wave(t), 0]));
     assert.equal(lift.status, 0, lift.stdout);
     assert.match(lift.stdout, /contact LeftFoot .*: ok, drift 0 /);
@@ -79,7 +91,20 @@ test('the foot check passes a planted foot that only lowers or lifts, and fails 
     assert.equal(up, 1);
     assert.equal(check(plain).status, 1);
     assert.match(check({ ...plain, up: 'y' }).stdout, /FAIL invalid up axis: y/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
+});
+
+test('the joint check passes a smooth loop, and fails a joint that snaps or a loop that stays open', () => {
+  withCheck((check) => {
+    const down = () => [0, 0, 0];
+    const good = check(probeFoot(down, wave), '--loop');
+    assert.equal(good.status, 0, good.stdout);
+    assert.match(good.stdout, /LeftFoot turn: top speed 1[78]\d\/s/); // 1 radian swing: degrees, not quaternion units
+    const snap = check(probeFoot(down, (t) => wave(t) + (t > 0.5 ? 0.5 : 0)));
+    assert.equal(snap.status, 1);
+    assert.match(snap.stdout, /FAIL sudden speed change: 0\.5/);
+    const open = check(probeFoot(down, (t) => 0.1 * t), '--loop'); // even speed, ends 6 degrees off
+    assert.equal(open.status, 1);
+    assert.match(open.stdout, /FAIL loop seam: gap 5\.7/);
+  });
 });

@@ -120,23 +120,26 @@ function solePoint(THREE, root, foot, eachPose) {
 /**
  * Play one clip and measure the real skin.
  * joints: lower bones to check (shin = knee, forearm = elbow, hand = wrist). feet: the bone that carries the sole.
+ * bones: any bones to follow, such as hips, spine, head, arms and legs. Each one writes its place, seen from `root`, and its turn.
  * place(t): move `root` as the game does. Leave it out for an in-place clip: `contactSpeed` is then the stride speed.
  * timeScale: the action.timeScale the game uses, above 0. place(t) and `track` stay in game seconds.
  * contactSpeed is null for a foot that is never down for two frames in a row: raise fps, or the clip has no step.
  * after(): whatever the game runs after the mixer (joint helpers, IK).
  */
-export function probeClip({ THREE, root, clip, joints = [], feet = [], height, place, after, timeScale = 1, fps = 60, slab = 0.12 }) {
+export function probeClip({ THREE, root, clip, joints = [], feet = [], bones = [], height, place, after, timeScale = 1, fps = 60, slab = 0.12 }) {
   if (!(timeScale > 0 && fps > 0)) throw new RangeError(`timeScale ${timeScale} and fps ${fps} must be above 0: a stopped character has no stride to probe`);
   if (feet.length && !(height > 0)) throw new RangeError(`height ${height} must be above 0 to find planted feet`);
   const duration = clip.duration / timeScale;
-  const lastFrame = Math.floor(duration * fps - 1e-6); // stop before the loop point, where the mixer wraps to 0
+  const lastFrame = Math.round(duration * fps);
   if (!(lastFrame >= 1 && lastFrame < MAX_FRAMES)) {
     throw new RangeError(`"${clip.name}" plays for ${duration} s at ${fps} fps: probe 2 to ${MAX_FRAMES} frames`);
   }
+  fps = lastFrame / duration; // the last frame is the end of the clip, so motion.py --loop compares it with the start
   const mixer = new THREE.AnimationMixer(root);
-  const action = mixer.clipAction(clip).play();
+  const action = mixer.clipAction(clip).setLoop(THREE.LoopOnce, 1).play();
+  action.clampWhenFinished = true; // hold the end pose: a looping action shows the first pose there
   action.timeScale = timeScale;
-  const pose = (t) => { mixer.setTime(t); place?.(t); after?.(); root.parent?.updateWorldMatrix(true, false); root.updateMatrixWorld(true); };
+  const pose = (t) => { action.paused = false; mixer.setTime(t); place?.(t); after?.(); root.parent?.updateWorldMatrix(true, false); root.updateMatrixWorld(true); };
   const home = [root.position, root.quaternion, root.scale].map((v) => [v, v.clone()]);
   try {
     pose(0);
@@ -144,9 +147,12 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
     const eachPose = (look) => { for (let n = 0; n < 24; n++) { pose((n / 24) * duration); look(); } };
     const soles = Object.fromEntries(feet.map((f) => [f, solePoint(THREE, root, f, eachPose)]));
     const width = Object.fromEntries(joints.map((j) => [j, { narrowest: Infinity, at: 0 }]));
-    const track = { fps, up: 1, tracks: {}, contacts: {} }; // up: y, so motion.py ignores a foot that only lowers or lifts
+    // up: y, so motion.py ignores a foot that only lowers or lifts
+    const track = { fps, up: 1, tracks: {}, contacts: {}, travels: place ? feet : [],
+      degrees: [...joints.map((j) => `${j} bend`), ...bones.map((b) => `${b} turn`)] };
     for (const j of joints) track.tracks[`${j} bend`] = [];
     for (const f of feet) track.tracks[f] = [];
+    const followed = bones.map((b) => ({ bone: boneNamed(root, b), places: track.tracks[`${b} place`] = [], turns: track.tracks[`${b} turn`] = [] }));
 
     const at = (o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
     for (let n = 0; n <= lastFrame; n++) {
@@ -161,6 +167,15 @@ export function probeClip({ THREE, root, clip, joints = [], feet = [], height, p
         track.tracks[`${j} bend`].push([THREE.MathUtils.radToDeg(bend)]);
       }
       for (const f of feet) track.tracks[f].push(posedPoint(THREE, soles[f].mesh, soles[f].i).toArray());
+      const facing = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+      const origin = at(root);
+      for (const { bone, places, turns } of followed) {
+        places.push(at(bone).sub(origin).applyQuaternion(facing).toArray());
+        // A quaternion moves by half the angle, in radians. q and -q are one pose: keep the sign of the frame before.
+        const turn = bone.quaternion.toArray().map((x) => 2 * THREE.MathUtils.radToDeg(x));
+        const flipped = turns.at(-1)?.reduce((sum, x, k) => sum + x * turn[k], 0) < 0;
+        turns.push(flipped ? turn.map((x) => -x) : turn);
+      }
     }
 
     // A foot counts as planted while its sole point is within 2% of the body height of its lowest frame.

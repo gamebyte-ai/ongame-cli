@@ -297,6 +297,7 @@ Write the sampled position values from your animation code or runtime clock into
 
 - Each track is a list of `[x, y]` or `[x, y, z]` (or `[v]`) positions sampled at `fps`. For `--loop`, include the closing frame at `t = duration` so the last point returns to the start pose.
 - `"up": 1` (optional, next to `fps`) names the axis that points up: 1 for y, 2 for z. Contacts are then judged across the ground only, so a foot that lowers or lifts does not count as sliding.
+- `"degrees"` and `"travels"` (optional lists of track names) set how `--loop` judges a track. An angle in `degrees` may end 1 degree off. A track in `travels` crosses the ground, so only its speed must match.
 - `--size` is the subject's size in the same units as the positions (for example a sprite's pixel height or a 3D character's unit height). `--slide` is the allowed contact drift as a share of `--size` (default `0.01`).
 
 ### Reading the report
