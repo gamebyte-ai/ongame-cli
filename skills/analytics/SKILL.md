@@ -76,8 +76,8 @@ and the rest of the EEA. Link Terms of Service and Privacy Policy. Use no Refuse
 question, regional dialog or country check. Leave OS and ad network forms alone and respect their answers.
 For a general audience, Accept includes the disclosed play data. Never enable telemetry for children.
 
-**Keep one install ID.** A `general` game keeps one random install ID for each player across launches, on the web and in
-the stores. Next-day return is measured with it. Never set `privacyMode: 'anonymous'` for such a game: it makes a new ID
+**Keep one install ID.** In a `general` game, keep one random install ID for each player across launches, on the web and
+in the stores. Next-day return is measured with it. Never set `privacyMode: 'anonymous'` for such a game: it makes a new ID
 in every session. The ID is no advertising ID, name or email, so add no question about it.
 
 A `general` game's settings screen gets an **Analytics** on/off switch that calls `setConsent(on)`. The privacy page

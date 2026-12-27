@@ -2,8 +2,9 @@
 
 ## 1.7.173 — 2026-12-27
 
-- **Next-day return is measured in store games too (`skills/analytics`, `skills/phases/polish`):** a general-audience game
-  keeps one random install ID for each player across launches. It adds no question. Children's games still send nothing.
+- **One install ID per player (`skills/analytics`, `skills/phases/polish`):** the skills now say to keep one random install
+  ID for each player of a general-audience game across launches, so next-day return can be measured. Ask no question
+  about it. Children's games still send nothing.
 
 ## 1.7.172 — 2026-12-26
 
