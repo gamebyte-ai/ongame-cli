@@ -382,7 +382,8 @@ did not clearly improve, keep its old assets.
      a per-game **public ingest key** (gate, via your OAuth identity — a tenant mints only its own) and builds the
      `ongame-telemetry` SDK snippet (NO disk write — it returns the snippet). By itself the SDK sends
      sessions (`session_start` and `session_end`, and from SDK 2.0 also active time, taps on labelled objects and attempts left open), keyed by a random install id
-     (pseudonymous, not anonymous); no PII.
+     (pseudonymous, not anonymous) that lasts across launches; no PII. Keep it for every general-audience game: never
+     set `privacyMode: 'anonymous'`, which makes a new id each session, so next-day return cannot be measured.
   1b. **CHECK the level funnel is actually wired — do not assume it is.** The SDK's own events answer
      *"did anyone come back"* and *"what did they tap"*, nothing more; which level players stop at comes from
      `level_start` / `level_complete`, and those exist only if the game's own code sends them. That is the code

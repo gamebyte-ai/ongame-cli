@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.173 — 2026-12-27
+
+- **Next-day return is measured in store games too (`skills/analytics`, `skills/phases/polish`):** a general-audience game
+  keeps one random install ID for each player across launches. It adds no question. Children's games still send nothing.
+
 ## 1.7.172 — 2026-12-26
 
 - **A new game keeps its one GitHub repository:** the build start now records the repository you name for a game, even
