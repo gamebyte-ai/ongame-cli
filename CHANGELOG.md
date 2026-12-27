@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.173 — 2026-12-27
+
+- **One install ID per player (`skills/analytics`, `skills/phases/polish`):** the skills now say to keep one random install
+  ID for each player of a general-audience game across launches, so next-day return can be measured. Ask no question
+  about it. Children's games still send nothing.
+
 ## 1.7.172 — 2026-12-26
 
 - **A new game keeps its one GitHub repository:** the build start now records the repository you name for a game, even
