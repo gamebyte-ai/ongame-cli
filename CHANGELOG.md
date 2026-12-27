@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.174 — 2026-12-27
+
+- **Character motion is built right before it is checked (`skills/character-motion`, `skills/juice`):** the skill now
+  starts with how to write a clip: sourced gait numbers for walk, jog, run and sprint, joint limits, planted feet, and
+  body and arm timing. `skin-probe.mjs` can follow any bone, and `motion.py --loop` now judges joint angles and moving
+  feet correctly.
+
 ## 1.7.173 — 2026-12-27
 
 - **One install ID per player (`skills/analytics`, `skills/phases/polish`):** the skills now say to keep one random install

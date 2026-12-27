@@ -277,8 +277,8 @@ new game and in a change to a finished one:
 - any asset request — `skills/asset-anchor/SKILL.md`: anchor it to what the game already has, never generate cold;
   then `skills/forge-assets/SKILL.md` before a generated file goes into the game: real alpha, sliced sheets, the
   returned sound length and the character's pose and arms, measured;
-- a rigged 3D character that moves in the game — `skills/character-motion/SKILL.md`: knees and elbows that keep their
-  width, feet that do not slide and props that stay in the hand, measured on the skin;
+- a rigged 3D character that moves in the game, before you write or edit its motion —
+  `skills/character-motion/SKILL.md`: gait numbers, joint limits, knees and elbows that keep their width, feet that do not slide and props that stay in the hand, measured on the skin;
 - the HUD and screen layout, and before calling a game done on phones — `skills/phone-layout/SKILL.md`: layout
   components that reflow, and the device-reality checks; then `skills/mobile-ready/SKILL.md` for the pixel-ratio cap,
   late safe-area values, pause, backgrounding and the Android back key;
