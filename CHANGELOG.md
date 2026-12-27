@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.175 — 2026-12-27
+
+- **Boots that keep their shape (`skills/character-motion`):** the fault table now names why a boot or heel stretches in
+  each step, and how to repair the weights.
+- **Ankles that fold too far (`skills/character-motion`):** the fault table now has a row for an ankle that closes over
+  a flat sole, with the likely cause (inferred, not measured) and the clip repair to try.
+
 ## 1.7.174 — 2026-12-27
 
 - **Character motion is built right before it is checked (`skills/character-motion`, `skills/juice`):** the skill now
