@@ -99,6 +99,7 @@ ages 20–44, lower of the two averages (men, women) · [9] Ryu 1991 · [10] Poz
 | Also wrong at rest: fingers, legs or arm and body are one lump | The mesh is fused | Generate it again with the limbs apart. No weight or clip repairs it |
 | Every clip holds the arms wrongly | Joints sit in the wrong place | `../forge-assets/references/rig-checks.md` |
 | Knee or elbow gets thin as it bends | Two bones share the skin evenly, and blending cuts the corner | Joint helper, §3 |
+| Boot or heel stretches in each step | The heel shares its weight with the shin | Heel and sole: foot bone only. Shaft: shin only. One narrow fold just above the ankle. Points at the same place keep equal weights |
 | Wrist or shoulder pinches as it turns | The whole twist sits on one joint | Spread the twist along the forearm or upper arm, then §3 |
 | The surface opens along a line | Doubled seam points have different weights | Give points at the same place the same weights |
 | Leg pops straight, or the knee flips | The foot target is out of reach, or the bend side is chosen again each frame | Lower the hips, stop short of full reach, keep the last bend side |
