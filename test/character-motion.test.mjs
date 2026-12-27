@@ -100,11 +100,16 @@ test('the joint check passes a smooth loop, and fails a joint that snaps or a lo
     const good = check(probeFoot(down, wave), '--loop');
     assert.equal(good.status, 0, good.stdout);
     assert.match(good.stdout, /LeftFoot turn: top speed 1[78]\d\/s/); // 1 radian swing: degrees, not quaternion units
+    const spin = check(probeFoot(down, (t) => 2 * Math.PI * t), '--loop'); // a full turn ends in the pose it starts in
+    assert.equal(spin.status, 0, spin.stdout);
     const snap = check(probeFoot(down, (t) => wave(t) + (t > 0.5 ? 0.5 : 0)));
     assert.equal(snap.status, 1);
     assert.match(snap.stdout, /FAIL sudden speed change: 0\.5/);
     const open = check(probeFoot(down, (t) => 0.1 * t), '--loop'); // even speed, ends 6 degrees off
     assert.equal(open.status, 1);
     assert.match(open.stdout, /FAIL loop seam: gap 5\.7/);
+    const short = check(probeFoot(down, (t) => (2 * Math.PI - 0.1) * t), '--loop'); // a full turn that stops 6 degrees early
+    assert.equal(short.status, 1);
+    assert.match(short.stdout, /FAIL loop seam: gap 5\.7/);
   });
 });

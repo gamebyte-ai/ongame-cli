@@ -12,8 +12,9 @@ slide  how far a contact may drift, as a share of --size (the subject's size in 
 
 "up" in the file (1 for y, 2 for z) names the axis that points up. A contact then drifts across the ground only: a foot that
 lowers onto its sole or lifts off does not slide.
-"degrees" names the tracks that hold angles: their loop may be 1 degree open. "travels" names the tracks that cross the
-ground: they end where the next step starts, so --loop checks their speed only.
+"degrees" names the tracks that hold angles: their loop may be 1 degree open. Four values are a quaternion, where q and -q are
+one pose, so a full turn closes. "travels" names the tracks that cross the ground: they end where the next step starts, so
+--loop checks their speed only.
 """
 import argparse, json, math, sys
 
@@ -90,8 +91,11 @@ def main():
         if still > 0.5:
             print(f"  note stands still {still:.0%} of the clip")
         if o.loop:
-            seam = norm(sub(vel[0], vel[-1])) / top
-            gap = norm(sub(pos[-1], pos[0]))
+            end, end_vel = pos[-1], vel[-1]
+            if name in degrees and len(end) == 4 and sum(x * y for x, y in zip(end, pos[0])) < 0:
+                end, end_vel = [-x for x in end], [-x for x in end_vel]
+            seam = norm(sub(vel[0], end_vel)) / top
+            gap = norm(sub(end, pos[0]))
             ok = seam <= o.snap and (name in travels or gap <= open_by)
             bad += not ok
             print(f"  {'ok  ' if ok else 'FAIL'} loop seam: gap {gap:.3g}, speed change {seam:.0%}")
