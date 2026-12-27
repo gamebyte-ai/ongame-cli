@@ -35,8 +35,9 @@ Lean is measured at 3.4 m/s for run and used for jog too. Knee bend: about 45° 
 in the air is about 60° walking, 90° running, 105° sprinting [7]. A cartoon body may leave the table: say so, and keep
 the speed formula.
 
-**3. Stay inside the joints.** Clamp to these, in degrees from the straight standing pose. They are averages of the
-largest passive range of adults, so normal motion stays well inside.
+**3. Stay inside the joints.** Clamp to these, in degrees from the straight standing pose. Rows [8] are averages
+of the largest passive range of adults, so normal motion stays well inside. The wrist row is the range daily tasks need,
+and the head row is the most seen in walking, running in place and hopping.
 
 | Joint | Limits |
 |---|---|
