@@ -35,9 +35,8 @@ Lean is measured at 3.4 m/s for run and used for jog too. Knee bend: about 45° 
 in the air is about 60° walking, 90° running, 105° sprinting [7]. A cartoon body may leave the table: say so, and keep
 the speed formula.
 
-**3. Stay inside the joints.** Clamp to these, in degrees from the straight standing pose. Rows [8] are averages
-of the largest passive range of adults, so normal motion stays well inside. The wrist row is the range daily tasks need,
-and the head row is the most seen in walking, running in place and hopping.
+**3. Stay inside the joints.** Clamp to these, in degrees from the straight standing pose. They are averages of the
+largest passive range of adults, so normal motion stays well inside.
 
 | Joint | Limits |
 |---|---|
@@ -47,8 +46,11 @@ and the head row is the most seen in walking, running in place and hopping.
 | Shoulder | flexion 169 [8] |
 | Elbow | flexion 145, never backwards [8] |
 | Forearm | palm down 77, palm up 85 [8] |
-| Wrist | flexion 54, extension 60, to the little finger 40, to the thumb 17 [9] |
-| Head | pitch within 20 [10] |
+
+Two guides are not limits. They are what people used in measured tasks, so do not clamp to them. Go past one only when
+the movement needs it:
+- Wrist, in daily tasks: flexion 54, extension 60, to the little finger 40, to the thumb 17 [9].
+- Head, walking, running in place and hopping: it pitches through 20 at most [10].
 
 **4. Plant with IK, recover with FK.**
 - Foot down: fix it to the ground and solve hip and knee with IK. Heel lands, sole lies flat, then the foot rolls over the toes.
