@@ -124,6 +124,7 @@ function makeDomEnv({ hostWidth = 390, hostHeight = 844 } = {}) {
 
   const fakeDocument = { head, createElement: (tag) => new FakeElement(tag) };
   const fakeWindow = {
+    location: { search: '' },
     addEventListener(type, fn) {
       if (!winListeners.has(type)) winListeners.set(type, []);
       winListeners.get(type).push(fn);
@@ -333,6 +334,27 @@ test('DevPanel sets lang="en" on toggle and sheet so lang="tr" pages do not uppe
     assert.equal(toggle.getAttribute('lang'), 'en');
     assert.equal(sheet.getAttribute('lang'), 'en');
     unmount();
+  } finally {
+    env.restore();
+  }
+});
+
+test('onGame+ skips the entire panel while web previews retain it', async () => {
+  const { mountDevPanel } = await loadDevPanel();
+  const env = makeDomEnv();
+  try {
+    const hooks = { state: () => ({ level: 1 }) };
+    env.window.location.search = '?lang=en&ongameplus=1';
+    const unmount = mountDevPanel(hooks, env.host);
+    assert.equal(env.host.children.length, 0);
+    assert.equal(env.head.children.length, 0);
+    assert.equal(env.window.listenerCount('resize'), 0);
+    unmount();
+
+    env.window.location.search = '?ongameplus=0';
+    const close = mountDevPanel(hooks, env.host);
+    assert.equal(env.host.children[0].textContent, 'DEV');
+    close();
   } finally {
     env.restore();
   }
