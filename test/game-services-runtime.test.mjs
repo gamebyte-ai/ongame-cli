@@ -276,12 +276,16 @@ test('importing ads when localStorage throws still starts and pays a watched rew
   }
 });
 
-test('Firebase mirrors granted events once and cannot break onGame calls', async t => {
+test('Firebase mirrors events unless consent is denied and cannot break onGame calls', async t => {
   const code = stripTypeScriptTypes(await readFile(new URL('../skills/game-services/packages/analytics/index.ts', import.meta.url), 'utf8'));
   const api = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}#firebase`);
   const primary = [], events = [];
   let answer = 'unknown';
-  t.after(() => { delete globalThis.ongameTelemetry; });
+  t.after(() => {
+    api.setFirebaseAnalytics();
+    delete globalThis.ongameTelemetry;
+    delete globalThis.__ongameConsent;
+  });
   globalThis.ongameTelemetry = {
     consent: () => answer, track: name => primary.push(name), levelStart: () => 'attempt',
     setConsent: on => { answer = on ? 'granted' : 'denied'; },
@@ -296,6 +300,51 @@ test('Firebase mirrors granted events once and cannot break onGame calls', async
   api.setFirebaseAnalytics(name => events.push(name));
   api.setConsent(false);
   api.track('late');
-  assert.deepEqual(primary, ['design:early', 'design:bonus', 'design:offline', 'design:late']);
-  assert.deepEqual(events, [['design_bonus', { won: 1 }], ['level_start', { level: 2 }]]);
+  api.setConsent(true);
+  api.track('resumed');
+  answer = 'denied';
+  api.track('sdk_denied');
+  delete globalThis.ongameTelemetry;
+  api.track('sdk_denied_lost');
+  globalThis.ongameTelemetry = { consent: () => 'unknown', track: () => {} };
+  api.track('sdk_reset');
+  delete globalThis.ongameTelemetry;
+  api.track('sdk_reset_lost');
+  api.setConsent(false);
+  api.track('boot_denied');
+  api.setConsent(true);
+  api.track('boot_open');
+  globalThis.ongameTelemetry = { track: () => {} };
+  api.setConsent(false);
+  api.track('partial_denied');
+  api.setConsent(true);
+  api.track('partial_resumed');
+  globalThis.ongameTelemetry = {
+    track: () => {},
+    setConsent: () => { throw Error('broken'); },
+    consent: () => { throw Error('broken'); },
+  };
+  api.setConsent(false);
+  api.track('throwing_denied');
+  api.setConsent(true);
+  api.track('throwing_resumed');
+  Object.defineProperty(globalThis, '__ongameConsent', {
+    configurable: true,
+    get() { throw Error('blocked'); },
+  });
+  assert.doesNotThrow(() => api.track('getter_safe'));
+  delete globalThis.__ongameConsent;
+  assert.deepEqual(primary, ['design:early', 'design:bonus', 'design:offline', 'design:late', 'design:resumed', 'design:sdk_denied']);
+  assert.deepEqual(events, [
+    ['design_early', {}],
+    ['design_bonus', { won: 1 }],
+    ['level_start', { level: 2 }],
+    'design_resumed',
+    'design_sdk_reset',
+    'design_sdk_reset_lost',
+    'design_boot_open',
+    'design_partial_resumed',
+    'design_throwing_resumed',
+    'design_getter_safe',
+  ]);
 });

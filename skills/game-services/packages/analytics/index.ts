@@ -10,13 +10,14 @@ export type Consent = 'granted' | 'denied' | 'unknown';
 
 type FirebaseLog = (name: string, params: Record<string, string | number>) => void;
 let firebaseLog: FirebaseLog | undefined;
+let deniedFallback = false;
 
 export function setFirebaseAnalytics(logEvent?: FirebaseLog): void {
   firebaseLog = logEvent;
 }
 
 function mirror(name: string, meta?: Record<string, unknown>): void {
-  if (!firebaseLog || consent() !== 'granted') return;
+  if (!firebaseLog || consent() === 'denied') return;
   try {
     const params: Record<string, string | number> = {};
     for (const [key, value] of Object.entries(meta ?? {})) {
@@ -81,12 +82,14 @@ export function watchTaps(pixiApp: unknown): void {
  * point only withdraws that "no": it is not taken as a yes. Never write the SDK's own storage keys.
  */
 export function setConsent(analytics: boolean): void {
+  const allow = analytics === true;
+  deniedFallback = !allow;
   try {
-    const h = handle();
     const g = globalThis as { __ongameConsent?: false };
-    if (h) h.setConsent?.(analytics === true);
-    else if (analytics === true) delete g.__ongameConsent;
-    else g.__ongameConsent = false;
+    if (allow) delete g.__ongameConsent;
+    const h = handle();
+    if (h) h.setConsent?.(allow);
+    else if (!allow) g.__ongameConsent = false;
   } catch {
     /* analytics must never break the game */
   }
@@ -95,16 +98,24 @@ export function setConsent(analytics: boolean): void {
 /**
  * Read the player's answer for Settings: denied means off, granted means on, unknown means no answer.
  * Read again when Settings opens/renders and after a toggle; this is not a subscription or collection status.
- * A running SDK owns the answer. Before it starts, only a pre-start false is an answer.
+ * A running SDK owns the answer when readable; otherwise a pre-start or last known denial stays denied.
  */
 export function consent(): Consent {
   try {
-    const h = handle();
-    if (h) return h.consent?.() ?? 'unknown';
-    return (globalThis as { __ongameConsent?: false }).__ongameConsent === false ? 'denied' : 'unknown';
+    const answer = handle()?.consent?.();
+    if (answer) {
+      deniedFallback = answer === 'denied';
+      return answer;
+    }
   } catch {
-    return 'unknown';
+    /* fall back to last known denial */
   }
+  try {
+    if ((globalThis as { __ongameConsent?: false }).__ongameConsent === false) return 'denied';
+  } catch {
+    /* analytics must never break the game */
+  }
+  return deniedFallback ? 'denied' : 'unknown';
 }
 
 /** Call from settings to start a new random analytics identity. Purchases and the consent answer stay unchanged. */

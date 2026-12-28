@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.176 — 2026-12-28
+
+- **Firebase event mirroring sends unless consent is denied (`skills/game-services`):** `mirror()` in the analytics
+  package now forwards events when onGame consent is `unknown` or `granted`, and skips mirroring only on `denied`.
+
 ## 1.7.175 — 2026-12-27
 
 - **Boots that keep their shape (`skills/character-motion`):** the fault table now names why a boot or heel stretches in

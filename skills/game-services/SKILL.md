@@ -243,7 +243,7 @@ import * as rc from 'firebase/remote-config';
 import { setFirebaseAnalytics } from './telemetry';
 import { setFirebaseRemoteConfig } from './remote-config';
 
-// After consent is granted. On withdrawal, unregister and disable collection.
+// When analytics is not opted out (skip for children). On opt-out, unregister and disable collection.
 const events = analytics.getAnalytics(app);
 setFirebaseAnalytics((name, params) => analytics.logEvent(events, name, params));
 // Before loadConfig(), independently of the event binding.
@@ -255,8 +255,8 @@ setFirebaseRemoteConfig({
 ```
 
 On opt-out call `setFirebaseAnalytics()` and `analytics.setAnalyticsCollectionEnabled(events, false)`.
-Re-enable collection only after permission returns. Keep calling the shim once per event.
-The mirror requires granted onGame consent. It maps `design:bonus` to `design_bonus` and booleans to 0/1.
+Re-enable collection only when the player opts back in. Keep calling the shim once per event.
+The mirror sends unless onGame consent is `denied`. It maps `design:bonus` to `design_bonus` and booleans to 0/1.
 Automatic SDK events stay separate. Publish the existing revision/values/cohorts JSON as the
 `ongame_config` string parameter. A valid Firebase revision takes priority. Missing or invalid
 data falls back to the game file within the same boot deadline, then cache or defaults.
