@@ -207,6 +207,7 @@ function toneClass(tone?: DevAction['tone']): string | undefined {
 
 /** Mounts the draggable DEV toggle and collapsible sheet into `host`; returns an unmount function. */
 export function mountDevPanel(hooks: DevHooks, host: HTMLElement, options: DevPanelOptions = {}): () => void {
+  if (new URLSearchParams(window.location.search).get('ongameplus') === '1') return () => {};
   const prefix = options.storagePrefix ?? 'ongame';
   const levelLabel = options.levelLabel ?? 'Level';
   const speeds = options.speeds && options.speeds.length > 0 ? options.speeds : DEFAULT_SPEEDS;
