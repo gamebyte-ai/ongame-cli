@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.177 — 2026-12-29
+
+- **A busy account is waited out (`skills/phases/polish`):** when onGame says how long to wait, the polish step waits a
+  short time and calls again. It tells you the time when the wait is long.
+
 ## 1.7.176 — 2026-12-28
 
 - **Firebase event mirroring sends unless consent is denied (`skills/game-services`):** `mirror()` in the analytics
