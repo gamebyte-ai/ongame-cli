@@ -2,7 +2,6 @@
 export const layers = [
   {key: 'skylight', says: 'Light the shadows with the blue sky'},
   {key: 'drifts', says: 'Shape the flat ground into soft mounds'},
-  {key: 'cover', says: 'Add snow to anything that faces up'},
   {key: 'tracks', says: 'Press footprints and trails into the snow'},
   {key: 'scatter', says: 'Let light shine through the snow so it glows'},
   {key: 'grain', says: 'Cover the surface in tiny ice crystals'},

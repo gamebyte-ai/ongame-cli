@@ -33,7 +33,7 @@ export function createFireworks(renderer, {quality = 'full', settings = {}, tran
     ...genAir(lamps), ...Object.fromEntries(Object.entries(noise).map(([key, value]) => [key, {value}])), ...Object.fromEntries(Object.keys(defaults).map(key => [key, {value: values[key]}])),
     time: {value: 0}, wind: {value: new T.Vector3(4, 0, -.8)}, tall: {value: 4}, shutter: {value: 1 / 60},
   };
-  const smoke = new Smoke(renderer, shared, q.march, q.sheet), show = new Show(shared, q, from), picture = new Picture(renderer, q.samples, transparent);
+  const smoke = new Smoke(renderer, shared, q.march, q.sheet), show = new Show(shared, q, from), picture = new Picture(renderer, transparent ? 0 : q.samples, transparent);
   let clock = 0, launched = 0;
   build();
   if (!auto) launches.clear(0, Infinity);
@@ -58,6 +58,11 @@ export function createFireworks(renderer, {quality = 'full', settings = {}, tran
     clear() { launches.clear(clock, Infinity); },
     get busy() { return launches.at(clock).some(({burst}) => clock - burst < 8); },
     step(dt) { clock += dt; },
+    // The size for the canvas, in real pixels. The browser scales the picture up from there.
+    fit(width, height, ratio = 1) {
+      const share = Math.min(ratio, Math.sqrt(q.pixels / (width * height)));
+      return [Math.round(width * share), Math.round(height * share)];
+    },
     // In real pixels, not in CSS pixels.
     resize(width, height) {
       picture.resize(width, height);

@@ -13,7 +13,6 @@ const ask = new URLSearchParams(location.search), get = (key, or) => ask.get(key
 const canvas = document.querySelector('canvas'), transparent = ask.has('transparent');
 const renderer = new T.WebGLRenderer({canvas, antialias: false, alpha: transparent, powerPreference: 'high-performance'});
 const camera = new T.PerspectiveCamera(46, innerWidth / innerHeight, .045, 400), aim = new T.Vector3();
-const pixels = most => { const ratio = Math.min(devicePixelRatio, Math.sqrt(most / (innerWidth * innerHeight))); return [Math.round(innerWidth * ratio), Math.round(innerHeight * ratio)]; };
 
 const start = {
   async water() {
@@ -30,7 +29,7 @@ const start = {
     }, draw: () => water.draw(camera), act: () => water.splash(.5, .5)};
   },
   async snow() {
-    const {createSnow} = await import('./snow/snow.mjs'), {qualities} = await import('./snow/quality.mjs');
+    const {createSnow} = await import('./snow/snow.mjs');
     const snow = createSnow(renderer, {quality, light: get('light', 'Golden hour'), trunks: [[-3, -3, .4]]});
     const post = new T.Mesh(new T.CylinderGeometry(.16, .2, 3), new T.MeshStandardMaterial({color: '#5a3d28'}));
     post.position.set(-3, 1.2, -3);
@@ -38,7 +37,7 @@ const start = {
     camera.position.set(1.3, 1.3, 3.4);
     aim.set(-.2, .2, 0);
     let last = new T.Vector3(1.6, .2, 1.2);
-    return {size: () => pixels(qualities[quality].pixels), resize: snow.resize, step(t, n) {
+    return {size: () => snow.fit(innerWidth, innerHeight, devicePixelRatio), resize: snow.resize, step(t, n) {
       if (n < 150) { const a = n / 40, next = new T.Vector3(1.6 * Math.cos(a), 0, 1.2 * Math.cos(a * .7)); next.y = snow.heights(next.x, next.z) + .1; if (n) snow.press(last, next, .2); last = next; }
       if (n % 24 === 0 && n < 240) snow.footprint(new T.Vector3(-1.6 + n / 80, 0, 1.4 - n / 160), new T.Vector3(1, 0, -.5));
       snow.step();
@@ -50,7 +49,7 @@ const start = {
     let next = 0;
     const act = () => fx.launch({shell: shellNames[next % shellNames.length], at: [(next++ * 137 % 300) - 150, 210 + next * 53 % 90, -700]});
     if (ask.has('finale')) fx.finale(Math.min(1, innerWidth / innerHeight));
-    return {size: () => pixels(2e6), resize(w, h) { crowd.resize(w / h); fx.resize(w, h); }, step(t, n) { if (!ask.has('finale') && n % 36 === 0) act(); fx.step(1 / 60); }, draw: () => fx.draw(crowd), act};
+    return {size: () => fx.fit(innerWidth, innerHeight, devicePixelRatio), resize(w, h) { crowd.resize(w / h); fx.resize(w, h); }, step(t, n) { if (!ask.has('finale') && n % 36 === 0) act(); fx.step(1 / 60); }, draw: () => fx.draw(crowd), act};
   },
 };
 const fx = await start[kind]();

@@ -23,7 +23,7 @@ scene matches. It is bundled, so no template and no download is needed.
 (`skills/terrain/SKILL.md`), a routine level win (`skills/soft-launch-end-card/SKILL.md`), and Unity.
 
 **Install.** Copy `LICENSE` and the one folder you need into the game's source, for example `src/fx/water/`. Keep the
-licence files in it. Use `three` 0.187.0: 0.178 and older break the fireworks and the water. If the game is on an older
+licence files in it. Use `three` 0.187.0: 0.178 breaks the fireworks and 0.160 breaks the water too. If the game is on an older
 version and cannot move, keep its current backdrop. To see an effect first, serve `wobble-fx/` and open
 `demo.html?fx=water&look=Cel-shaded`, `?fx=snow&light=Noon` or `?fx=fireworks&finale`; add `&quality=phone` for the phone setting.
 
@@ -37,7 +37,7 @@ const water = createWater(renderer, { quality: 'phone', look: 'Cel-shaded', sett
 water.scene.add(boat);
 water.float(boat);          // bobs; about 0.5 m wide. steer(x, z) moves it
 water.splash(x, z, 1);      // a rock falls in
-// on resize: const [w, h] = water.fit(innerWidth, innerHeight, devicePixelRatio);
+// on resize, the same for all three: const [w, h] = water.fit(innerWidth, innerHeight, devicePixelRatio);
 //            renderer.setSize(w, h, false); water.resize(w, h);
 // each 1/60 s: water.step();    each frame: water.draw(camera);
 ```
@@ -48,7 +48,7 @@ const snow = createSnow(renderer, { quality: 'phone', light: 'Noon', trunks: [[-
 snow.add(tree);                       // stands still and throws shade
 snow.press(from, to, 0.2);            // a ball rolled from one Vector3 to the next
 snow.footprint(spot, heading);        // one boot, left and right in turn
-// each frame: snow.step(dt); snow.draw(camera, lookedAt);    on resize: snow.resize(w, h) in real pixels
+// each frame: snow.step(dt); snow.draw(camera, lookedAt);
 ```
 
 ```js
@@ -58,7 +58,7 @@ const show = createFireworks(renderer, { quality: 'phone', transparent: true });
 const crowd = crowdCamera(w / h);
 show.finale(Math.min(1, w / h));      // about 9 seconds; launch({ shell, at, colors }) sends one
 // each frame: show.step(dt); show.draw(crowd);
-// on resize: crowd.resize(w / h); show.resize(w, h);    stop drawing when show.busy is false
+// on resize, also: crowd.resize(w / h);    stop drawing when show.busy is false
 ```
 
 **Settings.**
@@ -83,10 +83,12 @@ the effect to the menu, the result screen or a short moment. Without WebGL2, kee
 from Poly Haven, whose licence was not checked (numbers draw the sand and stones here), the demo pages with their
 icons, and the forest, mountain, city and bridge scenery.
 
-## When to use `shader-skills`
+## When to use `shader-skills` for a custom shader
+
+Check `wobble-fx/` above first. The rest of this file is about shaders you write with the gokayfem library.
 
 - **Custom WebGL2 / GLSL ES 3.00 effects not covered by `template:shader-effects` (`glsl-studies`)** — for example,
-  stylized/physical water with caustics and foam, procedural terrain/biomes, procedural buildings/windows, custom
+  water that `wobble-fx/` does not cover, procedural terrain/biomes, procedural buildings/windows, custom
   surface/material shaders, SDF/raymarched focal effects, custom screen transitions, or a bespoke Three.js
   `ShaderMaterial` / PixiJS filter.
 - **Debugging or optimizing an existing GLSL ES 3.00 shader** — consult its `references/frame-budgets.md` and
@@ -94,7 +96,7 @@ icons, and the forest, mountain, city and bridge scenery.
 - **Procedural 3D surface synthesis** — pairs naturally with `skills/caldera/SKILL.md` when authoring custom procedural
   surface blocks (`forms.glsl`) or live procedural materials.
 
-## When NOT to use `shader-skills`
+## When NOT to use `shader-skills` for a custom shader
 
 - **Standard living shader backdrops on new web games** — keep `template:shader-effects` (`glsl-studies`) as the
   default (`commands/make-game.md`). Use `template:shader-effects` for standard sea, river, rain, night sky, aurora,

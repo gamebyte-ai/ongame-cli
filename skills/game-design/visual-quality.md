@@ -41,8 +41,8 @@ Choose the representation **before** generating environment assets or writing th
    responsive lighting, collision, or interaction, use a view-dependent effect, depth/occlusion
    proxy, geometry, or dynamic shading as appropriate. Keep visual representation and gameplay
    colliders separate when possible. A moving camera does not automatically require full simulation.
-   For Three.js water, tracked snow or fireworks, use the ready-made `wobble-fx/` effects in
-   `skills/shader-skills/SKILL.md`.
+   When escalation genuinely calls for Three.js water or snow that reacts to play, use the ready-made
+   `wobble-fx/` effects in `skills/shader-skills/SKILL.md`.
    When escalation genuinely calls for tileable 3D PBR surfaces, use `skills/caldera/SKILL.md`; when
    it calls for a custom WebGL2 / GLSL ES 3.00 shader beyond `template:shader-effects`, use
    `skills/shader-skills/SKILL.md`.

@@ -75,8 +75,9 @@ const dusting=`
 function bed(scene,tune){
   const material=new T.MeshStandardMaterial({roughness:.87});
   stylize(material,tune,{pixels:grains,color:`
-    float dry=smoothstep(-.05,.12,place.y),coarse=grit(place*9.),fine=grit(place*46.);
-    float pebbles=smoothstep(.52,.70,grain(place*31.))*smoothstep(.40,.62,grain(place*3.1+5.));
+    float dry=smoothstep(-.05,.12,place.y),coarse=0.,fine=0.,pebbles=0.;
+    // Plain looks skip the noise.
+    if(bedTexture>0.){coarse=grit(place*9.);fine=grit(place*46.);pebbles=smoothstep(.52,.70,grain(place*31.))*smoothstep(.40,.62,grain(place*3.1+5.));}
     vec3 sand=mix(vec3(.20,.185,.145),vec3(.50,.40,.265),dry)*(.62+.5*coarse)*(.55+.9*fine);
     sand=mix(sand,mix(vec3(.13,.125,.11),vec3(.36,.33,.28),grain(place*19.)),.75*pebbles);
     diffuseColor.rgb=mix(mix(bedTint,bankTint,smoothstep(-.02,.0,place.y)),sand,bedTexture);`,
@@ -116,7 +117,8 @@ function stone(tune,seed,{cuts,dents,flat=1,dull=0,color}){
   g.translate(-mid.x,-box.min.y,-mid.z);
   const mat=new T.MeshStandardMaterial({color,roughness:.95});
   stylize(mat,{...tune,dull:{value:dull}},{declare:'uniform float dull;\n',pixels:grains,color:`
-      float wet=1.-smoothstep(.0,.07,place.y),coarse=grit(place*7.),fine=grit(place*38.);
+      float wet=1.-smoothstep(.0,.07,place.y),coarse=0.,fine=0.;
+      if(stoneTexture>0.){coarse=grit(place*7.);fine=grit(place*38.);}
       vec3 copyTint=diffuseColor.rgb/max(vec3(.001),plain);
       diffuseColor.rgb*=(.45+1.1*coarse)*(.6+.8*fine);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.095,.03)*(.6+fine),.75*(1.-dull)*smoothstep(.50,.62,grit(place*3.+11.))*smoothstep(.02,.16,place.y));

@@ -2,7 +2,7 @@ import * as T from 'three';
 import {looks} from './looks.mjs';
 import {pond} from './pond.mjs';
 import {qualities} from './quality.mjs';
-import {genUniforms,setUniform,groups,settings as all,defaults} from './settings.mjs';
+import {genUniforms,setUniform,groups,defaults} from './settings.mjs';
 import {sunAt} from './shared.mjs';
 import {ground as pool,shore} from './shore.mjs';
 import {createSky} from './sky.mjs';
@@ -65,9 +65,9 @@ export function createWater(renderer,{quality='full',look='Realistic',settings={
     wake(x,z,radius,vx,vz){water.surface.moveBody(x,z,radius,vx,vz,0,false)},
     // Drop an object in and let it bob. It should be about .5 metres wide, with its middle at 0.
     float(object,x=0,z=0){
-      floating=object;
+      floating=object?{object,x,z}:null;
       if(!object){ball.position.copy(afar);return}
-      floating={object,x,z};ball.position.set(x,.69,z);water.drop();
+      ball.position.set(x,.69,z);water.drop();
     },
     // Where the floating object should head for.
     steer(x,z){if(floating){floating.x=x;floating.z=z}},

@@ -513,10 +513,11 @@ DPR 1, and keep it behind play only if the game holds 55 fps or more at 390×844
 off the play screen. If `template_get` answers gated, keep the gradient. When `knowledge_get` is available, `pattern:shader-effects` has every scene, each effect's
 cost and how to layer it under the HUD.
 
-**Water, snow and fireworks in a Three.js game are ready-made.** Water that things fall into, float on or wade
-through, snow that keeps tracks, and a fireworks show for a big win come from `wobble-fx/` in
-`skills/shader-skills/SKILL.md`. Pick the one that fits without being asked, and use its phone setting on phones. It
-counts as the game's living shader effect. It is bundled with the plugin, so a gated `template_get` does not block it.
+**Water, snow and fireworks in a Three.js game are ready-made.** Backdrop water comes from
+`template:shader-effects`, and a sea around land from `skills/terrain/SKILL.md`. Water the player touches, snow that
+keeps tracks and a fireworks show for a big win come from `wobble-fx/` in `skills/shader-skills/SKILL.md`. Pick the one
+that fits without being asked. Water or snow that is the play scene counts as the game's living shader effect; fireworks
+come on top of it. The effects are bundled with the plugin, so a gated `template_get` does not block them.
 
 **Seamless 3D PBR surfaces come from Caldera.** When a Three.js or Unity 3D game needs tileable PBR surfaces under
 dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library, single-image 6-map bake,

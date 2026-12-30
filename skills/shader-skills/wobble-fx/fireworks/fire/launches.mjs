@@ -1,4 +1,4 @@
-import {finaleAt, showAt, stepAt} from './program.mjs';
+import {finaleAt, showAt} from './program.mjs';
 
 const usual = 2.4; // seconds a shell climbs, unless it says otherwise
 
@@ -6,7 +6,6 @@ const usual = 2.4; // seconds a shell climbs, unless it says otherwise
 export class Launches {
   #own = [];
   #quiet = []; // when the show holds back: from one second to another
-  #step = null; // the step of the breakdown that was shown last
 
   // All of it, around a moment.
   at(clock) { return [...showAt(clock).filter(({burst}) => !this.#quiet.some(([from, to]) => burst > from && burst < to)), ...this.#own]; }
@@ -19,20 +18,12 @@ export class Launches {
   // The show goes on, with shells that leave the barge from now on.
   resume(clock) { this.#quiet = [[0, clock + usual]]; }
   // An empty sky, and nothing by itself for a while.
-  clear(clock, seconds) { this.#step = null; this.#own = []; this.#quiet = [[0, clock + seconds]]; }
+  clear(clock, seconds) { this.#own = []; this.#quiet = [[0, clock + seconds]]; }
 
   finale(clock, narrow) {
     this.recall(clock);
     this.hush(clock, 17);
     this.add(clock, finaleAt(clock + 2.9, narrow));
-  }
-  // What a step of the breakdown shows: right away, and then over and over for as long as it lasts.
-  step(key, clock, narrow) {
-    if (key === this.#step && this.#own.some(({burst}) => burst > clock - 2.2)) return;
-    if (key !== this.#step) this.recall(clock);
-    this.#step = key;
-    this.hush(clock, 9);
-    this.add(clock, stepAt(key, clock, narrow));
   }
 
   // When a new shell may burst, at `wanted` or a little later. Bursts start at no more than three

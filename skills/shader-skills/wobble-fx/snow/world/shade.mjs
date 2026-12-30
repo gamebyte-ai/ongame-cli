@@ -19,8 +19,8 @@ export class Shade {
       const camera = new T.OrthographicCamera(-wide, wide, tall, -tall, 0, deep);
       return {field: fields[i], wide, tall, deep, target, camera, matrix: new T.Matrix4(), cell: 2 * wide / across};
     });
-    const [near, far] = this.views;
-    Object.assign(world.uniforms, {sunDepth: {value: near.target.depthTexture}, sunView: {value: near.matrix}, wideSunDepth: {value: far.target.depthTexture}, wideSunView: {value: far.matrix}});
+    const [near] = this.views;
+    Object.assign(world.uniforms, {sunDepth: {value: near.target.depthTexture}, sunView: {value: near.matrix}});
 
     // Shade on the snow itself. It sharpens where the thing that casts it is close. Measuring
     // that distance first is Randima Fernando's idea, percentage-closer soft shadows.
@@ -62,7 +62,6 @@ export class Shade {
   inPlain(act) {
     for (const part of this.parts) {
       const {group, casters} = part, real = casters.map(([mesh]) => mesh.material);
-      part.showAll?.();
       casters.forEach(([mesh, plain]) => { mesh.material = plain; });
       act(group);
       casters.forEach(([mesh], k) => { mesh.material = real[k]; });

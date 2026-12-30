@@ -34,9 +34,9 @@ export class Switches {
     this.turning = [];
   }
   // The layers that look different close by since the last time someone asked: while their ring
-  // crosses the snow, and once when it's over. Trees take longer, because their snow piles up.
+  // crosses the snow, and once when it's over.
   takeChanged() {
-    const changed = this.sweep.value.z < (this.turning.includes('cover') ? END : 160) ? [...this.settled, ...this.turning] : this.settled;
+    const changed = this.sweep.value.z < 160 ? [...this.settled, ...this.turning] : this.settled;
     this.settled = [];
     return changed;
   }
@@ -78,8 +78,8 @@ float on(vec2 layer, vec2 p) {
 // The ground itself rises more gently behind the ring.
 float driftsAt(vec2 p) { return driftsLayer.x == driftsLayer.y ? driftsLayer.y : mix(driftsLayer.x, driftsLayer.y, smoothstep(0., -.55 * sweep.z - .02, length(p - sweep.xy) - sweep.z)); }
 // The layers that change how things look, at the place that's being drawn.
-float skylight = 1., grain = 1., cover = 1., scatter = 1.;
+float skylight = 1., grain = 1., scatter = 1.;
 void layersAt(vec2 p) {
   skylight = on(skylightLayer, p); grain = on(grainLayer, p);
-  cover = on(coverLayer, p); scatter = on(scatterLayer, p);
+  scatter = on(scatterLayer, p);
 }`;

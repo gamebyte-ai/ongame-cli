@@ -5,7 +5,7 @@ import {sightOf} from './sight.mjs';
 import {Switches} from './switches.mjs';
 import {genClods, genCrystals} from './snow/crystals.mjs';
 import {wind} from './snow/drifts.mjs';
-import {Field, join} from './snow/field.mjs';
+import {Field} from './snow/field.mjs';
 import {Flakes} from './snow/flakes.mjs';
 import {Ground} from './snow/ground.mjs';
 import {Sparkle} from './snow/sparkle.mjs';
@@ -59,7 +59,7 @@ export function createSnow(renderer, {quality = 'full', light = 'Golden hour', l
   // Glints and flakes are drawn last, straight onto the finished picture of the ground.
   air.add(stream.group, sparkle.points, flakes.mesh);
   for (const things of [scene, air]) renderer.compile(things, new T.Camera());
-  let tall = 4, flurry = 0, steps = 0, unlit = null;
+  let tall = 4, flurry = 0, steps = 0;
 
   // Work out the shape of the snow again, or the light on it.
   const shapeSnow = () => { near.reshape(tracks.now.texture); far.reshape(); };
@@ -104,7 +104,7 @@ export function createSnow(renderer, {quality = 'full', light = 'Golden hour', l
     // A flurry that covers everything up again.
     freshen() { flurry = 3.6; },
     // Untouched snow at once.
-    clear() { flurry = 0; unlit = null; tracks.clear(); world.fallen.value = 0; shapeSnow(); lightSnow(); },
+    clear() { flurry = 0; tracks.clear(); world.fallen.value = 0; shapeSnow(); lightSnow(); },
     // Switch layers. With a spot, the change spreads from there as a ring.
     setLayers(changes, from = null) { switches.set(changes, from); },
     // `wind` and `snowfall` come with the light. Set them afterward to change them.
@@ -134,7 +134,7 @@ export function createSnow(renderer, {quality = 'full', light = 'Golden hour', l
       // Only a few layers change the snow itself. The others change how it's drawn.
       const changed = switches.takeChanged(), any = (...keys) => keys.some(key => changed.includes(key));
       if (any('drifts', 'tracks', 'grain')) shapeSnow();
-      if (any('drifts', 'tracks', 'grain', 'cover', 'scatter')) lightSnow();
+      if (any('drifts', 'tracks', 'grain', 'scatter')) lightSnow();
       flurry = Math.max(0, flurry - dt);
       const rush = flurry > 0 ? T.MathUtils.smoothstep(flurry, 0, .8) : 0, goal = Math.max(fx.wind, rush * 4.2), {gust, carried, snowfall} = world;
       gust.value += (goal - gust.value) * (1 - Math.exp(-dt * 2.2));
@@ -148,8 +148,11 @@ export function createSnow(renderer, {quality = 'full', light = 'Golden hour', l
       }
       world.hurry.value = Math.min(12, Math.max(1, hurry));
       tracks.step(dt);
-      const part = tracks.takeChanged();
-      if (part) { near.reshape(tracks.now.texture, part); unlit = join(unlit, part); }
+    },
+    // The size for the canvas, in real pixels. The browser scales the picture up from there.
+    fit(width, height, ratio = 1) {
+      const share = Math.min(ratio, Math.sqrt(q.pixels / (width * height)));
+      return [Math.round(width * share), Math.round(height * share)];
     },
     // In real pixels, not in CSS pixels.
     resize(width, height) { tall = height; picture.resize(width, height); },
@@ -163,8 +166,9 @@ export function createSnow(renderer, {quality = 'full', light = 'Golden hour', l
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       ground.follow(camera, target);
-      if (unlit) near.relight(unlit);
-      unlit = null;
+      // Once per picture, however many steps came before it.
+      const part = tracks.takeChanged();
+      if (part) { near.reshape(tracks.now.texture, part); near.relight(part); }
       const view = sightOf(camera);
       ground.look(view);
       sparkle.look(camera);
