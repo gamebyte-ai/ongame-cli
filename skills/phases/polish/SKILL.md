@@ -261,6 +261,8 @@ improvise a half-version), and continue.
   needing PBR under dynamic lighting, follow `skills/caldera/SKILL.md`.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
+- **Fireworks for a big win (Three.js games):** the last level, a jackpot or a new record gets the bundled `wobble-fx/`
+  fireworks in `skills/shader-skills/SKILL.md` without being asked, with a sound on each burst. A routine win does not.
 - **Soft-launch default (`skills/soft-launch-end-card/SKILL.md`):** unless a custom end-card design was explicitly
   requested (`// ongame:custom-end-card`), every soft-launch win screen uses `SoftLaunchEndCard` (`com.pg.slice`
   motion baseline from `v_332x520b` & `v_wro3lhza`) with:

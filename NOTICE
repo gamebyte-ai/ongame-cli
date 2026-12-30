@@ -23,3 +23,10 @@ listed in this file.
   (https://github.com/xirtus/mapsynth, commit `4b2b4022cc9e6c66f907776ca4c65d90fd8e9e4d`). Mozilla Public License 2.0.
   The full license text is `skills/caldera/matsynth/LICENSE`. Our changes and the build script are in
   `skills/caldera/matsynth/source/`.
+- `skills/shader-skills/wobble-fx/` is adapted from wobble-fx (https://github.com/dxu/wobble-fx, commit
+  `e0d4f9c363c3f3f4b617d8ed5cc71d0ea4950ecf`, 2026-12-29). MIT License, Copyright (c) 2026 dxu. The full license text is
+  `skills/shader-skills/wobble-fx/LICENSE`. Its water uses Hash without Sine by David Hoskins, MIT License
+  (`wobble-fx/water/HASH-LICENSE.txt`). Its snow uses PCG3D, MIT License (`wobble-fx/snow/PCG3D-LICENSE.txt`), and the
+  smooth minimum and colour palettes by Inigo Quilez, MIT License. It also uses published methods: lowbias32 by Chris
+  Wellons, mulberry32, interleaved gradient noise by Jorge Jimenez, geometry clipmaps by Losasso and Hoppe, and the
+  sky model by Hillaire.
