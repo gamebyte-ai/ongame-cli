@@ -12,7 +12,8 @@ A menu for the design step. Pick 1 to 3 that serve this game's core loop, and le
    probably does not fit.
 3. Write each pick in `docs/GAME_DESIGN.md`: the mechanic, why it fits this loop, its numbers, and how the design
    avoids its mistake.
-4. Teach each pick on its own level, never two first-time things at once (`ui-ux-standards.md` section 8).
+4. Teach one pick at a time. In a game with levels, each pick gets its own level (`ui-ux-standards.md` section 8). In a
+   game without levels, bring them in one by one during play.
 
 **What always wins over this menu:**
 
@@ -100,8 +101,8 @@ Every number here is a **starting guess**, never a measurement. Copy that label 
 ### 10. A real near miss on the fail screen
 
 - **Fits:** every game that can be lost and can measure how far the player got.
-- **Build:** the fail card shows one bar for this attempt, with marks for the player's record and the finish. It sits with the
-  broken-heart art, above the rescue offer, and does not replace either.
+- **Build:** the fail card shows one bar for this attempt, with marks for the player's record and the finish.
+  It sits with the broken-heart art, above the rescue offer, and does not replace either.
 - **Start with:** show the bar from 50% progress (try 40 to 70). Below that, show the best attempt only.
 - **Avoid:** inventing or rounding up the progress. Read it from the real game state, and test that it matches.
 
