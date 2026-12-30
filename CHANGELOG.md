@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.181 — 2026-12-30
+
+- **Three new realistic ground surfaces (`skills/caldera`):** pebbles in sand, dry cracked mud and dark cracked rock for
+  3D games. They repeat without an edge, and each seed gives a new variation. The 120 older surfaces look the same and
+  grow 15 to 20% faster.
+
 ## 1.7.180 — 2026-12-30
 
 - **Ad and pack numbers now belong to a genre (`skills/game-services`):** a puzzle game keeps today's numbers. A game of
