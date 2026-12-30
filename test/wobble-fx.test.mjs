@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 
 const root = new URL('../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
@@ -39,4 +40,36 @@ test('make-game, code, polish and visual quality lead to the effects unasked', (
     assert.match(read(file), /wobble-fx\/`[\s\S]{0,250}without\s+being\s+asked/, file);
   }
   assert.ok(read('skills/game-design/visual-quality.md').includes('wobble-fx/'));
+});
+
+test('bursts start at no more than three moments in any second', async () => {
+  // Three.js is not a dependency here, and the launch schedule only needs its names to exist.
+  const three = 'data:text/javascript,' + encodeURIComponent('export class Color {} export class Vector3 {}');
+  const hooks = registerHooks({ resolve: (from, context, next) => (from === 'three' ? { url: three, shortCircuit: true } : next(from, context)) });
+  try {
+    const { Launches } = await import(new URL(`${folder}fireworks/fire/launches.mjs`, root));
+    const tap = (sky, clock) => sky.add(clock, [{ burst: sky.soonest(clock, clock + 2.4), climb: 2.4 }]);
+    const calm = (sky, clock, what) => {
+      const moments = [...new Set(sky.at(clock).map(({ burst }) => +burst.toFixed(2)))].sort((a, b) => a - b);
+      assert.ok(moments.length > 3, what);
+      moments.forEach((moment, i) => assert.ok(!(moments[i + 3] - moment < 0.99), `${what}: ${moments}`));
+    };
+    for (const auto of [false, true]) for (const taps of [[0, 0.1, 0.2], [0, 0.1, 0.2, 0.25, 0.28, 0.29]]) {
+      const sky = new Launches();
+      if (!auto) sky.clear(0, Infinity);
+      for (const clock of taps) tap(sky, clock);
+      assert.ok(sky.finale(0.3, 1) >= 3.2);
+      calm(sky, 0.3, 'finale after launches');
+      tap(sky, 1);
+      sky.finale(1.5, 1);
+      calm(sky, 1.5, 'second finale');
+    }
+    for (let from = 0; from < 20; from += 0.25) {
+      const sky = new Launches();
+      sky.clear(from, Infinity);
+      for (const wait of [0, 0.1, 0.2]) tap(sky, from + wait);
+      sky.resume(from + 0.3);
+      calm(sky, from + 2.6, 'show after launches');
+    }
+  } finally { hooks.deregister(); }
 });

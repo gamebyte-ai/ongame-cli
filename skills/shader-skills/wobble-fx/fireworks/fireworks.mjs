@@ -43,8 +43,8 @@ export function createFireworks(renderer, {quality = 'full', settings = {}, tran
     uniforms: lamps.uniforms,
     wind: shared.wind.value,
     set(changes) { for (const key in changes) shared[key].value = values[key] = changes[key]; },
-    // Send up one shell. It bursts `climb` seconds from now, or a little later: no more than three
-    // moments in any second may flash, which keeps the sky safe for people with epilepsy.
+    // Send up one shell. It bursts `climb` seconds from now, or a little later: bursts start at no
+    // more than three moments in any second.
     // Returns the seconds until it bursts, so a sound can be timed to it.
     launch({shell = 'chrysanthemum', at = [0, 240, -700], colors, size = 1, climb = 2.4, seed = ++launched * 31, smoky = 1} = {}) {
       const burst = launches.soonest(clock, clock + climb);
@@ -52,7 +52,8 @@ export function createFireworks(renderer, {quality = 'full', settings = {}, tran
       return burst - clock;
     },
     // About nine seconds of shells for a big win. `narrow` below 1 keeps them near the middle.
-    finale(narrow = 1) { launches.finale(clock, narrow); },
+    // It lets shells on their way burst first. Returns the seconds until its first burst.
+    finale(narrow = 1) { return launches.finale(clock, narrow) - clock; },
     // Start or stop the show that runs by itself. Shells on their way still burst.
     set auto(on) { if (on) launches.resume(clock); else launches.hush(clock, Infinity); },
     clear() { launches.clear(clock, Infinity); },

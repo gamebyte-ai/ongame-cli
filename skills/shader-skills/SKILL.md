@@ -69,9 +69,9 @@ show.finale(Math.min(1, w / h));      // about 9 seconds; launch({ shell, at, co
 - **Snow:** `light` is `'Golden hour'`, `'Noon'`, `'Sunset'`, `'Moonlight'`, `'Whiteout'` or `daylight(turn, lift)`.
   Set `wind` and `snowfall` after the light. `snow/layers.mjs` lists the parts to switch off. Tracks last within 7 m
   of the middle, so keep play there. `clear()` brings fresh snow on a restart.
-- **Fireworks:** `settings` takes `trails`, `glitter`, `smoke`, `bloom` and the rest of `defaults`, each 0 to 1. At
-  most three bursts flash in any second; keep that limit, it protects players with epilepsy. `launch` returns the
-  seconds until the burst, so time its sound to that.
+- **Fireworks:** `settings` takes `trails`, `glitter`, `smoke`, `bloom` and the rest of `defaults`, each 0 to 1. Bursts
+  start at no more than three moments in any second, across `launch`, `finale` and the automatic show. `launch` and
+  `finale` return the seconds until the (first) burst, so time the sound to that.
 
 **Phones.** Start with `quality: 'phone'` on every touch device. It uses smaller maps, fewer particles and, for water,
 no second drawing of the scene. The numbers are in each `quality.mjs`. It was not timed on a real phone: measure it in

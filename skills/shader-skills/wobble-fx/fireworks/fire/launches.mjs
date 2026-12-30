@@ -15,15 +15,18 @@ export class Launches {
   add(clock, launches) { this.#own = [...this.#own.filter(({burst}) => burst > clock - 25), ...launches].slice(-90); }
   // Take back whatever still waits on the barge.
   recall(clock) { this.#own = this.#own.filter(({burst, climb = usual}) => burst - climb <= clock); }
-  // The show goes on, with shells that leave the barge from now on.
-  resume(clock) { this.#quiet = [[0, clock + usual]]; }
+  // The show goes on, with shells that leave the barge from now on, a second after the last one people sent.
+  resume(clock) { this.#quiet = [[0, Math.max(clock + usual, ...this.#own.map(({burst}) => burst + 1))]]; }
   // An empty sky, and nothing by itself for a while.
   clear(clock, seconds) { this.#own = []; this.#quiet = [[0, clock + seconds]]; }
 
+  // Opens a second after whatever still climbs has burst, to keep the limit below. Returns when.
   finale(clock, narrow) {
     this.recall(clock);
     this.hush(clock, 17);
-    this.add(clock, finaleAt(clock + 2.9, narrow));
+    const start = Math.max(clock + 2.9, ...this.at(clock).map(({burst}) => burst + 1));
+    this.add(clock, finaleAt(start, narrow));
+    return start;
   }
 
   // When a new shell may burst, at `wanted` or a little later. Bursts start at no more than three
