@@ -769,13 +769,14 @@ const UNRESEARCHED: Pick<GenreNumbers, 'starter' | 'interstitial'> & { starterLi
 
 /** One game's ad numbers: its genre's row, with the game's own numbers on top.
  * `forcedAds` is false for a genre without a row until its owner sets every number in `FORCED_AD_NUMBERS`.
+ * `noAdsOffer` is false for such a genre until its owner sets `noAdsOfferFreeLevels`.
  * No genre at all is a config from before genres: it keeps the numbers it always had.
  */
 export function resolveGenreNumbers(
   genre = 'puzzle',
   ownStarter: Partial<StarterPolicy> = {},
   ownInterstitial: Partial<InterstitialRules> = {},
-): { starter: StarterPolicy; starterLimits?: GenreNumbers['starterLimits']; interstitial: InterstitialRules; forcedAds: boolean } {
+): { starter: StarterPolicy; starterLimits?: GenreNumbers['starterLimits']; interstitial: InterstitialRules; forcedAds: boolean; noAdsOffer: boolean } {
   const researched = Object.prototype.hasOwnProperty.call(GENRE_NUMBERS, genre);
   const base = researched ? GENRE_NUMBERS[genre] : UNRESEARCHED;
   return {
@@ -784,6 +785,7 @@ export function resolveGenreNumbers(
     interstitial: resolveInterstitialRules(ownInterstitial, base.interstitial),
     forcedAds: researched || (FORCED_AD_NUMBERS.starter.every((key) => ownStarter[key] !== undefined)
       && FORCED_AD_NUMBERS.interstitial.every((key) => ownInterstitial[key] !== undefined)),
+    noAdsOffer: researched || ownStarter.noAdsOfferFreeLevels !== undefined,
   };
 }
 

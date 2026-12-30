@@ -843,8 +843,8 @@ test('a policy brings the No Ads offer forward for a player who behaves like No 
   const nowMs = 1_700_000_000_000;
   const base = schema.createBaselinePolicy('adaptive-fixture', { now: nowMs });
   // The player is on level 8. The game keeps the offer back up to level 10, so its own first level is 11.
-  const offer = ({ noAdsFirstLevel, mode = 'active', random = 0.5, scale, noAdsOfferFreeLevels = 10, starterLimits }) => {
-    const engine = ads.createAdaptiveMonetization({ ...baseConfig, monetization: { ...openRules, starter: { noAdsOfferFreeLevels }, starterLimits } }, {
+  const offer = ({ noAdsFirstLevel, mode = 'active', random = 0.5, scale, noAdsOfferFreeLevels = 10, starterLimits, genre, starter = { noAdsOfferFreeLevels } }) => {
+    const engine = ads.createAdaptiveMonetization({ ...baseConfig, genre, monetization: { ...openRules, starter, starterLimits } }, {
       storage: memoryStorage(), now: () => nowMs, random: () => random, country: 'US', platform: 'ios',
     });
     engine.recordSessionStart();
@@ -874,6 +874,12 @@ test('a policy brings the No Ads offer forward for a player who behaves like No 
   assert.deepEqual(offer({ noAdsFirstLevel: 6, random: 0 }), { group: 'holdout', levels: 10, hidden: true });
   // A game that never holds the offer back keeps it that way.
   assert.deepEqual(offer({ noAdsFirstLevel: 6, noAdsOfferFreeLevels: 0 }).levels, 0);
+  // A genre without researched numbers shows no offer until the owner sets its level: no policy, factor or limit opens it.
+  const unset = { genre: 'shooter', starter: {} };
+  for (const lift of [{ noAdsFirstLevel: 6 }, { scale: 0.25, starterLimits: { max: { noAdsOfferFreeLevels: 5 } } }]) {
+    assert.equal(offer({ ...unset, ...lift }).hidden, true, JSON.stringify(lift));
+  }
+  assert.equal(offer({ genre: 'shooter', noAdsFirstLevel: 6 }).hidden, false);
   // A number that is no level is refused with the whole policy.
   const bad = schema.validateMonetizationPolicy({ ...base, guardrails: { ...base.guardrails, noAdsFirstLevel: 0 } });
   assert.deepEqual([bad.ok, bad.errors], [false, ['guardrails.noAdsFirstLevel must be integer >= 1']]);
@@ -1418,8 +1424,9 @@ test('a policy shipped with the game that only watches keeps the plain ad gap', 
   assert.notEqual(gap('active'), base.pacing.baseInterstitialCooldownMs);
 });
 
-/** One player on the puzzle rules, winning a level every `levelMs`. `random` 0 = comparison group, 0.5 = learned group. */
-function basePlayer({ genre = 'puzzle', random = 0, levelMs = 75_000, level = 0, playedMin = 0, monetization = {}, policy, bridge = {} } = {}) {
+/** One player, winning a level every `levelMs`. Without `genre` the config is from before genres, on the puzzle rules.
+ * `random` 0 = comparison group, 0.5 = learned group. */
+function basePlayer({ genre, random = 0, levelMs = 75_000, level = 0, playedMin = 0, monetization = {}, policy, bridge = {} } = {}) {
   const clock = { nowMs: 1_700_050_000_000 };
   const shown = [];
   const storage = memoryStorage();
@@ -1467,7 +1474,7 @@ test('a shooter without numbers shows no forced ad, and a puzzle game behaves as
   };
   const rules = (p) => { const { genre, ...view } = p.runtime.monetization.getRulesView(); return view; };
   for (const random of [0, 0.5]) {
-    const [puzzle, before] = [await play({ random }), await play({ random, genre: undefined })];
+    const [puzzle, before] = [await play({ random, genre: 'puzzle' }), await play({ random })];
     assert.ok(puzzle.shown.length > 1);
     assert.deepEqual(puzzle.shown, before.shown);
     assert.deepEqual(rules(puzzle), rules(before));

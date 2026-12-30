@@ -489,7 +489,7 @@ export function createAdaptiveMonetization(
   const random = options.random ?? Math.random;
   const monCfg = settings.monetization ?? {};
   const mode: MonetizationMode = monCfg.mode === 'standard' ? 'standard' : 'adaptive';
-  const { starter, starterLimits, interstitial: interstitialRules, forcedAds } =
+  const { starter, starterLimits, interstitial: interstitialRules, forcedAds, noAdsOffer } =
     resolveGenreNumbers(settings.genre, monCfg.starter, monCfg.interstitial);
   const starterLimit = (all: number, side: 'min' | 'max'): StarterPolicy => {
     // A genre without a row has no limits of its own: the game's numbers are the limits.
@@ -748,9 +748,10 @@ export function createAdaptiveMonetization(
       countPlayTime(state) < own.interstitialFreeMinutes * 60_000;
   }
 
-  /** An owner has nothing to buy, and a starter rule keeps the offer back for a new player. */
+  /** An owner has nothing to buy, and a starter rule keeps the offer back for a new player. A genre without the
+   * owner's number shows no offer: no policy, limit or player factor can lift that. */
   function noAdsOffersHidden(state: StoredMonetizationState, own: StarterPolicy): boolean {
-    return hasNoAds() || withinStarterLevels(state, own.noAdsOfferFreeLevels);
+    return hasNoAds() || !noAdsOffer || withinStarterLevels(state, own.noAdsOfferFreeLevels);
   }
 
   /** The game's starter numbers times one player's factor, inside the game's limits. A rule the game turned off stays off. */
