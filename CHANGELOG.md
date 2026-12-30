@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.178 — 2026-12-30
+
+- **New games pick mechanics that make them fun (`skills/game-design/mechanics.md`):** a short menu of 15 mechanics, such
+  as risk against reward, a combo timer and a real near miss on the fail screen. Each says when it fits, how to build it
+  for touch, a starting guess to tune and the mistake to avoid. The concept step picks 1 to 3 that fit the core loop and
+  writes them in the design doc. Your request always comes first.
+
 ## 1.7.177 — 2026-12-29
 
 - **A busy account is waited out (`skills/phases/polish`):** when onGame says how long to wait, the polish step waits a
