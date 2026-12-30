@@ -263,6 +263,8 @@ That material is not in this file — it is retrievable, and it is specific enou
 
 - `knowledge_get({ key: 'pattern:unity-ui-layout' })` — before placing a single element. Design width is a
   function of the device ratio, safe area is measured rather than derived, and a title box is solved from its art.
+- `skills/concept-diff/SKILL.md` — when the game has an approved concept: measure its UI parts before you build the UI
+  kit, then match each screen to it before you call it done.
 - `knowledge_get({ key: 'pattern:unity-ui-layers' })` — before adding a canvas, a popup or an effect over UI.
 - `knowledge_get({ key: 'pattern:unity-meta-systems' })` — before building splash, staged HUD reveal, tutorial,
   bottom menu, shop, ads or save, on a build that is production-bound or ad-shaped; on a prototype this layer is

@@ -322,6 +322,11 @@ improvise a half-version), and continue.
 
 ---
 
+## Sub-phase 9.4 — Match the approved concept (always runs, never asks)
+
+When the game has an approved concept, web or Unity, match every built screen to it by `skills/concept-diff/SKILL.md`,
+whichever set you picked in §0. Do this before Sub-phase 9.5.
+
 ## Sub-phase 9.5 — Visual polish loop (look at the real game, then elevate it)
 
 Sub-phases 1–9 author the layout **blind** — from a description, never from the running game. This

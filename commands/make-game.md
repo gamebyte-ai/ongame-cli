@@ -155,9 +155,8 @@ A maker who said not to stop for reviews asked for another mode; judge which.
 In that build, get level 1 playing first; the maker waits for it. Change the template's runner, rules and level code
 in place; never move them aside to rewrite them. Close `code` when level 1 plays, without a `play_gate`. Run `levels`
 next and keep it short, so the app can hand the game over. Do the rest in `docs`, after the hand-over: the other
-tutorial levels, shader extras, and the one `play_gate` before `build.done`.
-Before that `play_gate`, compare each built screen with its approved concept screen by `skills/concept-diff/SKILL.md`
-and fix every layout, style and element mismatch it reports; numbers such as coins and levels may differ.
+tutorial levels, shader extras, the concept match (`skills/concept-diff/SKILL.md`),
+and the one `play_gate` before `build.done`.
 
 A continuation keeps its game's `path`. The exception is a derived artifact, such as a playable ad cut from the game:
 it takes that artifact's path with `intent: "derive"`. Never switch an existing game to `concept-to-game`.
@@ -264,11 +263,14 @@ a working artifact, not a phase or an approval gate, but it is ORDERED: show it 
 level or content art included — collecting reference evidence may come first. Skip it for single-screen or
 non-visual work.
 
-Six skills hold rules every game follows, with or without phases. Consult each before the work it names, in a
+These skills hold rules every game follows, with or without phases. Consult each before the work it names, in a
 new game and in a change to a finished one:
 - the concept, `docs/GAME_DESIGN.md` or the look of a game — `skills/game-concept/SKILL.md`: research the genre,
   the user's request outranks the research angle, the core loop and hook, a light design doc with every number
   labelled, and the look locked in `docs/ART_DIRECTION.md` before any asset;
+- a game with an approved concept, web or Unity — `skills/concept-diff/SKILL.md`, twice and without asking: measure the
+  concept's UI parts before the UI kit or any UI asset, then match every built screen to it on zoomed parts before the
+  last `play_gate`;
 - the game's code — `skills/game-code/SKILL.md`: the genre's knowledge, one state machine, input locked during
   animation, a clean restart, level tracking, ads, real-money items, lives or a shop only when the design chose
   them, and 60 fps on phones;
@@ -524,7 +526,7 @@ If verification is unavailable, state what remains unverified. Do not mark a nat
 evidence, and do not claim a phase or review happened when it did not.
 Keep verification to **one clean pass** — do not repeat browser launches or run redundant test suites (`skills/game-verify/SKILL.md`).
 For a web game:
-- Default to **onGame Curve** unless the game specifies a custom face. The launch card installer embeds the WOFF2.
+- Default to **onGame Curve** unless the game or its approved concept has its own letters. The launch card installer embeds the WOFF2.
   Before measuring text, wait for it with a bounded timeout. For Studio UI, call `loadStudioFont()` to load
   Curve and the bundled OnGame Play fallback. Curve covers basic Latin letters and digits; keep fallback for
   punctuation and accents. Native projects can import `skills/game-font/onGameCurve-Regular.ttf`.
@@ -540,7 +542,7 @@ For a web game:
   - `node <pluginRoot>/skills/soft-launch-end-card/check.mjs {gameDir}` (soft-launch gamelabs web games without `// ongame:custom-end-card`; fix with `skills/soft-launch-end-card/apply.mjs`)
   - `node <pluginRoot>/skills/dev-panel/check.mjs {gameDir}` (gamelabs web games; fix with `skills/dev-panel/apply.mjs`)
   - If the game has a bottom tab bar, run `echo '{"key":"template:shell-bottom-nav"}' | <pluginRoot>/bin/ongame-launcher tool-call template_get - | node <pluginRoot>/skills/menu-icons/check.mjs {gameDir} --template -`.
-- Open the built page once at phone size (`390×844`) to check the rendered screens and interactions (plus `skills/concept-diff/SKILL.md` once per screen that has an approved concept). Close the browser with `browser_close` when done (`play_gate` checks `360x640` and `390x844` layout automatically — no separate 360×640 + 414×896 DPR 3 double walk or unlock-all tour). Unity: check `pattern:unity-shell-contract` §14.
+- Open the built page once at phone size (`390×844`) to check the rendered screens and interactions. Close the browser with `browser_close` when done (`play_gate` checks `360x640` and `390x844` layout automatically — no separate 360×640 + 414×896 DPR 3 double walk or unlock-all tour). Unity: check `pattern:unity-shell-contract` §14.
 
 **Store-release evidence only:** skip store-only evidence suites (`skills/game-design/game-rules.md`,
 `skills/game-design/required-evidence.md`) during normal web builds and test publishes.

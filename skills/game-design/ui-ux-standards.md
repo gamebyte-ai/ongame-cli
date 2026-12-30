@@ -43,7 +43,7 @@ the same visual or UX fixes across games.
   crafted product instead of a patchwork of mismatched screens.
 - Default to the **`onGame Curve`** font family (`skills/game-font/onGameCurve-Regular.woff2` / `.ttf`)
   consistently everywhere: headers, ribbons, banners, HUD counters, popups, buttons, badges, and result
-  cards. Switch away only when the user or approved art direction explicitly specifies another font.
+  cards. Switch away only when the user, the approved concept or the art direction shows another font.
 - Render crisp high-DPI vector text (`resolution: Math.min(window.devicePixelRatio || 1, 2)` on Pixi
   text; never blurry low-DPI rasterized labels).
 - Await font load with a bounded timeout before measuring or laying out text (`loadStudioFont()` and

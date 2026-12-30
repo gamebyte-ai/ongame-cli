@@ -51,8 +51,8 @@ This section and `references/proof-run.md` are the home of the verification trap
 
 Inspect the screens affected by your change at phone size (`390×844`) and open each screenshot before calling it done
 (`play_gate` checks `360x640` and `390x844` layout automatically — no separate unlock-all tour of unrelated screens).
-- **A screen with an approved concept is compared with it element by element** using
-  [concept-diff](../concept-diff/SKILL.md) once, with layout never slid and level-specific content masked.
+- **A screen with an approved concept is matched to it on zoomed parts** by
+  [concept-diff](../concept-diff/SKILL.md). Fix its findings before you call the screen done.
 - **When porting or rewriting, compare old and new side by side** on the same levels, and read the comparison.
 
 ## 4. Give the verdict only when the run is over
