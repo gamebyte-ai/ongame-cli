@@ -76,7 +76,7 @@ export const GENRE_RESEARCH = {
     firstAdLevel: range(1, 6, 4, 4), firstAdMinutes: range(1, 10, 5, 2), gapSeconds: range(0, 180, 7, 60),
     noAdsUsd: range(2.99, 21.99, 10, 7.99), firstPackUsd: range(0.99, 3.99, 11, 0.99),
   }),
-  // Players complain in reviews about the usual 30 s, so our row starts at the slow end.
+  // Players complain in reviews about the usual 30 s, so our row starts with a longer gap.
   conquest: row('own', 'send troops from tower to tower to take the map', {
     firstAdLevel: range(1, 7, 7, 3), firstAdMinutes: range(0, 4, 5, 0), gapSeconds: range(30, 180, 9, 30),
     noAdsUsd: range(1.99, 9.99, 7, 2.99), firstPackUsd: range(0.99, 0.99, 7, 0.99),

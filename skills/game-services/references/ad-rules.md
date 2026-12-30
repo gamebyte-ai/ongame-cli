@@ -33,7 +33,8 @@ It stops too when a game shows no forced ads and its genre has gained numbers si
 
 ### 1a. Numbers per genre
 
-What a game of the genre starts with, updated 2026-12-30. Each value is at the calm end of the genre's range:
+What a game of the genre starts with, updated 2026-12-30. No first ad is earlier, and no gap shorter, than the usual
+value measured in the genre:
 
 | `genre` | First forced ad | Gap | `adaptive` gap, per player |
 |---|---|---|---|

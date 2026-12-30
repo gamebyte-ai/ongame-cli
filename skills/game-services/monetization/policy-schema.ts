@@ -201,7 +201,7 @@ const PUZZLE_NUMBERS: GenreNumbers = {
   packs: { starterPackFromLevel: 25, coinPackMinutes: null },
 };
 
-/** A row from measured games (genre-research.mjs): the first forced ad and the gap, at the calm end of the genre's range.
+/** A row from measured games (genre-research.mjs): the first forced ad and the gap, no earlier and no shorter than its usual value.
  * Wins between ads, a daily limit and the No Ads offer's level are not known in any of these genres. So the first two
  * have no rule, and the offer stays hidden until the owner sets its level. Never after a loss is our choice. */
 const measured = (firstAd: { level?: number; minutes?: number }, min: number, base: number, max: number): GenreNumbers => ({
