@@ -368,13 +368,16 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       if (!before && !isPuzzle && missing.length && !adsOff) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
       // Its genre had no row when it was installed: what its config left out was off. Its genre may have changed since.
       const oldRows = read(safePath(root, SHARED[3]))?.toString().split('export const GENRE_NUMBERS:')[1]?.split('\n};')[0] ?? '';
-      if (before && hasRow && !new RegExp(`^  '?${before}'?: `, 'm').test(oldRows)) {
-        if (missing.length && !adsOff) throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
-        // Only the puzzle row has a level for the No Ads offer and limits per player.
-        if (isPuzzle && starter.noAdsOfferFreeLevels === undefined) {
+      const hadRow = before && new RegExp(`^  '?${before}'?: `, 'm').test(oldRows);
+      if (before && hasRow && !hadRow && missing.length && !adsOff) throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
+      // Only a puzzle row has a level for the No Ads offer and limits per player: under any other genre both were off.
+      if (before && isPuzzle && !(hadRow && PUZZLE_GENRES.includes(before))) {
+        // A policy brings the offer forward as far as the lower limit (withEarlierNoAdsOffer), so an offer kept hidden needs both numbers.
+        const policyOpensIt = starter.noAdsOfferFreeLevels === 100000 && mode !== 'standard' && starterLimits?.min?.noAdsOfferFreeLevels !== 100000;
+        if (starter.noAdsOfferFreeLevels === undefined || policyOpensIt) {
           throw Error('this game shows no No Ads offer and its genre has a level for it now: to keep it hidden, set starter.noAdsOfferFreeLevels and starterLimits.min.noAdsOfferFreeLevels to 100000 in monetization, or set starter.noAdsOfferFreeLevels to the level you want');
         }
-        if (isPuzzle && !adsOff && mode !== 'standard' && ['min', 'max'].some(side => FORCED_AD_NUMBERS.starter.some(key => starterLimits?.[side]?.[key] === undefined))) {
+        if (!adsOff && mode !== 'standard' && ['min', 'max'].some(side => FORCED_AD_NUMBERS.starter.some(key => starterLimits?.[side]?.[key] === undefined))) {
           throw Error(`this game has the same forced-ad start for every player and its genre has limits per player now: to keep it so, copy ${FORCED_AD_NUMBERS.starter.join(' and ')} from starter to starterLimits.min and starterLimits.max in monetization, or write the limits you want there`);
         }
       }

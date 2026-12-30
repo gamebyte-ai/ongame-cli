@@ -77,8 +77,8 @@ test('an upgrade never takes the ads of a game from before genres away unseen', 
 
 test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
   const note = (genre) => install(root, { ...settings, genre }, ['ads']).note;
-  assert.match(note('tower'), /first forced ad after 12 to 2880 min \(4 games\).* Not known: first forced ad at level,.*ad after a loss/);
   assert.match(note('sort-puzzle'), /puzzle limits on rewarded ads are off.*usual 6\.5, 20 games.*starts with the puzzle numbers.*suggestion/);
+  assert.match(note('tower'), /first forced ad after 12 to 2880 min \(4 games\).* Not known: first forced ad at level,.*ad after a loss/);
   assert.match(note('merge'), /no forced ads.*gap 60 to 120 s/);
 }));
 
@@ -113,15 +113,29 @@ test('an upgrade never opens the No Ads offer or moves the limits of a game whos
     try { return install(root, sort(after), ['ads']); }
     catch (error) { assert.equal(read(root, path), old); throw error; }
   });
-  // Forced ads off: only the offer would change.
+  // Forced ads off: only the offer would change. A policy opens an offer that only the starter number hides.
   assert.throws(() => upgrade({ starter: off }), /shows no No Ads offer.*starter\.noAdsOfferFreeLevels/);
+  assert.throws(() => upgrade({ starter: off }, { starter: { ...off, ...hidden } }), /shows no No Ads offer/);
   assert.equal(upgrade({ starter: off }, { starter: { ...off, ...hidden }, starterLimits: { min: hidden } }).changed, true);
   // The owner's own numbers: in adaptive mode the limits would change too.
   assert.throws(() => upgrade({ starter: numbers, interstitial }), /shows no No Ads offer/);
-  assert.throws(() => upgrade({ starter: { ...numbers, ...hidden }, interstitial }), /same forced-ad start for every player.*starterLimits/);
-  assert.equal(upgrade({ starter: { ...numbers, ...hidden }, interstitial, starterLimits: { min: numbers, max: numbers } }).changed, true);
+  assert.throws(() => upgrade({ starter: { ...numbers, ...hidden }, interstitial, starterLimits: { min: hidden } }), /same forced-ad start for every player.*starterLimits/);
+  assert.equal(upgrade({ starter: { ...numbers, ...hidden }, interstitial, starterLimits: { min: { ...numbers, ...hidden }, max: numbers } }).changed, true);
   assert.equal(upgrade({ mode: 'standard', starter: { ...numbers, ...hidden }, interstitial }).changed, true);
 });
+
+test('a game that moves from a measured genre to a puzzle kind keeps its No Ads offer hidden and its limits', () => fixture(({ root, settings }) => {
+  const as = (genre, monetization) => install(root, { ...settings, genre, monetization }, ['ads']);
+  as('shooter');
+  // The shooter row has no level for the offer and no limits per player. The puzzle row has both.
+  const offer = { noAdsOfferFreeLevels: 10 };
+  const limits = { interstitialFreeLevels: 25, interstitialFreeMinutes: 25 };
+  assert.throws(() => as('sort-puzzle'), /shows no No Ads offer/);
+  assert.throws(() => as('sort-puzzle', { starter: offer }), /same forced-ad start for every player/);
+  assert.equal(as('sort-puzzle', { starter: offer, starterLimits: { min: limits, max: limits } }).changed, true);
+  // One puzzle kind to another: both rows have the offer and the limits.
+  assert.equal(as('match-puzzle').changed, true);
+}));
 
 test('the puzzle rewarded rules reach the game config, and the example config carries no genre numbers', () => fixture(({ root, settings }) => {
   const example = JSON.parse(readFileSync(new URL('../skills/game-services/config.example.json', import.meta.url), 'utf8'));
