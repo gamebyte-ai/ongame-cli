@@ -4,7 +4,8 @@ index b0fa47a..c81d9cf 100644
 +++ b/src/field.rs
 @@ -2,6 +2,10 @@
  
- /// Run `f(y, row)` for every row of an `n`-wide buffer on all cores.
+-/// Run `f(y, row)` for every row of an `n`-wide buffer on all cores.
++/// Run `f(y, row)` for every row of an `n`-wide buffer on all cores; in wasm, on one.
  pub fn par_rows<T: Send>(data: &mut [T], n: usize, f: impl Fn(usize, &mut [T]) + Sync) {
 +    // WebAssembly has no threads to spawn: same rows, one after another.
 +    if cfg!(target_family = "wasm") {

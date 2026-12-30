@@ -30,7 +30,7 @@ pub extern "C" fn output() -> *const u8 {
     OUTPUT.with_borrow(|b| b.as_ptr())
 }
 
-/// Every preset as `name engine metres` lines. Returns the byte count.
+/// Every preset and tiled surface as `name group metres` lines. Returns the byte count.
 #[unsafe(no_mangle)]
 pub extern "C" fn list() -> usize {
     let mut text = String::new();
@@ -47,9 +47,9 @@ pub extern "C" fn list() -> usize {
     })
 }
 
-/// Grow the preset named in `input` at `n` x `n`; seed 0 keeps the fitted seed. The output holds
+/// Grow the preset or tiled surface named in `input` at `n` x `n`; seed 0 keeps its own seed. The output holds
 /// n*n RGB colour (sRGB), n*n RGB normal (OpenGL +Y), then n*n RGB occlusion/roughness/metalness.
-/// Returns the byte count, or 0 for an unknown preset.
+/// Returns the byte count, or 0 for an unknown name.
 #[unsafe(no_mangle)]
 pub extern "C" fn grow(n: usize, seed: u32) -> usize {
     let name = INPUT.with_borrow(|b| String::from_utf8_lossy(b).into_owned());
