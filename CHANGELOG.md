@@ -1,11 +1,18 @@
 # Changelog
 
-## 1.7.182 — 2026-12-30
+## 1.7.183 — 2026-12-30
 
 - **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
   conquest games now start with the first forced ad and the gap that fit their genre. The guide also lists what similar
   games do for 15 genres, puzzle kinds included, with prices and the number of games behind each range. A number that is
   not known stays open, and the agent proposes one to you. Games already installed keep the ads they have.
+
+## 1.7.182 — 2026-12-30
+
+- **Ready-made water, snow and fireworks (`skills/shader-skills`):** Three.js games now get finished effects without you
+  asking. Water comes in nine looks, from realistic to cartoon, lava and ice, with splashes and floating things. Snow keeps footprints
+  and tracks. Fireworks play over a night sky or over the game for a big win. Each has a lighter setting for phones. They
+  are adapted from the MIT-licensed wobble-fx.
 
 ## 1.7.181 — 2026-12-30
 
