@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.178",
+  "pluginVersion": "1.7.179",
   "generatedAt": "2026-12-30",
   "skills": {
     "analytics": {
@@ -33,9 +33,9 @@
       "lines": 168
     },
     "concept-diff": {
-      "sha256": "db14a065eddb4770ceead816e7e8f4f8684b5d35a3f83bb451a73a79cb21c218",
-      "bytes": 8187,
-      "lines": 119
+      "sha256": "c22ad8797466b0d9ec20f11616d3962edd76fc76a09a31cba9e78d903a18f0a1",
+      "bytes": 11466,
+      "lines": 163
     },
     "credit": {
       "sha256": "bb366fc80bb5173d879f381e4e603921e15f63df2a79d31e9d3fda1817302093",
@@ -78,8 +78,8 @@
       "lines": 299
     },
     "game-verify": {
-      "sha256": "a740fc2272917a04245efb37fe7bd5d67e334acee25fcaec7c1b672d226dcfa9",
-      "bytes": 5475,
+      "sha256": "ca02d86bff5638b0d7c5bfb725f7f78e3ad87475ad9c29b246564018958aac91",
+      "bytes": 5453,
       "lines": 80
     },
     "gradients": {
@@ -118,9 +118,9 @@
       "lines": 55
     },
     "phases/assets": {
-      "sha256": "7a6b8b7924c62cad6bd0908a4e5d6332584f0da8d69813fa3fe12981e7ae9a23",
-      "bytes": 46045,
-      "lines": 588
+      "sha256": "b652d48666ccbdec4340d0ddc42e6fec43a28db7166868feb56b44a150d2d19c",
+      "bytes": 46235,
+      "lines": 590
     },
     "phases/audio": {
       "sha256": "3b3b5b81adc4e47da93e1f70d5296cd58b078844a2472b2cd91af881030541a1",
@@ -128,9 +128,9 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "a5983faf590e3e490695d8f5ec544e2010c496808c3d55bc4e84b226fb557adc",
-      "bytes": 44506,
-      "lines": 456
+      "sha256": "1f530a90910fae13891c84b1dae359dd407b56da3bedd54730b6b8423eba442d",
+      "bytes": 44725,
+      "lines": 459
     },
     "phases/concept": {
       "sha256": "a1396d87c68249a39916ced7e80d37f9fbee823173a5477e0bb52bc9a63e40ee",
@@ -148,9 +148,9 @@
       "lines": 74
     },
     "phases/polish": {
-      "sha256": "6f436e41236af7dcda636f2f55f5708015534aa9158afcc76afb884787656f9f",
-      "bytes": 60523,
-      "lines": 602
+      "sha256": "fa2a65bc10c6bac5a7ab96e688f6e8ba77faf698a52c23c5a859f3ec4cfc3966",
+      "bytes": 60857,
+      "lines": 607
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",
@@ -228,9 +228,9 @@
       "lines": 75
     },
     "unity": {
-      "sha256": "5008b4283a2aa5f50582f897255d3a159bbc1936d4c6e1ffb6391d2cb3839fa5",
-      "bytes": 18705,
-      "lines": 329
+      "sha256": "175f24fd9cf9303729ae33ea1e88352c7f8336e933060c9beca04ff209e21980",
+      "bytes": 18887,
+      "lines": 331
     },
     "unity-port": {
       "sha256": "21e67d5e2e39864b1aa04062bb7929caa5fd912b14d6b3c4369f5f76e2d11a46",

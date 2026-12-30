@@ -34,7 +34,8 @@ assets run in a continuation follows the normal steps, §6 wiring included.
 
 1. **Source:** cut the assets from the concept screens recorded in `docs/CONCEPT.md`. Read
    `knowledge_get({ key: 'pattern:concept-cut' })` for how. Do not ask "from the concept or from the design doc"
-   (§1a): there is no design doc, and the mode already chose the concept.
+   (§1a): there is no design doc, and the mode already chose the concept. First measure the UI parts by
+   `skills/concept-diff/SKILL.md` section 1.
 2. **Manifest:** build it from the concept screens, `docs/CONCEPT.md`, `docs/ART_DIRECTION.md` and
    `docs/RESEARCH.md`, not from `docs/GAME_DESIGN.md` (§1b). Take `ART_PREFIX` (§2) from `docs/ART_DIRECTION.md`.
 3. **Generate and write:** RULE 0, §3-§5 apply unchanged. Write every asset with `assets_materialize` and use
@@ -164,7 +165,8 @@ For a concept-sourced animated character, first isolate the character as an anch
 then pass that asset as `editOf` with `spriteParams.mode: "clip"` and describe the motion separately.
 The legacy grid path remains prompt-only; it matches identity by description and needs visual review.
 
-Then call `knowledge_get({ key: 'pattern:concept-deconstruction' })` and follow it before writing those
+Then measure the UI parts by `skills/concept-diff/SKILL.md` section 1, unless `docs/ART_DIRECTION.md` has them already.
+Call `knowledge_get({ key: 'pattern:concept-deconstruction' })` and follow it before writing those
 rows. If it returns empty, continue with your own judgment.
 
 For every group they did **not** choose, continue with 1b — and do not quietly split the concept for

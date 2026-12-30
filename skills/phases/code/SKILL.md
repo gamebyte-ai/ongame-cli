@@ -112,6 +112,9 @@ zombie report. This lock guards WRITES only — reading/analysis needs no lock.
 > `prototype` skips it (mechanics first). The rules, the boundary of what belongs to the game rather than the layer,
 > and the silent failures this prevents come from `knowledge_get({key:'pattern:unity-meta-systems'})` — read it
 > before you place the frame. The dressing (tabs, products, art, thresholds) is NOT this phase; polish does that.
+>
+> **With an approved concept, in any engine, build the UI kit from its measured parts.** Read "UI parts" in
+> `docs/ART_DIRECTION.md`; if it is missing, measure them first by `skills/concept-diff/SKILL.md` section 1.
 - **`scaffold_materialize(gameDir=<gameDir>, gameName=<the game's display name>, engine=<"gamelabs"|"unity">, dimension=<"2d"|"3d">)`**
   (find by bare name `scaffold_materialize` via ToolSearch). `engine` defaults to `"gamelabs"`, so a Unity build must
   pass `engine="unity"` explicitly. **On gamelabs, pass `dimension` every time — you decide it from

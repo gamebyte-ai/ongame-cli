@@ -1,13 +1,47 @@
 ---
 name: concept-diff
-description: After a game's concept is approved and before calling a screen done — compare each live screen with its concept element by element, with layout never auto-aligned, level-specific content masked, and special checks for text style, asset edges and cuts, single objects per state, stacked labels, numbers painted into art and a dead carousel. Fix every finding, then run it again.
+description: Standard step for every game with an approved concept, web or Unity - run it without being asked. Before building the UI kit, measure the concept's buttons, panels, bottom menu, ribbons, letters, icons and coins and build the shared parts from those numbers. Before calling a screen done, compare it with its concept element by element on zoomed parts, skip what the concept draws wrong, fix every finding and compare again.
 ---
 
 Read and apply [the mandatory game rules](../game-design/game-rules.md) for every build and later change.
 
-Use it on every screen that has an approved concept picture, after each change to that screen. One whole-screen
-score hides the faults a player sees, so compare one element at a time. A whole-screen score also lets a 48 px
-misplaced window pass when the tool slides the picture to fit. Layout is never slid here.
+An approved concept starts this step by itself, in every engine. Do not ask first; it is not extra polish.
+1. **Before the UI kit or any UI asset:** measure the parts (section 1) and build from the numbers.
+2. **After each change to a screen with a concept:** compare it (sections 2-9). A whole-screen score or a small
+   side-by-side hides the faults a player sees, so compare one element at a time. A small text, colour or
+   number edit on `/make-game`'s fast path needs only its one screenshot.
+
+The approved concept outranks a starter kit's skin, the default font and stock coin art. Keep the kit's behaviour.
+
+## 1. Measure the parts before you build them
+
+Crop each part from the full-size concept and enlarge it 4x or more. Read colours and sizes from the pixels, not by
+eye. Write sizes as a share of the part's height, so they hold at any resolution. Put the numbers in
+`docs/ART_DIRECTION.md` under "UI parts":
+
+| part | measure |
+|---|---|
+| button | gradient stops top to bottom; top shine (height, edge, strength); glints (place, size); lower lip; rim width and colours; corner radius |
+| panel | frame thickness; the two tones of its edge; inner highlight; paper colour and fade; corner radius and ornament |
+| bottom menu | frame line (width, colours); the S-curve from the bar into the active tab (start, height, both radii); bar fade |
+| ribbon | fold shape and shade; tail cut; shine; edge line; text curve |
+| font | letter shapes, weight, width, slant, outline, shadow |
+| icons and coins | outline width and colour; light direction; shine shape; shading steps; colour count |
+
+- Build each part once as a shared component or 9-slice, then use it on every screen. All ribbons share one style.
+- **Font:** make the letters from the concept. A near font is a mismatch. If you cannot make one, say so.
+- **Icons and coins:** one outline and one light style for the whole set. Redraw any coin, chest, bag or stock icon in
+  another style, anchored to a concept crop (`skills/asset-anchor/SKILL.md`).
+
+**Skip what the concept draws wrong.** A concept picture can hold mistakes. Do not copy these:
+- an active tab drawn differently on one screen: use one active tab shape for all tabs;
+- a value that changes in play, such as coins, level or name: mask it (section 4);
+- a layout fault, such as an overlap, a cut element, uneven spacing or a button out of reach.
+
+List each skipped fault in the same file with one reason. A finding caused only by a listed fault needs no fix; every
+other finding on that element does. A fault you did not list is a mismatch to fix.
+
+## 2. Run the tool
 
 The boxes below are an example; measure each box on your own concept picture.
 
@@ -30,14 +64,15 @@ input. Boxes are `name=x0,y0,x1,y1` in concept pixels (`labels`: in the captures
 scaled to the concept's width first.
 Needs python3 with numpy and Pillow.
 
-## 1. Capture fairly
+## 3. Capture fairly
 
+- Unity: capture the Game view in play mode. The tool reads any picture.
 - Capture the live screen at the concept's aspect ratio when you can (a 9:19.5 phone for a phone concept).
 - Capture it still: pause tweens and particles, or wait until the screen is idle. Only run `motion A B --expect still`
   when a capture looks mid-animation; do not double-capture every screen by default.
 - Capture each state you compare (idle, pressed, selected, placed) once and compare the same state on both sides.
 
-## 2. Layout: `screen`, never slid
+## 4. Layout and masks: `screen`, never slid
 
 - Give one `--box` per element group: the HUD, each window, the board, the tray, the bottom bar.
 - `--anchor` says where the screen grows on a taller phone: `top` for a top HUD, `bottom` for a bottom bar,
@@ -49,17 +84,16 @@ Needs python3 with numpy and Pillow.
   Below 80% fixed UI it is `STYLE_MISMATCH`: an element is missing or drawn differently. Find which with `text`,
   `edges` or `object`.
 
-## 3. Level-specific content: `--mask`
-
-Some content changes with the level or the player: board pieces, a Hard badge, coins, score, lives, level number
-and user name. Mask each with `--mask why=x0,y0,x1,y1`. The page shows masked areas in blue.
+**Level-specific content: `--mask`.** Some content changes with the level or the player: board pieces, a Hard badge,
+coins, score, lives, level number and user name. Mask each with
+`--mask why=x0,y0,x1,y1`. The page shows masked areas in blue.
 - **fixed UI** scores leave the masks out. Hold them to the concept.
 - **full** scores keep the masks in. Read them, but do not chase them.
 - A masked element still has a look. Compare it on its own with `text`, `edges` or `object`, against a concept of
   the same state (for example, a Hard level against the Hard concept). Mask only what truly varies. Never mask a
   fault away.
 
-## 4. Text style: `text`
+## 5. Text style: `text`
 
 Draw the box so its border crosses only the plate behind the text. Leave 6 px or more of plate between the letters
 and the border: ink that reaches the outer 5 px is plate art (a shine stripe, a gloss band), not letters. The tool
@@ -74,7 +108,7 @@ It reports:
 Each line says how live differs: lighter or darker (L), greyer or more saturated (C), and hue in degrees. Change
 that value in the text style or the plate art.
 
-## 5. Asset edges and cuts: `edges` and `clip`
+## 6. Asset edges and cuts: `edges` and `clip`
 
 `edges` places the live element by colour, then compares only its edges, so colour cannot hide a moved line:
 - `LINE_MISSING`, `LINE_MOVED`, `LINE_EXTRA`: one straight frame line (a pill border, a 9-slice seam) is missing,
@@ -86,7 +120,7 @@ that value in the text style or the plate art.
 `clip` reads asset files with alpha. `CLIPPED_ASSET` means visible pixels touch the file's border, so the art was
 cut when it was cropped or generated. Re-cut it from the source with transparent padding, or regenerate it.
 
-## 6. One object, per state: `object`
+## 7. One object, per state: `object`
 
 For beads, tiles, gems and pieces, compare one object at a time. Give one `--pair` per state:
 `name=CONCEPT_BOX@LIVE_BOX`. The live box only needs to be close: the tool scales it to the concept's size and
@@ -95,9 +129,12 @@ body, outer body, rim, edge. `OBJECT_RING` names the ring and the change. `HIGHL
 elsewhere. Fix the object's art or its shader, then compare every state again. Two states of one colour must
 differ the way the concept's two states differ.
 
-## 7. Stacked labels, painted numbers and a dead carousel
+## 8. Stacked labels, painted numbers and a dead carousel
 
-- On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
+- **Unity:** `text-overlap.js` reads Pixi only. List the active text components with their screen boxes through the
+  Unity CLI (`skills/unity/SKILL.md`) and remove any extra label on the same spot. Then disable those texts, capture
+  the Game view again, enable them, and use that capture as HIDDEN in the `labels` check below.
+- On every Pixi screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
   - `stacked`: two visible Pixi texts on one spot. Remove the extra label (a deliberate shadow copy is fine).
   - `onArt`: each text drawn on textured art (a sprite or 9-slice), with the art's name and the text's `box` in
     screenshot pixels. A number painted into art has no text node, so an empty `stacked` list never clears it.
@@ -111,7 +148,14 @@ differ the way the concept's two states differ.
 - **A carousel or a scrolling row** must move. When a screen has a carousel, capture it before and 500 ms after a real
   swipe and run `motion BEFORE AFTER --box ... --expect moving`. `STATIC` means the swipe did nothing.
 
-## 8. Done means
+## 9. Done means
+
+Every part in the section 1 table was compared zoomed on each screen that shows it: `edges --zoom 4` for buttons,
+panels, the bottom menu and ribbons, `text --zoom 4` for letters, `object` for icons and coins.
+- **Box each corner, curve and ribbon fold alone too, with `--zoom 8`.** A box around the whole button passes a wrong
+  corner radius, because the straight sides outweigh the corners.
+- Open each page. Look at shine, corners, frame, curve, folds and letter shape. The numbers can pass while the
+  drawing style is wrong.
 
 Run one focused pass per concept-backed screen: fix every `LAYOUT_SHIFT` and `STYLE_MISMATCH` on fixed UI (plus any
 `text`, `edges`/`clip`, or `object` finding), and re-verify only the screens you changed. Do not run repeated full

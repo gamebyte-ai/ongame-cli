@@ -224,3 +224,18 @@ ImageDraw.Draw(im).rectangle((${x}, 20, ${x} + 40, 60), fill=(255, 255, 255, 255
   const c = diff('clip', at('pal-cut.png'));
   assert.match(c.stdout, /CLIPPED_ASSET: .*pal-cut\.png .* right border/, c.stdout + c.stderr);
 });
+
+// The step runs by itself only when each place that builds or checks a screen names it.
+test('the asset, code, polish, Unity and verify steps and /make-game all send the agent here', () => {
+  const root = path.resolve(DIR, '../..');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  for (const f of ['commands/make-game.md', 'skills/phases/assets/SKILL.md', 'skills/phases/code/SKILL.md',
+    'skills/phases/polish/SKILL.md', 'skills/unity/SKILL.md']) {
+    assert.ok(read(f).includes('skills/concept-diff/SKILL.md'), f);
+  }
+  assert.ok(read('skills/game-verify/SKILL.md').includes('../concept-diff/SKILL.md'));
+  // The phases name these two sections.
+  const skill = read('skills/concept-diff/SKILL.md');
+  assert.match(skill, /^## 1\. Measure the parts before you build them$/m);
+  assert.ok(skill.includes('under "UI parts"') && read('skills/phases/code/SKILL.md').includes('Read "UI parts"'));
+});

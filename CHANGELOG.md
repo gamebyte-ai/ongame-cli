@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.179 — 2026-12-30
+
+- **Every screen is matched to the approved concept as a standard step (`skills/concept-diff`):** onGame now measures
+  the concept's buttons, panels, bottom menu, ribbons, letters, icons and coins before it builds the UI kit. It then
+  compares each built screen on zoomed parts and fixes what differs, for web and Unity games. You do not have to ask.
+  It lists what the concept draws wrong and skips it. The concept's own letters now come before the default font.
+
 ## 1.7.178 — 2026-12-30
 
 - **New games pick mechanics that make them fun (`skills/game-design/mechanics.md`):** a short menu of 15 mechanics, such
