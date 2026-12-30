@@ -359,9 +359,9 @@ List `skills/strategy/genres/` and `skills/strategy/studios/`, read every file w
 reference it names, and always read `skills/strategy/principles.md`. Decide each lesson for this game (apply,
 adapt or not used, with where or why) and write the table to `docs/STRATEGY.md` before `docs/GAME_DESIGN.md`.
 **Ad, pack and coin numbers belong to a genre:** name the genre in `docs/STRATEGY.md` from the design, never from the
-title, and set it as `genre` in the `skills/game-services` config. Never use another genre's numbers. Its row is
-in `skills/game-services/references/ad-rules.md` section 1a. A genre without numbers there gets no forced ads: research
-similar games and propose numbers to the user.
+title, and set it as `genre` in the `skills/game-services` config. Never use another genre's numbers. The table in
+`skills/game-services/references/ad-rules.md` section 1 names the numbers each genre starts with. A genre without numbers
+there gets no forced ads: research similar games and propose numbers to the user.
 The user's request wins over any lesson. Carry `docs/STRATEGY.md` into later work and re-runs. Where those
 files are not on disk, apply the same five lessons: a purchase needs a loss to restore (a fail state); new
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal

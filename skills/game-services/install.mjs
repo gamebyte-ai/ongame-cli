@@ -364,8 +364,8 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       const how = `(${missing.join(', ')}; references/ad-rules.md section 1)`;
       // A game from before genres runs on the puzzle numbers.
       if (!before && !isPuzzle) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
-      // Its genre had no row when it was installed, so it shows no forced ads.
-      if (before === settings.genre && hasRow && !new RegExp(`^  '?${before}'?: `, 'm').test(read(safePath(root, SHARED[3]))?.toString() ?? '')) {
+      // Its genre had no row when it was installed, so it shows no forced ads. Its genre may have changed since.
+      if (before && hasRow && !new RegExp(`^  '?${before}'?: `, 'm').test(read(safePath(root, SHARED[3]))?.toString() ?? '')) {
         throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
       }
     }

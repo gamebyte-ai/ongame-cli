@@ -49,9 +49,9 @@ test('an install names its genre, and a missing number comes with a note', () =>
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
   assert.throws(() => install(root, { ...settings, genre: 'My Shooter' }, ['ads']), /genre must be a lowercase name/);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
+  assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
   assert.match(install(root, { ...settings, genre: 'racing' }, ['ads']).note, /racing has no researched .* no forced ads/);
   assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "racing"/);
-  assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
 }));
 
 test('an upgrade never takes the ads of a game from before genres away unseen', () => fixture(({ root, settings }) => {
@@ -87,7 +87,10 @@ test('an upgrade never starts forced ads in a game whose genre had no row before
   assert.notEqual(old, now);
   writeFileSync(join(root, path), old);
   writeFileSync(join(root, '.ongame/services.json'), read(root, '.ongame/services.json').replace(sha256(now), sha256(old)));
-  assert.throws(() => install(root, shooter, ['ads']), /shows no forced ads and its genre has numbers now/);
+  // The same genre, and a genre the game changed to.
+  for (const genre of ['shooter', 'destruction', 'puzzle']) {
+    assert.throws(() => install(root, { ...settings, genre }, ['ads']), /shows no forced ads and its genre has numbers now/, genre);
+  }
   assert.equal(read(root, path), old);
   assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
 }));

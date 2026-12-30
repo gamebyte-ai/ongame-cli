@@ -29,7 +29,7 @@ For a genre without numbers to start with, never copy another genre's numbers. D
 
 A game installed before `genre` existed keeps its puzzle numbers until you install again. If it is not a puzzle game,
 the installer stops and asks for its numbers, so an upgrade never changes its ads unseen.
-It stops too when a game shows no forced ads and its genre has gained numbers since. A game already live keeps what it has.
+It stops too when a game shows no forced ads and its genre, the same or a new one, has numbers now. A game already live keeps what it has.
 
 ### 1a. Numbers per genre
 
