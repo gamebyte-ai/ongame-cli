@@ -23,7 +23,6 @@ import { confirmTest, isNativePlatform, type TestConfirmation } from './ongame-s
 import {
   BUILT_IN_NO_ADS_ENTITLEMENTS,
   DAY_MS,
-  DEFAULT_STARTER_LIMITS,
   DEVICE_ID,
   MAX_STARTER_SCALE,
   MAX_STARTER_VALUE,
@@ -38,7 +37,7 @@ import {
   dotProduct,
   formatCohortKey,
   isPostAdQuitOutcome,
-  resolveInterstitialRules,
+  resolveGenreNumbers,
   resolveStarterPolicy,
   round4,
   sigmoid,
@@ -116,12 +115,12 @@ export interface AdsMonetizationConfig {
   /** `standard`: the starter rules and the fixed ad spacing decide, the same for every player.
    * `adaptive` (default): the learned policy decides per player and may move the starter numbers per player. */
   mode?: MonetizationMode;
-  /** The game's starter rules. A number left out keeps its default. */
+  /** The game's starter rules. A number left out comes from the game's genre. */
   starter?: Partial<StarterPolicy>;
-  /** The game's interstitial rules. A value left out keeps the studio base. No policy can lift them. */
+  /** The game's interstitial rules. A value left out comes from the game's genre. No policy can lift them. */
   interstitial?: Partial<InterstitialRules>;
   /** Adaptive mode: the lowest and highest number one player may get. The two interstitial numbers left out keep the
-   * studio limits (15 to 40), moved out to hold the game's own number. Another number left out has no limit. */
+   * genre's limits (puzzle: 15 to 40), moved out to hold the game's own number. Another number left out has no limit. */
   starterLimits?: { min?: Partial<StarterPolicy>; max?: Partial<StarterPolicy> };
   platform?: PlatformKind;
   country?: string;
@@ -143,6 +142,9 @@ export interface AdsMonetizationConfig {
 
 export interface AdsConfig {
   gameId: string;
+  /** Picks the ad numbers (`GENRE_NUMBERS`). A genre without researched numbers shows no forced ad.
+   * Missing only in a config from before genres, which keeps the numbers it had. */
+  genre?: string;
   storageNamespace: string;
   mode: string;
   ads: {
@@ -487,17 +489,16 @@ export function createAdaptiveMonetization(
   const random = options.random ?? Math.random;
   const monCfg = settings.monetization ?? {};
   const mode: MonetizationMode = monCfg.mode === 'standard' ? 'standard' : 'adaptive';
-  const starter = resolveStarterPolicy(monCfg.starter);
-  const interstitialRules = resolveInterstitialRules(monCfg.interstitial);
+  const { starter, starterLimits, interstitial: interstitialRules, forcedAds, noAdsOffer } =
+    resolveGenreNumbers(settings.genre, monCfg.starter, monCfg.interstitial);
   const starterLimit = (all: number, side: 'min' | 'max'): StarterPolicy => {
-    const studio = DEFAULT_STARTER_LIMITS[side];
-    const levels = Math[side](studio.interstitialFreeLevels, starter.interstitialFreeLevels);
-    const minutes = Math[side](studio.interstitialFreeMinutes, starter.interstitialFreeMinutes);
+    // A genre without a row has no limits of its own: the game's numbers are the limits.
+    const genre = starterLimits?.[side] ?? starter;
     return resolveStarterPolicy(monCfg.starterLimits?.[side], {
       adFreeLevels: all,
       noAdsOfferFreeLevels: all,
-      interstitialFreeLevels: levels,
-      interstitialFreeMinutes: minutes,
+      interstitialFreeLevels: Math[side](genre.interstitialFreeLevels ?? all, starter.interstitialFreeLevels),
+      interstitialFreeMinutes: Math[side](genre.interstitialFreeMinutes ?? all, starter.interstitialFreeMinutes),
     });
   };
   const starterMin = starterLimit(0, 'min');
@@ -552,6 +553,7 @@ export function createAdaptiveMonetization(
       rewardedFirstLevel: settings.ads.firstLevel,
       rewardedPlacements: settings.ads.placements ?? {},
       rewardedDailyCap: settings.ads.dailyCap,
+      gapMs: interstitialRules.gapMs,
     });
     if (monCfg.initialPolicy) {
       const check = validateMonetizationPolicy(monCfg.initialPolicy, ownerBounds);
@@ -746,9 +748,10 @@ export function createAdaptiveMonetization(
       countPlayTime(state) < own.interstitialFreeMinutes * 60_000;
   }
 
-  /** An owner has nothing to buy, and a starter rule keeps the offer back for a new player. */
+  /** An owner has nothing to buy, and a starter rule keeps the offer back for a new player. A genre without the
+   * owner's number shows no offer: no policy, limit or player factor can lift that. */
   function noAdsOffersHidden(state: StoredMonetizationState, own: StarterPolicy): boolean {
-    return hasNoAds() || withinStarterLevels(state, own.noAdsOfferFreeLevels);
+    return hasNoAds() || !noAdsOffer || withinStarterLevels(state, own.noAdsOfferFreeLevels);
   }
 
   /** The game's starter numbers times one player's factor, inside the game's limits. A rule the game turned off stays off. */
@@ -1268,8 +1271,9 @@ export function createAdaptiveMonetization(
     const owner = hasNoAds();
     const adBlock: GuardrailBlockReason | undefined = owner ? 'no_ads' : starterAdFree ? 'starter_ad_free' : undefined;
     const rewardedBlock = owner && noAdsRewarded !== 'none' ? undefined : adBlock;
-    // The rule that keeps interstitials off. No Ads stops interstitials under every setting.
-    const ruleBlock: GuardrailBlockReason | undefined = adBlock ?? (interstitialFree(state, own) ? 'starter_interstitial' : undefined);
+    // The rule that keeps interstitials off. No Ads stops interstitials under every setting, and so does a genre
+    // without a full set of numbers: no policy, limit or player factor can lift that.
+    const ruleBlock: GuardrailBlockReason | undefined = adBlock ?? (!forcedAds || interstitialFree(state, own) ? 'starter_interstitial' : undefined);
     return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock, rewardedBlock };
   }
 
@@ -2189,6 +2193,9 @@ export function createAdaptiveMonetization(
     const { policy } = ctx;
     return {
       mode,
+      genre: settings.genre,
+      /** False: this genre has no researched numbers and the owner set none, so no interstitial ever shows. */
+      forcedAds,
       policyId: policy.policyId,
       policyRevision: policy.revision,
       policySource: policy.source,
@@ -2211,7 +2218,7 @@ export function createAdaptiveMonetization(
       interstitial: {
         cooldownMs: ctx.cooldownMs,
         allowedByModel: ctx.allowedByModel,
-        /** Set while No Ads or a starter rule keeps interstitials off. */
+        /** Set while No Ads, a starter rule or a genre without its numbers keeps interstitials off. */
         ...(ctx.ruleBlock ? { blockedBy: ctx.ruleBlock } : {}),
         shownToday: state.interstitialCountToday,
         shownTotal: state.totalInterstitials,
