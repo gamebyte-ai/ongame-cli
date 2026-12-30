@@ -1,11 +1,17 @@
 # Changelog
 
-## 1.7.181 — 2026-12-30
+## 1.7.182 — 2026-12-30
 
 - **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
   conquest games now start with the first forced ad and the gap that fit their genre. The guide also lists what similar
   games do for 15 genres, puzzle kinds included, with prices and the number of games behind each range. A number that is
   not known stays open, and the agent proposes one to you. Games already installed keep the ads they have.
+
+## 1.7.181 — 2026-12-30
+
+- **Three new realistic ground surfaces (`skills/caldera`):** pebbles in sand, dry cracked mud and dark cracked rock for
+  3D games. They repeat without an edge, and each seed gives a new variation. The 120 older surfaces look the same and
+  grow 15 to 20% faster.
 
 ## 1.7.180 — 2026-12-30
 
