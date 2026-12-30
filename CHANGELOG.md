@@ -4,7 +4,7 @@
 
 - **Three new realistic ground surfaces (`skills/caldera`):** pebbles in sand, dry cracked mud and dark cracked rock for
   3D games. They repeat without an edge, and each seed gives a new variation. The 120 older surfaces look the same and
-  grow about 20% faster.
+  grow 15 to 20% faster.
 
 ## 1.7.180 — 2026-12-30
 
