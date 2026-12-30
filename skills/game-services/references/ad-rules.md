@@ -5,9 +5,30 @@ Do the steps in order. The package shows no real ad and takes no real payment. T
 
 ## 1. Set the rules in the game's services config
 
-The studio base, which a game gets without any setting. Change a number only when the game needs it.
+**First set `genre`, from the game's design and never from its title.** The numbers belong to the genre:
+
+| `genre` | What the game gets |
+|---|---|
+| `puzzle` | The puzzle numbers below, without any other setting. Change one only when the game needs it |
+| Any other | No interstitial and no No Ads offer, until the owner's numbers are in the config |
+
+For a genre without researched numbers, never copy the puzzle numbers. Do this:
+
+1. Study similar games of the genre: minutes of one run, first forced ad, gap, wins or runs between two ads, daily
+   limit, rewarded ads and packs with the point each opens, and the minutes of play behind each coin pack.
+2. Propose the numbers to the owner, each with its source. Until the owner agrees, ship without them.
+3. Write the agreed numbers in the config. Forced ads open only when all six are there:
+   `starter.interstitialFreeLevels`, `starter.interstitialFreeMinutes`, `interstitial.sessionFreeWins`,
+   `interstitial.winsBetween`, `interstitial.maxPerDay` and `interstitial.gapMs`.
+   Set `starter.noAdsOfferFreeLevels` to open the No Ads offer.
+
+A game installed before `genre` existed keeps its puzzle numbers until you install again. If it is not a puzzle game,
+the installer stops and asks for its numbers, so an upgrade never changes its ads unseen.
+
+The puzzle numbers:
 
 ```json
+"genre": "puzzle",
 "monetization": {
   "mode": "adaptive",
   "starter": {
@@ -19,7 +40,7 @@ The studio base, which a game gets without any setting. Change a number only whe
 }
 ```
 
-| Starter rule | What the player gets | Left out |
+| Starter rule | What the player gets | Left out, puzzle |
 |---|---|---|
 | `adFreeLevels` | No ad of any kind up to this level, rewarded ads included | 0 |
 | `noAdsOfferFreeLevels` | The shop shows no offer that contains No Ads up to this level | 10 |
@@ -38,7 +59,7 @@ The studio base, which a game gets without any setting. Change a number only whe
 | `adaptive` (default) | Each player gets the 4 numbers times a factor from 0.25 to 4, and a gap of their own. |
 
 In `adaptive` mode, `starterLimits.min` and `starterLimits.max` take the same 4 fields.
-They bound what one player can get. Left out, the two interstitial numbers stay between 15 and 40. A rule set to 0 stays off for every player.
+They bound what one player can get. Left out, a puzzle game's two interstitial numbers stay between 15 and 40, and another genre's stay at the game's own numbers. A rule set to 0 stays off for every player.
 One group of players always keeps the game's own numbers, as a comparison.
 
 A player who behaves like No Ads buyers gets the No Ads offer earlier.
@@ -47,7 +68,7 @@ The server sends that player a `guardrails.noAdsFirstLevel` below your first lev
 
 `monetization.interstitial` holds the game's own interstitial rules. They hold in both modes and no policy can lift them.
 
-| Rule | What the player gets | Left out |
+| Rule | What the player gets | Left out, puzzle |
 |---|---|---|
 | `firstSessionFree` | No interstitial in the first session. A return after 30 minutes away is a new session | `true` |
 | `sessionFreeWins` | None after the first wins of a session | 2 |
@@ -55,6 +76,7 @@ The server sends that player a `guardrails.noAdsFirstLevel` below your first lev
 | `maxPerDay` | At most this many per UTC day. `null` = no limit | 8 |
 | `afterWinOnly` | Only after a level the player won | `true` |
 | `payersFree` | None for a player who paid real money | `true` |
+| `gapMs` | Milliseconds since the last ad, rewarded included, as `{ min, base, max }`. `adaptive` mode moves one player between `min` and `max` | 120000, 180000, 300000 |
 
 In `adaptive` mode the wins move with the player's own gap: a gap 1.5 times the base asks 1.5 times the wins.
 The rules count wins from `recordLevelAttempt`, so call it before `showInterstitial`. Without it no interstitial shows.
@@ -230,6 +252,7 @@ Use it for a developer panel.
 | Field | Meaning |
 |---|---|
 | `mode`, `policyId`, `policyRevision`, `policySource` | The mode and the rules in use |
+| `genre`, `forcedAds` | The game's genre. `forcedAds` is `false` when the genre has no researched numbers and the owner set none |
 | `applied` | `false` while the rules only observe. Their decisions are logged and the game's own rules apply. The view then shows the game's own gap, daily cap and rewarded level |
 | `treatment`, `armId` | `holdout` keeps the game's own rules, `explore` tries a variant, `exploit` gets the learned rules |
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |

@@ -5,6 +5,17 @@ description: Install shared fake store, rewarded ads, analytics, wallet (coins, 
 
 # Game services
 
+**Ad, pack and coin numbers belong to a genre. Never give a game another genre's numbers.**
+
+- Set `genre` in the services config from the game's design (`docs/GAME_DESIGN.md`): what the player does and how
+  long one run lasts. Never take it from words in the title. The installer stops without it.
+- `GENRE_NUMBERS` in `monetization/policy-schema.ts` holds one row per researched genre, with its source and date.
+  Today that is `puzzle` only.
+- A genre without a row gets no forced ads and no ready numbers. Research how similar games of that genre do it,
+  then propose numbers to the owner (`references/ad-rules.md` section 1). Never fill the gap with puzzle numbers.
+- A coin pack shows a fixed amount: 500, 1,000 or 2,500 coins. The minutes of play behind it follow the genre, and
+  the player never sees them.
+
 Use this for an existing web TypeScript game with `src/`. Native-only engines need their own adapter.
 The packages are source modules, with no dependency install or network call. Store and ads are test-only;
 there is no live switch. Native Capacitor shells and `MODE=store` builds refuse fake purchases and rewards.
@@ -22,7 +33,7 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
    General-audience games need their existing JSON `window.__ONGAME_TELEMETRY__` assignment in `index.html`.
    Preserve the whole snippet, tenant/key and gameId. Children's games must have no telemetry injection.
    Keep the saved opt-out applied before the first boot await. Never change audience to bypass a check.
-4. Copy `config.example.json` outside the managed source, substitute the game's identities and catalog, and
+4. Copy `config.example.json` outside the managed source, set `genre`, substitute the game's identities and catalog, and
    choose ad gates appropriate to its gameplay. For every existing seam being replaced, add its exact current
    SHA-256 to `replace`, for example `"src/purchases.ts": "<64 hex digits>"`. Read and migrate custom behavior
    before acknowledging that hash. The installer refuses unacknowledged files and later managed edits.
@@ -112,22 +123,22 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
   id to the events beside the install id; the package reads no id from the device itself. Pass the placement to `rewardedReady(placement)` and `watchRewardedReady(onChange, placement)`; a
   placement not in `placements` uses `firstLevel`.
 
-## Cube Land ad rules: the studio standard
+## Puzzle ad rules
 
-Every game uses Cube Land's rules (`com.rotatelab.cubeblast` 0.6.7), unless the user sets others (Can, request
-695092). `config.example.json` holds them. Source: the Cube Land teardown's ads config.
+Only a game with `"genre": "puzzle"` uses these rules, unless the user sets others. For its rewarded ads, write
+`"placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 }` in the config's `ads` block.
 
 | ad | rule |
 |---|---|
 | x2 coins on the win card (`double`) | Not on levels 1-10. Offered from level 11, while a rewarded ad is ready. |
 | Rewarded for lives, boosters and the continue | From level 1. No cooldown between them. |
 | Daily cap on rewarded ads | From level 54: at most 5 a day, counted per UTC day. Before level 54: no cap. |
-| Interstitial | The studio base below, not Cube Land's own timing. Never with No Ads. |
+| Interstitial | The puzzle rules below. Never with No Ads. |
 | Banner | None. |
 
-### Interstitials: the studio base
+### Interstitials in a puzzle game
 
-A game that sets nothing gets these rules. They are built into `src/ads.ts` (rules name `v2-baseline`), so no game copies the numbers.
+A puzzle game that sets nothing gets these rules. They are built into `src/ads.ts` (rules name `v2-baseline`), so no game copies the numbers.
 
 | rule | base | adaptive mode, per player |
 |---|---|---|
@@ -140,7 +151,9 @@ A game that sets nothing gets these rules. They are built into `src/ads.ts` (rul
 | Where | Only after a win | Fixed |
 | A player who paid real money | None | Fixed |
 
-Set `monetization.starter` or `monetization.interstitial` only when the game needs other numbers.
+Set `monetization.starter` or `monetization.interstitial` only when a puzzle game needs other numbers.
+
+### Rewarded and interstitial calls, in every genre
 
 - The x2 button says **"CLAIM 2X"** beside the video icon (`skills/game-design/ui-ux-standards.md` section 10) and doubles only that level's coin reward. Hide it while no ad is ready.
 - Hide each rewarded button while `rewardedReady(placement)` is false.

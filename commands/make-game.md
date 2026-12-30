@@ -358,6 +358,9 @@ launch ads, follows `skills/strategy/SKILL.md` first. It is on by default, not a
 List `skills/strategy/genres/` and `skills/strategy/studios/`, read every file whose `match` fits the game or a
 reference it names, and always read `skills/strategy/principles.md`. Decide each lesson for this game (apply,
 adapt or not used, with where or why) and write the table to `docs/STRATEGY.md` before `docs/GAME_DESIGN.md`.
+**Ad, pack and coin numbers belong to a genre:** name the genre in `docs/STRATEGY.md` from the design, never from the
+title, and set it as `genre` in the `skills/game-services` config. Never use another genre's numbers. A genre without
+researched numbers gets no forced ads: research similar games and propose numbers to the user.
 The user's request wins over any lesson. Carry `docs/STRATEGY.md` into later work and re-runs. Where those
 files are not on disk, apply the same five lessons: a purchase needs a loss to restore (a fail state); new
 mechanics on a schedule carry retention; no interstitials and no feature clutter in the first levels; reveal
@@ -448,7 +451,7 @@ the win celebration at its peak and look at the frame before calling it done. Wh
 `pattern:celebration-and-reward-art` has the layers and checks.
 Light rays behind the end card fade from bright at the centre to transparent at the edge: fill them with one radial gradient centred on the rays, never one flat colour. The polish phase's Sub-phase 8 has the code. Every earned star and coin on the end card sparkles at random with
 `StudioRewardSparkle` (`skills/studio-effects/SKILL.md`), never a static glint. The win card's "CLAIM 2X" ad button follows
-the Cube Land ad rules in `skills/game-services/SKILL.md`: not before level 11.
+the ad rules of the game's genre in `skills/game-services/SKILL.md`: in a puzzle game, not before level 11.
 
 **Keep an unrelated local edit local.** When changing an existing web game without publishing or enabling analytics,
 use this exception only for the standard `src/`, `index.html` and `dist/index.html` project layout.

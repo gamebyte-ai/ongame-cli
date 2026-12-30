@@ -669,6 +669,7 @@ test('install.mjs CLI all does not auto-install attribution on an unrelated game
       gameId: 'attr-install-test',
       storageNamespace: 'attr-install-ns',
       mode: 'fake',
+      genre: 'puzzle',
       products: [{ id: 'pack', title: 'Pack', kind: 'consumable' }],
       ads: { firstLevel: 1, cooldownMs: 0 },
     }));

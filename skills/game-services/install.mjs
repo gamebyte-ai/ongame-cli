@@ -17,6 +17,8 @@ const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts
 // The game owns the published config file after its first copy, so the manifest never hashes it.
 const CONFIG_SEED = 'public/ongame-config.json';
 const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST, CONFIG_SEED]);
+// The genres with a row in GENRE_NUMBERS (monetization/policy-schema.ts). The install test keeps the two equal.
+export const RESEARCHED_GENRES = ['puzzle'];
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
 const read = file => existsSync(file) ? readFileSync(file) : null;
 const hash = value => value === null ? null : sha256(value);
@@ -126,7 +128,7 @@ const INTERSTITIAL_FLAGS = ['firstSessionFree', 'afterWinOnly', 'payersFree'];
 
 const whole = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
-/** The game's own interstitial rules. A key left out keeps the studio base (monetization/policy-schema.ts). */
+/** The game's own interstitial rules. A key left out comes from the game's genre (monetization/policy-schema.ts). */
 function validateInterstitial(rules) {
   const ok = {
     ...Object.fromEntries(INTERSTITIAL_FLAGS.map(flag => [flag, v => typeof v === 'boolean'])),
@@ -135,6 +137,8 @@ function validateInterstitial(rules) {
     winsBetween: v => Array.isArray(v) && v.length <= 20 && v.every((step, i) => isPlainObject(step)
       && Object.keys(step).sort().join() === 'fromLevel,wins' && whole(step.fromLevel, 1, 100000) && whole(step.wins, 1, 1000)
       && (i === 0 || step.fromLevel > v[i - 1].fromLevel)),
+    gapMs: v => isPlainObject(v) && Object.keys(v).sort().join() === 'base,max,min' && whole(v.min, 5000, 3600000)
+      && whole(v.base, v.min, 3600000) && whole(v.max, v.base, 3600000),
   };
   if (!isPlainObject(rules)) throw Error('monetization.interstitial must be an object');
   for (const [key, value] of Object.entries(rules)) {
@@ -200,6 +204,12 @@ function validateMonetization(mon) {
   return out;
 }
 
+/** A genre without researched numbers shows forced ads only when the owner set every one of these. */
+function missingForcedAdNumbers({ starter = {}, interstitial = {} } = {}) {
+  return [...['interstitialFreeLevels', 'interstitialFreeMinutes'].filter(key => starter[key] === undefined).map(key => `starter.${key}`),
+    ...['sessionFreeWins', 'winsBetween', 'maxPerDay', 'gapMs'].filter(key => interstitial[key] === undefined).map(key => `interstitial.${key}`)];
+}
+
 function validateConfig(config) {
   if (!config || config.mode !== 'fake') throw Error('mode must be fake; this installer cannot enable real ads or purchases');
   for (const key of ['gameId', 'storageNamespace']) {
@@ -234,9 +244,10 @@ function validateConfig(config) {
   const url = remote.url ?? 'ongame-config.json';
   const timeoutMs = remote.timeoutMs ?? 1500;
   if (!isRelativeOrHttpsUrl(url) || !Number.isInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 10000) throw Error('remoteConfig needs a relative or https url and timeoutMs from 0 to 10000');
+  if (config.genre !== undefined && !(typeof config.genre === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(config.genre))) throw Error('genre must be a lowercase name, such as puzzle or shooter');
   // Keep the emitted configuration small and explicit; unknown fields never enter game code.
   const settings = {
-    gameId: config.gameId, storageNamespace: config.storageNamespace, mode: 'fake',
+    gameId: config.gameId, storageNamespace: config.storageNamespace, mode: 'fake', ...(config.genre ? { genre: config.genre } : {}),
     products: config.products.map(({ id, title, kind, entitlement }) => ({ id, title, kind, ...(entitlement ? { entitlement } : {}) })),
     ads: {
       firstLevel: config.ads.firstLevel, cooldownMs: config.ads.cooldownMs,
@@ -338,13 +349,21 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     const selected = [...new Set([...(manifest?.packages ?? []), ...packages])].sort();
     if (selected.includes('wallet') && !settings.wallet) throw Error('the wallet package needs a wallet section in the config');
     if (selected.includes('liveops') && (!settings.liveops || !selected.includes('wallet'))) throw Error('the liveops package needs a liveops section and the wallet package');
+    const usesConfig = selected.some(p => p !== 'analytics' && p !== 'crashlytics' && p !== 'attribution');
+    if (usesConfig && !settings.genre) throw Error("set genre in the config from the game's design, such as puzzle or shooter: ad, pack and coin numbers belong to a genre");
+    const missing = !selected.includes('ads') || RESEARCHED_GENRES.includes(settings.genre) ? [] : missingForcedAdNumbers(settings.monetization);
+    // An installed game from before genres runs on the puzzle numbers. Never take its ads away without the owner's word.
+    if (missing.length && manifest?.packages.includes('ads') && !/^  "genre": /m.test(read(safePath(root, SHARED[0]))?.toString() ?? '') && settings.monetization?.starter?.interstitialFreeLevels !== 100000) {
+      throw Error(`this game already shows ads: to keep them, write its current numbers in monetization (${missing.join(', ')}; references/ad-rules.md section 1), or set starter.interstitialFreeLevels to 100000 for no forced ads`);
+    }
+    const note = usesConfig && !RESEARCHED_GENRES.includes(settings.genre) ? { note: `${settings.genre} has no researched ad, pack or coin numbers${missing.length ? ', so this game shows no forced ads' : ''}. Research the genre and propose numbers to the owner (references/ad-rules.md section 1).` } : {};
     checkIdentity(root, settings, selected.includes('analytics'));
     const files = new Map();
     for (const p of selected) files.set(ENTRIES[p], readFileSync(join(ROOT, 'packages', p, 'index.ts')));
     const generated = '// Generated by game-services. Edit the installer config, then run it again.\n';
     const { defaults, ...shared } = settings;
-    if (selected.some(p => p !== 'analytics' && p !== 'crashlytics' && p !== 'attribution')) {
-      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; playerProfile?: unknown; monetization?: { mode?: \'standard\' | \'adaptive\'; starter?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number }; starterLimits?: { min?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number }; max?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number } }; interstitial?: { firstSessionFree?: boolean; sessionFreeWins?: number; winsBetween?: { fromLevel: number; wins: number }[]; maxPerDay?: number | null; afterWinOnly?: boolean; payersFree?: boolean }; platform?: \'web\' | \'ios\' | \'android\' | \'unity\'; policyEndpoint?: string; appVersion?: string; noAdsEntitlements?: string[]; noAdsRewarded?: \'none\' | \'free\' | \'watch\'; noAdsFreeDailyLimit?: number }; remoteConfig: { url: string; timeoutMs: number }; liveops?: unknown } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
+    if (usesConfig) {
+      files.set(SHARED[0], Buffer.from(generated + 'const config: { gameId: string; storageNamespace: string; mode: string; genre?: string; products: { id: string; title: string; kind: \'consumable\' | \'entitlement\'; entitlement?: string }[]; ads: { firstLevel: number; cooldownMs: number; placements?: Record<string, number>; dailyCap?: { count: number; fromLevel: number } }; wallet?: { currencies: { id: string; start: number }[]; items: { id: string; start: number }[]; lives?: { max: number; refillMs: number } }; playerProfile?: unknown; monetization?: { mode?: \'standard\' | \'adaptive\'; starter?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number }; starterLimits?: { min?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number }; max?: { adFreeLevels?: number; noAdsOfferFreeLevels?: number; interstitialFreeLevels?: number; interstitialFreeMinutes?: number } }; interstitial?: { firstSessionFree?: boolean; sessionFreeWins?: number; winsBetween?: { fromLevel: number; wins: number }[]; maxPerDay?: number | null; afterWinOnly?: boolean; payersFree?: boolean; gapMs?: { min: number; base: number; max: number } }; platform?: \'web\' | \'ios\' | \'android\' | \'unity\'; policyEndpoint?: string; appVersion?: string; noAdsEntitlements?: string[]; noAdsRewarded?: \'none\' | \'free\' | \'watch\'; noAdsFreeDailyLimit?: number }; remoteConfig: { url: string; timeoutMs: number }; liveops?: unknown } = ' + JSON.stringify(shared, null, 2) + ';\nexport default config;\n'));
     }
     if (selected.some(p => p === 'store' || p === 'ads')) files.set(SHARED[1], readFileSync(join(ROOT, 'confirm.ts')));
     if (selected.includes('remote-config')) files.set(SHARED[2], Buffer.from(generated + 'const defaults = ' + JSON.stringify(defaults, null, 2) + ';\nexport default defaults;\n'));
@@ -369,7 +388,7 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     });
     if (!changes.length) {
       if (selected.includes('analytics')) verifyPrivacy(root);
-      return { changed: false, packages: selected };
+      return { changed: false, packages: selected, ...note };
     }
     writeFileSync(safePath(root, JOURNAL), serialize({ version: VERSION, changes }), { flag: 'wx' });
     try {
@@ -384,7 +403,7 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       catch (recovery) { throw Error(`${error.message}; rollback incomplete: ${recovery.message}; journal retained for --rollback`); }
       throw error;
     }
-    return { changed: true, packages: selected, files: changes.map(c => c.path) };
+    return { changed: true, packages: selected, files: changes.map(c => c.path), ...note };
   } finally { rmdirSync(lock); }
 }
 

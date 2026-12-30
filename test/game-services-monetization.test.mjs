@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { install } from '../skills/game-services/install.mjs';
 
-/** Early ads and no win counting, for the tests of the policy machinery. The studio base has tests of its own below. */
+/** Early ads and no win counting, for the tests of the policy machinery. The puzzle rules have tests of its own below. */
 const openRules = {
   starter: { adFreeLevels: 0, noAdsOfferFreeLevels: 0, interstitialFreeLevels: 4, interstitialFreeMinutes: 0 },
   starterLimits: { min: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 }, max: { interstitialFreeLevels: 100000, interstitialFreeMinutes: 100000 } },
@@ -403,6 +403,7 @@ test('installer ships monetization-schema with ads and refuses secrets or unsafe
     await writeFile(join(root, 'index.html'), '<title>Game</title>\n');
     const cfg = {
       ...baseConfig,
+      genre: 'puzzle',
       monetization: {
         mode: 'standard',
         starter: { adFreeLevels: 2, interstitialFreeLevels: 6, interstitialFreeMinutes: 1.5 },
@@ -1417,13 +1418,13 @@ test('a policy shipped with the game that only watches keeps the plain ad gap', 
   assert.notEqual(gap('active'), base.pacing.baseInterstitialCooldownMs);
 });
 
-/** One player on the studio base, winning a level every `levelMs`. `random` 0 = comparison group, 0.5 = learned group. */
-function basePlayer({ random = 0, levelMs = 75_000, level = 0, playedMin = 0, monetization = {}, policy, bridge = {} } = {}) {
+/** One player on the puzzle rules, winning a level every `levelMs`. `random` 0 = comparison group, 0.5 = learned group. */
+function basePlayer({ genre = 'puzzle', random = 0, levelMs = 75_000, level = 0, playedMin = 0, monetization = {}, policy, bridge = {} } = {}) {
   const clock = { nowMs: 1_700_050_000_000 };
   const shown = [];
   const storage = memoryStorage();
   const start = () => {
-    const runtime = mods.ads.createFakeAds({ ...baseConfig, monetization }, {
+    const runtime = mods.ads.createFakeAds({ ...baseConfig, genre, monetization }, {
       storage, now: () => clock.nowMs, random: () => random,
       monetization: { country: 'US', platform: 'android' },
       adBridge: { ...adBridgeWith(async () => { shown.push(player.level); return { shown: true, revenueUsd: 0, revenueSource: 'real' }; }), ...bridge },
@@ -1451,7 +1452,51 @@ function basePlayer({ random = 0, levelMs = 75_000, level = 0, playedMin = 0, mo
   return player;
 }
 
-test('studio base: no interstitial in the first session, through level 25 or before 25 minutes of play', async () => {
+test('a shooter without numbers shows no forced ad, and a puzzle game behaves as before genres', async () => {
+  const play = async (options) => {
+    const p = basePlayer({ level: 210, playedMin: 60, ...options });
+    await p.wins(1);
+    p.session();
+    await p.wins(30);
+    return p;
+  };
+  const rules = (p) => { const { genre, ...view } = p.runtime.monetization.getRulesView(); return view; };
+  for (const random of [0, 0.5]) {
+    const [puzzle, before] = [await play({ random }), await play({ random, genre: undefined })];
+    assert.ok(puzzle.shown.length > 1);
+    assert.deepEqual(puzzle.shown, before.shown);
+    assert.deepEqual(rules(puzzle), rules(before));
+
+    const shooter = await play({ random, genre: 'shooter' });
+    assert.deepEqual(shooter.shown, []);
+    assert.equal(shooter.blocked(), 'starter_interstitial');
+    assert.deepEqual([rules(shooter).forcedAds, rules(shooter).shop.noAdsOffersHidden], [false, true]);
+  }
+});
+
+test('a genre without researched numbers shows forced ads only on the owner\'s full set, at exactly those numbers', async () => {
+  const full = {
+    starter: { interstitialFreeLevels: 3, interstitialFreeMinutes: 0, noAdsOfferFreeLevels: 5 },
+    interstitial: { firstSessionFree: false, sessionFreeWins: 0, winsBetween: [{ fromLevel: 1, wins: 2 }], maxPerDay: null, gapMs: { min: 30_000, base: 60_000, max: 90_000 } },
+  };
+  const play = async (monetization) => {
+    const p = basePlayer({ genre: 'shooter', random: 0, monetization });
+    await p.wins(12);
+    return p;
+  };
+  const owner = await play(full);
+  assert.equal(owner.shown[0], 4);
+  assert.deepEqual([...new Set(owner.shown.slice(1).map((l, i) => l - owner.shown[i]))], [2]);
+  assert.equal(owner.runtime.monetization.getRulesView().interstitial.cooldownMs, 60_000);
+
+  const { gapMs, ...noGap } = full.interstitial;
+  const open = { min: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 }, max: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 } };
+  for (const partial of [{ ...full, interstitial: noGap }, { ...full, starter: {} }, { starterLimits: open, starter: full.starter }]) {
+    assert.deepEqual((await play(partial)).shown, []);
+  }
+});
+
+test('puzzle: no interstitial in the first session, through level 25 or before 25 minutes of play', async () => {
   const first = basePlayer();
   await first.wins(60);
   assert.deepEqual(first.shown, [], 'a first session shows none, however long');
@@ -1473,7 +1518,7 @@ test('studio base: no interstitial in the first session, through level 25 or bef
   assert.equal(fast.shown.length, 1);
 });
 
-test('studio base: one interstitial per 7, 5 and 3 wins, at most 8 a day, never in a session\'s first two wins', async () => {
+test('puzzle: one interstitial per 7, 5 and 3 wins, at most 8 a day, never in a session\'s first two wins', async () => {
   const gaps = async (level) => {
     const p = basePlayer({ level, playedMin: 40 });
     await p.wins(1);
@@ -1497,7 +1542,7 @@ test('studio base: one interstitial per 7, 5 and 3 wins, at most 8 a day, never 
   assert.equal(heavy.shown.length, 9);
 });
 
-test('studio base: only after a win, never for a payer, and a rewarded ad holds the next interstitial back', async () => {
+test('puzzle: only after a win, never for a payer, and a rewarded ad holds the next interstitial back', async () => {
   const p = basePlayer({ level: 40, playedMin: 40, bridge: { showRewarded: async () => ({ shown: true, completed: true, revenueSource: 'real' }) } });
   await p.wins(1);
   p.session();
@@ -1527,7 +1572,7 @@ test('studio base: only after a win, never for a payer, and a rewarded ad holds 
   assert.equal(p.blocked(), 'payer');
 });
 
-test('studio base: a long break starts a new session for the rules, a short one does not', async () => {
+test('puzzle: a long break starts a new session for the rules, a short one does not', async () => {
   const p = basePlayer({ level: 40, playedMin: 40 });
   await p.wins(3);
   p.runtime.monetization.onAppBackground();
@@ -1540,7 +1585,7 @@ test('studio base: a long break starts a new session for the rules, a short one 
   assert.equal(p.blocked(), 'session_wins');
 });
 
-test('studio base: a policy paces the wins inside the game limits and cannot lift a rule', async () => {
+test('puzzle: a policy paces the wins inside the game limits and cannot lift a rule', async () => {
   const base = mods.schema.createBaselinePolicy('adaptive-fixture', { now: 1_700_000_000_000 });
   const greedy = {
     ...base, revision: 'rev-greedy', expiresAt: base.issuedAt + 30 * 86_400_000,
@@ -1579,7 +1624,7 @@ test('studio base: a policy paces the wins inside the game limits and cannot lif
   assert.ok(needs('complete') <= 7 && needs('complete') >= 5, `complete ${needs('complete')}`);
 });
 
-test('studio base: before any learning, a typical player in the learned group gets the game\'s own numbers', async () => {
+test('puzzle: before any learning, a typical player in the learned group gets the game\'s own numbers', async () => {
   const p = basePlayer({ random: 0.5 });
   for (let session = 0; session < 5; session += 1) {
     // 4 wins, then a loss, twice.
@@ -1592,7 +1637,7 @@ test('studio base: before any learning, a typical player in the learned group ge
   }
 });
 
-test('a game sets its own interstitial rules, and an invalid value keeps the studio base', () => {
+test('a game sets its own interstitial rules, and an invalid value keeps the puzzle rules', () => {
   const { schema } = mods;
   assert.deepEqual(schema.resolveInterstitialRules(), { ...schema.BASE_INTERSTITIAL_RULES });
   const own = schema.resolveInterstitialRules({ winsBetween: [{ fromLevel: 1, wins: 4 }], maxPerDay: null, sessionFreeWins: -1, payersFree: 'no' });

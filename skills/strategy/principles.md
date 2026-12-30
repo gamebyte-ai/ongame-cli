@@ -23,6 +23,7 @@ arrives, not only how hard each level is. From `arrow-escape/7`, `arrow-escape/8
 
 **principles/3 — Protect the first sessions.** No interstitial ads and no feature clutter in the first levels;
 unlock features one by one. From `arrow-escape/9`.
+When ads and packs open depends on the genre: use its row in `skills/game-services`, never another genre's.
 The default coin runway is 12 completed sessions AND 3 full elapsed days without a needed-item shortage, even
 when purchases and rewarded ads are declined. Four 5–6 minute sessions/day is a planning assumption; follow
 `skills/game-design/economy.md` for the early check. If the game sells coins, use `pattern:level-design` Step 6

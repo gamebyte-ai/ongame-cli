@@ -2,14 +2,14 @@
   "gameId": "your-existing-game-id",
   "storageNamespace": "your-game-save-namespace",
   "mode": "fake",
+  "genre": "your-game-genre",
   "products": [
     { "id": "your-existing-coins-sku", "title": "Coins", "kind": "consumable" },
     { "id": "your-existing-levels-sku", "title": "Extra levels", "kind": "entitlement", "entitlement": "extra-levels" }
   ],
-  "ads": { "firstLevel": 1, "cooldownMs": 0, "placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 } },
+  "ads": { "firstLevel": 1, "cooldownMs": 0 },
   "monetization": {
     "mode": "adaptive",
-    "starter": { "adFreeLevels": 0, "noAdsOfferFreeLevels": 10, "interstitialFreeLevels": 25, "interstitialFreeMinutes": 25 },
     "noAdsRewarded": "none"
   },
   "wallet": {

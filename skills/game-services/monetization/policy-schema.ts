@@ -117,7 +117,8 @@ export interface StarterPolicy {
   interstitialFreeMinutes: number;
 }
 
-/** The studio base: no interstitial through level 25 or in the first 25 minutes of play, no No Ads offer through level 10. */
+/** The puzzle numbers: no interstitial through level 25 or in the first 25 minutes of play, no No Ads offer through level 10.
+ * Another genre never gets them (`GENRE_NUMBERS`). */
 export const DEFAULT_STARTER_POLICY: Readonly<StarterPolicy> = {
   adFreeLevels: 0,
   noAdsOfferFreeLevels: 10,
@@ -125,13 +126,13 @@ export const DEFAULT_STARTER_POLICY: Readonly<StarterPolicy> = {
   interstitialFreeMinutes: 25,
 };
 
-/** Adaptive mode: one player's lowest and highest interstitial start, where the game sets no `starterLimits` of its own. */
+/** Puzzle, adaptive mode: one player's lowest and highest interstitial start, where the game sets no `starterLimits` of its own. */
 export const DEFAULT_STARTER_LIMITS = {
   min: { interstitialFreeLevels: 15, interstitialFreeMinutes: 15 },
   max: { interstitialFreeLevels: 40, interstitialFreeMinutes: 40 },
 } as const satisfies { min: Partial<StarterPolicy>; max: Partial<StarterPolicy> };
 
-/** The studio's base rules for interstitials, set per game as `monetization.interstitial`. They live in the game, so
+/** A game's rules for interstitials, set per game as `monetization.interstitial`; what it leaves out comes from its genre. They live in the game, so
  * they hold in both modes, for the comparison group, and under every policy: a policy can never lift one.
  * Adaptive mode moves only `winsBetween`, with the player's own ad gap: a gap 1.5 times the game's asks 1.5 times the wins.
  */
@@ -148,8 +149,11 @@ export interface InterstitialRules {
   afterWinOnly: boolean;
   /** A player who bought anything with real money sees none. */
   payersFree: boolean;
+  /** Time since the last ad, rewarded included: the game's gap, and the shortest and longest gap for one player. */
+  gapMs: { min: number; base: number; max: number };
 }
 
+/** The puzzle rules. */
 export const BASE_INTERSTITIAL_RULES: Readonly<InterstitialRules> = {
   firstSessionFree: true,
   sessionFreeWins: 2,
@@ -161,6 +165,46 @@ export const BASE_INTERSTITIAL_RULES: Readonly<InterstitialRules> = {
   maxPerDay: 8,
   afterWinOnly: true,
   payersFree: true,
+  gapMs: { min: 120_000, base: 180_000, max: 300_000 },
+};
+
+/** The ad and pack numbers of one genre. Every row names where its numbers come from and when. */
+export interface GenreNumbers {
+  source: string;
+  updated: string;
+  /** Usual minutes of one run or level. Null: not researched. */
+  runMinutes: number | null;
+  /** First forced ad and first No Ads offer. */
+  starter: Readonly<StarterPolicy>;
+  starterLimits: { min: Partial<StarterPolicy>; max: Partial<StarterPolicy> };
+  /** Gap, wins between two forced ads and daily limit. */
+  interstitial: Readonly<InterstitialRules>;
+  /** Rewarded ads and the level each placement opens at. The game's config sets them in its `ads` block. */
+  rewarded: { firstLevel: number; cooldownMs: number; placements: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
+  packs: {
+    starterPackFromLevel: number;
+    /** Minutes of play each amount in `COIN_PACK_AMOUNTS` is worth, in the same order. The player never sees them.
+     * Null: not researched, so the game's own economy plan sets them. */
+    coinPackMinutes: readonly number[] | null;
+  };
+}
+
+/** The coin amounts a player sees in the shop, in every genre. */
+export const COIN_PACK_AMOUNTS: readonly number[] = [500, 1000, 2500];
+
+/** The researched genres. A genre without a row has no numbers: the game shows no forced ad until its owner sets them.
+ * Never copy a row to another genre. A new row also goes into `RESEARCHED_GENRES` in install.mjs. */
+export const GENRE_NUMBERS: Readonly<Record<string, GenreNumbers>> = {
+  puzzle: {
+    source: 'onGame puzzle rules, references/ad-rules.md section 1',
+    updated: '2026-12-24',
+    runMinutes: null,
+    starter: DEFAULT_STARTER_POLICY,
+    starterLimits: DEFAULT_STARTER_LIMITS,
+    interstitial: BASE_INTERSTITIAL_RULES,
+    rewarded: { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } },
+    packs: { starterPackFromLevel: 25, coinPackMinutes: null },
+  },
 };
 
 /** Breaks that follow a loss or a player's own way out. `afterWinOnly` allows no interstitial there. */
@@ -688,11 +732,16 @@ export function resolveStarterPolicy(
   return out;
 }
 
-/** Fills a game's interstitial rules with the studio base. A missing or invalid value keeps the base value. */
-export function resolveInterstitialRules(input: Partial<InterstitialRules> = {}): InterstitialRules {
-  const base = BASE_INTERSTITIAL_RULES;
+/** Fills a game's interstitial rules with its genre's rules. A missing or invalid value keeps the base value. */
+export function resolveInterstitialRules(
+  input: Partial<InterstitialRules> = {},
+  base: Readonly<InterstitialRules> = BASE_INTERSTITIAL_RULES,
+): InterstitialRules {
   const flag = (value: unknown, own: boolean): boolean => (typeof value === 'boolean' ? value : own);
   const steps = input.winsBetween;
+  const gap = input.gapMs;
+  const validGap = isRecord(gap) && [gap.min, gap.base, gap.max].every((ms) => isIntRange(ms, MIN_TECHNICAL_COOLDOWN_MS, 3_600_000))
+    && gap.min <= gap.base && gap.base <= gap.max;
   const validSteps = Array.isArray(steps) && steps.length <= 20 && steps.every((s, i) =>
     isIntRange(s?.fromLevel, 1, MAX_STARTER_VALUE) && isIntRange(s.wins, 1, 1000) && (i === 0 || s.fromLevel > steps[i - 1].fromLevel));
   return {
@@ -702,6 +751,43 @@ export function resolveInterstitialRules(input: Partial<InterstitialRules> = {})
     maxPerDay: input.maxPerDay === null || isIntRange(input.maxPerDay, 1, 500) ? input.maxPerDay : base.maxPerDay,
     afterWinOnly: flag(input.afterWinOnly, base.afterWinOnly),
     payersFree: flag(input.payersFree, base.payersFree),
+    gapMs: { ...(validGap ? gap : base.gapMs) },
+  };
+}
+
+/** One game's ad numbers: its genre's row, with the game's own numbers on top.
+ * A genre without a row shows no forced ad and no No Ads offer. Its owner opens forced ads by setting all of
+ * `interstitialFreeLevels`, `interstitialFreeMinutes`, `sessionFreeWins`, `winsBetween`, `maxPerDay` and `gapMs`.
+ * No genre at all is a config from before genres: it keeps the numbers it always had.
+ */
+export function resolveGenreNumbers(
+  genre: string | undefined,
+  ownStarter: Partial<StarterPolicy> = {},
+  ownInterstitial: Partial<InterstitialRules> = {},
+): Pick<GenreNumbers, 'starterLimits'> & { starter: StarterPolicy; interstitial: InterstitialRules; forcedAds: boolean } {
+  const name = genre ?? 'puzzle';
+  if (Object.prototype.hasOwnProperty.call(GENRE_NUMBERS, name)) {
+    const row = GENRE_NUMBERS[name];
+    return {
+      starter: resolveStarterPolicy(ownStarter, row.starter),
+      starterLimits: row.starterLimits,
+      interstitial: resolveInterstitialRules(ownInterstitial, row.interstitial),
+      forcedAds: true,
+    };
+  }
+  const never = { interstitialFreeLevels: MAX_STARTER_VALUE, interstitialFreeMinutes: MAX_STARTER_VALUE };
+  const forcedAds = ownStarter.interstitialFreeLevels !== undefined && ownStarter.interstitialFreeMinutes !== undefined
+    && ownInterstitial.sessionFreeWins !== undefined && ownInterstitial.winsBetween !== undefined
+    && ownInterstitial.maxPerDay !== undefined && ownInterstitial.gapMs !== undefined;
+  return {
+    starter: resolveStarterPolicy({ ...ownStarter, ...(forcedAds ? {} : never) }, { adFreeLevels: 0, noAdsOfferFreeLevels: MAX_STARTER_VALUE, ...never }),
+    // The game's own numbers are the limits, so no player moves away from them.
+    starterLimits: { min: never, max: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 } },
+    interstitial: resolveInterstitialRules(ownInterstitial, {
+      firstSessionFree: true, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: true, payersFree: true,
+      gapMs: { min: 3_600_000, base: 3_600_000, max: 3_600_000 },
+    }),
+    forcedAds,
   };
 }
 
@@ -1095,10 +1181,13 @@ export function createBaselinePolicy(
     rewardedFirstLevel?: number;
     rewardedPlacements?: Record<string, number>;
     rewardedDailyCap?: { count: number; fromLevel: number };
+    /** The game's gap between two ads. Left out, the puzzle gap. */
+    gapMs?: InterstitialRules['gapMs'];
   } = {},
 ): MonetizationPolicy {
   const issuedAt = options.now ?? Date.now();
   const ttlMs = options.ttlMs ?? 6 * 3_600_000;
+  const gapMs = options.gapMs ?? BASE_INTERSTITIAL_RULES.gapMs;
   return {
     schemaVersion: MONETIZATION_SCHEMA_VERSION,
     policyId: options.policyId ?? `${gameId}:baseline`,
@@ -1131,8 +1220,8 @@ export function createBaselinePolicy(
     },
     guardrails: {
       sessionWarmupMs: 30_000,
-      minInterstitialCooldownMs: 120_000,
-      maxInterstitialCooldownMs: 300_000,
+      minInterstitialCooldownMs: gapMs.min,
+      maxInterstitialCooldownMs: gapMs.max,
       naturalTransitions: ['level_end', 'level_complete', 'level_fail', 'retry', 'quit', 'stage_clear'],
       noAdsEntitlements: [...BUILT_IN_NO_ADS_ENTITLEMENTS],
       rewardedFirstLevel: options.rewardedFirstLevel ?? 1,
@@ -1201,7 +1290,7 @@ export function createBaselinePolicy(
       },
     },
     pacing: {
-      baseInterstitialCooldownMs: 180_000,
+      baseInterstitialCooldownMs: gapMs.base,
       minNetLtvUtility: 0.0,
       payerProtectionStrength: 0.55,
       highToleranceBoost: 1.0,

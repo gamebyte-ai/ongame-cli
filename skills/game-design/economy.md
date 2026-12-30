@@ -15,6 +15,10 @@ Do not make early enjoyment depend on buying coins, watching ads or repeatedly g
 content. Model new players who decline purchases and rewarded ads, including average and light/less-skilled
 players. Games without coins skip this rule. Record any different requirement from the maker as an exception.
 
+**Coin packs:** the player sees a fixed amount, 500, 1,000 or 2,500 coins, never minutes. The minutes of play behind
+each amount follow the genre, because a run's length does. Never reuse another genre's minutes; research them and
+propose them to the owner (`skills/game-services/SKILL.md`).
+
 **If the game sells coins**, plan the first shortage soon after players have completed 12 sessions and
 3 full days have passed. Follow `pattern:level-design` Step 6 for light, average and skilled players who
 decline purchases and rewarded ads. The plan fails if any group runs short too early, too late or never.
