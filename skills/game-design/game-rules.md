@@ -7,7 +7,7 @@ single assets, effects and additions to an already finished game.
   during planning and after any level, curve, economy, price, reward, unlock or booster change.
   Skip this calculation for games without levels and unrelated edits.
 - [Mechanics that make a game fun](mechanics.md): when shaping a new game's concept, pick the 1 to 3 that fit its core
-  loop and write them in `docs/GAME_DESIGN.md`. Add none to a faithful remake without asking.
+  loop, under the limits that file sets.
 - [Visual quality](visual-quality.md): every screen, asset and effect meets the top quality
   bar and the established style. No placeholder or off-style primitive ships. Every mascot
   animates. For store builds, check the rendered build against its locked references before completion.

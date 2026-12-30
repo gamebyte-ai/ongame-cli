@@ -29,8 +29,8 @@ If later work requests substantial custom visuals or a new concept, apply the no
   silently non-goal it. ("Do not scope out what the user did not scope out.")
 - Capture: the core gameplay loop, target audience, the specific fun-moment, and a 1-sentence hook.
 - **Pick 1 to 3 mechanics that fit the core loop** from `skills/game-design/mechanics.md`. Write each one in
-  `docs/GAME_DESIGN.md` with the reason it fits and the mistake the design avoids. The user's request outranks every
-  mechanic there. For a faithful remake, add none without asking.
+  `docs/GAME_DESIGN.md` with the reason it fits and the mistake the design avoids. The priority rule
+  above holds here too: for a faithful remake, add none without asking.
 
 ## Lock the look
 

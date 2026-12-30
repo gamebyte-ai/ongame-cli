@@ -94,13 +94,13 @@ Every number here is a **starting guess**, never a measurement. Copy that label 
 - **Fits:** games where the player is under pressure most of the time.
 - **Build:** a rare pickup turns the tables for a few seconds: what chased the player now runs, or every tap clears.
   Change the music, and show the time left before it ends.
-- **Start with:** 6 seconds (try 4 to 10), with a warning in the last 2, at most once per level.
+- **Start with:** 6 seconds (try 4 to 10), with an end cue 2 seconds before it stops, at most once per level.
 - **Avoid:** giving it often. Power that is always there stops feeling like power.
 
 ### 10. A real near miss on the fail screen
 
 - **Fits:** every game that can be lost and can measure how far the player got.
-- **Build:** the fail card shows one bar with this attempt, the best attempt and the goal. It sits with the
+- **Build:** the fail card shows one bar for this attempt, with marks for the player's record and the finish. It sits with the
   broken-heart art, above the rescue offer, and does not replace either.
 - **Start with:** show the bar from 50% progress (try 40 to 70). Below that, show the best attempt only.
 - **Avoid:** inventing or rounding up the progress. Read it from the real game state, and test that it matches.
