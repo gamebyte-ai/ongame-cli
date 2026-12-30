@@ -19,6 +19,7 @@ listed in this file.
 - `skills/juice/motion.py` and the motion weight/timing guidance in `skills/juice/SKILL.md` are adapted from
   motion-studio (https://github.com/seeconever/motion-studio, commit `b9628049fbd71cc316b143e0f7120264e000cf0a`,
   2026-12-23). MIT License, Copyright (c) 2026 seeconever. The full license text is `skills/juice/LICENSE`.
-- `skills/caldera/matsynth/matsynth.wasm` is built from MapSynth, formerly Matsynth (https://github.com/xirtus/mapsynth, commit
-  `4b2b4022cc9e6c66f907776ca4c65d90fd8e9e4d`). Mozilla Public License 2.0. The full license text is
-  `skills/caldera/matsynth/LICENSE`. Our changes and the build script are in `skills/caldera/matsynth/source/`.
+- `skills/caldera/matsynth/matsynth.wasm` is built from MapSynth, formerly Matsynth
+  (https://github.com/xirtus/mapsynth, commit `4b2b4022cc9e6c66f907776ca4c65d90fd8e9e4d`). Mozilla Public License 2.0.
+  The full license text is `skills/caldera/matsynth/LICENSE`. Our changes and the build script are in
+  `skills/caldera/matsynth/source/`.

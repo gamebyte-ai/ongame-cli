@@ -27,14 +27,16 @@ for (const name of ['cobblestone_square', 'cracked_playa', 'gravel_alluvium', 'f
     const a = matsynth.grow(name, size);
     assert.deepEqual(matsynth.grow(name, size), a);
     assert.notDeepEqual(matsynth.grow(name, size, 11).color, a.color);
-    for (const [line, along] of [[size * 3, 3], [3, size * 3]]) { // rows, then columns
+    // Cobble rows are straight, so its edge may be as sharp as its sharpest row. The others must look like a usual row.
+    const cobble = name === 'cobblestone_square';
+    for (const map of [a.color, a.normal]) for (const [line, along] of [[size * 3, 3], [3, size * 3]]) { // rows, then columns
       const step = (y, z) => {
         let d = 0;
-        for (let i = 0; i < size; i++) for (let c = 0; c < 3; c++) d += Math.abs(a.color[y * line + i * along + c] - a.color[z * line + i * along + c]);
+        for (let i = 0; i < size; i++) for (let c = 0; c < 3; c++) d += Math.abs(map[y * line + i * along + c] - map[z * line + i * along + c]);
         return d;
       };
-      const inside = Math.max(...Array.from({ length: size - 1 }, (_, y) => step(y, y + 1)));
-      assert.ok(step(size - 1, 0) <= inside * 1.25);
+      const inside = Array.from({ length: size - 1 }, (_, y) => step(y, y + 1)).sort((p, q) => p - q);
+      assert.ok(step(size - 1, 0) <= (cobble ? inside.at(-1) * 1.25 : inside[size / 2] * 1.3));
     }
   });
 }
