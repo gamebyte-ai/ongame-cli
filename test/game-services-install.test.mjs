@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { install, sha256, RESEARCHED_GENRES } from '../skills/game-services/install.mjs';
+import { install, sha256 } from '../skills/game-services/install.mjs';
 import { renderPrivacy, run as privacyCheck } from '../skills/analytics/upgrade.mjs';
 
 const config = () => ({ gameId: 'fixture', storageNamespace: 'fixture-save', mode: 'fake', genre: 'puzzle',
@@ -44,17 +44,14 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   assert.throws(() => install(root, settings), /privacy check failed/);
 }));
 
-test('an install names its genre, and only a researched genre comes without a note', () => fixture(({ root, settings }) => {
+test('an install names its genre, and a missing number comes with a note', () => fixture(({ root, settings }) => {
   const { genre, ...noGenre } = settings;
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
   assert.throws(() => install(root, { ...settings, genre: 'My Shooter' }, ['ads']), /genre must be a lowercase name/);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
   assert.match(install(root, { ...settings, genre: 'shooter' }, ['ads']).note, /shooter has no researched .* no forced ads/);
   assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "shooter"/);
-  assert.equal(install(root, settings, ['ads']).note, undefined);
-  const table = readFileSync(new URL('../skills/game-services/monetization/policy-schema.ts', import.meta.url), 'utf8')
-    .split('GENRE_NUMBERS: Readonly')[1].split('\n};')[0];
-  assert.deepEqual([...table.matchAll(/^  '?([a-z0-9-]+)'?: \{$/gm)].map(m => m[1]), RESEARCHED_GENRES);
+  assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
 }));
 
 test('an upgrade never takes the ads of a game from before genres away unseen', () => fixture(({ root, settings }) => {
@@ -77,7 +74,7 @@ test('the puzzle rewarded rules reach the game config, and the example config ca
   assert.deepEqual(example.ads, { firstLevel: 1, cooldownMs: 0 });
   assert.equal(example.monetization.starter, undefined);
   const ads = { ...example.ads, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } };
-  install(root, { ...settings, ads }, ['ads']);
+  assert.equal(install(root, { ...settings, ads }, ['ads']).note, undefined);
   const emitted = read(root, 'src/ongame-services/config.ts');
   assert.match(emitted, /"double": 11/);
   assert.match(emitted, /"fromLevel": 54/);

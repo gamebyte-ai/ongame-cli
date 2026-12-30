@@ -5,9 +5,9 @@ import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { install } from '../skills/game-services/install.mjs';
+import { install, RESEARCHED_GENRES, FORCED_AD_NUMBERS } from '../skills/game-services/install.mjs';
 
-/** Early ads and no win counting, for the tests of the policy machinery. The puzzle rules have tests of its own below. */
+/** Early ads and no win counting, for the tests of the policy machinery. The puzzle rules have tests of their own below. */
 const openRules = {
   starter: { adFreeLevels: 0, noAdsOfferFreeLevels: 0, interstitialFreeLevels: 4, interstitialFreeMinutes: 0 },
   starterLimits: { min: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 }, max: { interstitialFreeLevels: 100000, interstitialFreeMinutes: 100000 } },
@@ -1451,6 +1451,11 @@ function basePlayer({ genre = 'puzzle', random = 0, levelMs = 75_000, level = 0,
   for (let i = 0; i < playedMin * 4; i += 1) { clock.nowMs += 15_000; player.runtime.monetization.recordHeartbeat(); }
   return player;
 }
+
+test('the installer and the game agree on the researched genres and on the numbers forced ads need', () => {
+  assert.deepEqual(RESEARCHED_GENRES, Object.keys(mods.schema.GENRE_NUMBERS));
+  assert.deepEqual(FORCED_AD_NUMBERS, mods.schema.FORCED_AD_NUMBERS);
+});
 
 test('a shooter without numbers shows no forced ad, and a puzzle game behaves as before genres', async () => {
   const play = async (options) => {

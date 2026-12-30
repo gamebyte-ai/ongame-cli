@@ -492,17 +492,14 @@ export function createAdaptiveMonetization(
   const { starter, starterLimits, interstitial: interstitialRules, forcedAds } =
     resolveGenreNumbers(settings.genre, monCfg.starter, monCfg.interstitial);
   const starterLimit = (all: number, side: 'min' | 'max'): StarterPolicy => {
-    const genre = starterLimits[side];
-    const levels = Math[side](genre.interstitialFreeLevels ?? all, starter.interstitialFreeLevels);
-    const minutes = Math[side](genre.interstitialFreeMinutes ?? all, starter.interstitialFreeMinutes);
-    const limits = resolveStarterPolicy(monCfg.starterLimits?.[side], {
+    // A genre without a row has no limits of its own: the game's numbers are the limits.
+    const genre = starterLimits?.[side] ?? starter;
+    return resolveStarterPolicy(monCfg.starterLimits?.[side], {
       adFreeLevels: all,
       noAdsOfferFreeLevels: all,
-      interstitialFreeLevels: levels,
-      interstitialFreeMinutes: minutes,
+      interstitialFreeLevels: Math[side](genre.interstitialFreeLevels ?? all, starter.interstitialFreeLevels),
+      interstitialFreeMinutes: Math[side](genre.interstitialFreeMinutes ?? all, starter.interstitialFreeMinutes),
     });
-    // Without a full set of numbers no limit may open forced ads.
-    return forcedAds ? limits : { ...limits, interstitialFreeLevels: levels, interstitialFreeMinutes: minutes };
   };
   const starterMin = starterLimit(0, 'min');
   const starterMax = starterLimit(MAX_STARTER_VALUE, 'max');
@@ -1273,8 +1270,9 @@ export function createAdaptiveMonetization(
     const owner = hasNoAds();
     const adBlock: GuardrailBlockReason | undefined = owner ? 'no_ads' : starterAdFree ? 'starter_ad_free' : undefined;
     const rewardedBlock = owner && noAdsRewarded !== 'none' ? undefined : adBlock;
-    // The rule that keeps interstitials off. No Ads stops interstitials under every setting.
-    const ruleBlock: GuardrailBlockReason | undefined = adBlock ?? (interstitialFree(state, own) ? 'starter_interstitial' : undefined);
+    // The rule that keeps interstitials off. No Ads stops interstitials under every setting, and so does a genre
+    // without a full set of numbers: no policy, limit or player factor can lift that.
+    const ruleBlock: GuardrailBlockReason | undefined = adBlock ?? (!forcedAds || interstitialFree(state, own) ? 'starter_interstitial' : undefined);
     return { policy, assigned, live, features, sampleCount, estimates, treatment, arm, propensity, factor, own, cooldownMs, policyCooldownMs, allowedByModel, ruleBlock, rewardedBlock };
   }
 

@@ -183,14 +183,11 @@ export interface GenreNumbers {
   rewarded: { firstLevel: number; cooldownMs: number; placements: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
   packs: {
     starterPackFromLevel: number;
-    /** Minutes of play each amount in `COIN_PACK_AMOUNTS` is worth, in the same order. The player never sees them.
-     * Null: not researched, so the game's own economy plan sets them. */
-    coinPackMinutes: readonly number[] | null;
+    /** Minutes of play each coin pack is worth, by the coins the player sees (the same amounts in every genre).
+     * The player never sees the minutes. Null: not researched, so the game's own economy plan sets them. */
+    coinPackMinutes: Readonly<Record<500 | 1000 | 2500, number>> | null;
   };
 }
-
-/** The coin amounts a player sees in the shop, in every genre. */
-export const COIN_PACK_AMOUNTS: readonly number[] = [500, 1000, 2500];
 
 /** The researched genres. A genre without a row has no numbers: the game shows no forced ad until its owner sets them.
  * Never copy a row to another genre. A new row also goes into `RESEARCHED_GENRES` in install.mjs. */
@@ -755,39 +752,38 @@ export function resolveInterstitialRules(
   };
 }
 
+/** The numbers a genre without a row needs from its owner before it shows forced ads. install.mjs keeps a copy. */
+export const FORCED_AD_NUMBERS = {
+  starter: ['interstitialFreeLevels', 'interstitialFreeMinutes'],
+  interstitial: ['sessionFreeWins', 'winsBetween', 'maxPerDay', 'gapMs'],
+} as const;
+
+/** A genre without a row: no forced ad and no No Ads offer. */
+const UNRESEARCHED: Pick<GenreNumbers, 'starter' | 'interstitial'> & { starterLimits?: GenreNumbers['starterLimits'] } = {
+  starter: { adFreeLevels: 0, noAdsOfferFreeLevels: MAX_STARTER_VALUE, interstitialFreeLevels: MAX_STARTER_VALUE, interstitialFreeMinutes: MAX_STARTER_VALUE },
+  interstitial: {
+    firstSessionFree: true, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: true, payersFree: true,
+    gapMs: { min: 3_600_000, base: 3_600_000, max: 3_600_000 },
+  },
+};
+
 /** One game's ad numbers: its genre's row, with the game's own numbers on top.
- * A genre without a row shows no forced ad and no No Ads offer. Its owner opens forced ads by setting all of
- * `interstitialFreeLevels`, `interstitialFreeMinutes`, `sessionFreeWins`, `winsBetween`, `maxPerDay` and `gapMs`.
+ * `forcedAds` is false for a genre without a row until its owner sets every number in `FORCED_AD_NUMBERS`.
  * No genre at all is a config from before genres: it keeps the numbers it always had.
  */
 export function resolveGenreNumbers(
-  genre: string | undefined,
+  genre = 'puzzle',
   ownStarter: Partial<StarterPolicy> = {},
   ownInterstitial: Partial<InterstitialRules> = {},
-): Pick<GenreNumbers, 'starterLimits'> & { starter: StarterPolicy; interstitial: InterstitialRules; forcedAds: boolean } {
-  const name = genre ?? 'puzzle';
-  if (Object.prototype.hasOwnProperty.call(GENRE_NUMBERS, name)) {
-    const row = GENRE_NUMBERS[name];
-    return {
-      starter: resolveStarterPolicy(ownStarter, row.starter),
-      starterLimits: row.starterLimits,
-      interstitial: resolveInterstitialRules(ownInterstitial, row.interstitial),
-      forcedAds: true,
-    };
-  }
-  const never = { interstitialFreeLevels: MAX_STARTER_VALUE, interstitialFreeMinutes: MAX_STARTER_VALUE };
-  const forcedAds = ownStarter.interstitialFreeLevels !== undefined && ownStarter.interstitialFreeMinutes !== undefined
-    && ownInterstitial.sessionFreeWins !== undefined && ownInterstitial.winsBetween !== undefined
-    && ownInterstitial.maxPerDay !== undefined && ownInterstitial.gapMs !== undefined;
+): { starter: StarterPolicy; starterLimits?: GenreNumbers['starterLimits']; interstitial: InterstitialRules; forcedAds: boolean } {
+  const researched = Object.prototype.hasOwnProperty.call(GENRE_NUMBERS, genre);
+  const base = researched ? GENRE_NUMBERS[genre] : UNRESEARCHED;
   return {
-    starter: resolveStarterPolicy({ ...ownStarter, ...(forcedAds ? {} : never) }, { adFreeLevels: 0, noAdsOfferFreeLevels: MAX_STARTER_VALUE, ...never }),
-    // The game's own numbers are the limits, so no player moves away from them.
-    starterLimits: { min: never, max: { interstitialFreeLevels: 0, interstitialFreeMinutes: 0 } },
-    interstitial: resolveInterstitialRules(ownInterstitial, {
-      firstSessionFree: true, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: true, payersFree: true,
-      gapMs: { min: 3_600_000, base: 3_600_000, max: 3_600_000 },
-    }),
-    forcedAds,
+    starter: resolveStarterPolicy(ownStarter, base.starter),
+    starterLimits: base.starterLimits,
+    interstitial: resolveInterstitialRules(ownInterstitial, base.interstitial),
+    forcedAds: researched || (FORCED_AD_NUMBERS.starter.every((key) => ownStarter[key] !== undefined)
+      && FORCED_AD_NUMBERS.interstitial.every((key) => ownInterstitial[key] !== undefined)),
   };
 }
 

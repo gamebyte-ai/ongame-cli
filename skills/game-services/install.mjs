@@ -17,8 +17,13 @@ const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts
 // The game owns the published config file after its first copy, so the manifest never hashes it.
 const CONFIG_SEED = 'public/ongame-config.json';
 const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST, CONFIG_SEED]);
-// The genres with a row in GENRE_NUMBERS (monetization/policy-schema.ts). The install test keeps the two equal.
+// The genres with a row in GENRE_NUMBERS (monetization/policy-schema.ts). A test keeps the two equal.
 export const RESEARCHED_GENRES = ['puzzle'];
+// A copy of FORCED_AD_NUMBERS in the same file, kept equal by the same test.
+export const FORCED_AD_NUMBERS = {
+  starter: ['interstitialFreeLevels', 'interstitialFreeMinutes'],
+  interstitial: ['sessionFreeWins', 'winsBetween', 'maxPerDay', 'gapMs'],
+};
 export const sha256 = value => createHash('sha256').update(value).digest('hex');
 const read = file => existsSync(file) ? readFileSync(file) : null;
 const hash = value => value === null ? null : sha256(value);
@@ -204,11 +209,9 @@ function validateMonetization(mon) {
   return out;
 }
 
-/** A genre without researched numbers shows forced ads only when the owner set every one of these. */
-function missingForcedAdNumbers({ starter = {}, interstitial = {} } = {}) {
-  return [...['interstitialFreeLevels', 'interstitialFreeMinutes'].filter(key => starter[key] === undefined).map(key => `starter.${key}`),
-    ...['sessionFreeWins', 'winsBetween', 'maxPerDay', 'gapMs'].filter(key => interstitial[key] === undefined).map(key => `interstitial.${key}`)];
-}
+/** What a genre without researched numbers still needs from its owner before it shows forced ads. */
+const missingForcedAdNumbers = (monetization = {}) => Object.entries(FORCED_AD_NUMBERS)
+  .flatMap(([block, keys]) => keys.filter(key => monetization[block]?.[key] === undefined).map(key => `${block}.${key}`));
 
 function validateConfig(config) {
   if (!config || config.mode !== 'fake') throw Error('mode must be fake; this installer cannot enable real ads or purchases');
@@ -356,7 +359,11 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     if (missing.length && manifest?.packages.includes('ads') && !/^  "genre": /m.test(read(safePath(root, SHARED[0]))?.toString() ?? '') && settings.monetization?.starter?.interstitialFreeLevels !== 100000) {
       throw Error(`this game already shows ads: to keep them, write its current numbers in monetization (${missing.join(', ')}; references/ad-rules.md section 1), or set starter.interstitialFreeLevels to 100000 for no forced ads`);
     }
-    const note = usesConfig && !RESEARCHED_GENRES.includes(settings.genre) ? { note: `${settings.genre} has no researched ad, pack or coin numbers${missing.length ? ', so this game shows no forced ads' : ''}. Research the genre and propose numbers to the owner (references/ad-rules.md section 1).` } : {};
+    const noRewardedLimits = settings.genre === 'puzzle' && selected.includes('ads') && !(settings.ads.placements && settings.ads.dailyCap);
+    const text = usesConfig && !RESEARCHED_GENRES.includes(settings.genre)
+      ? `${settings.genre} has no researched ad, pack or coin numbers${missing.length ? ', so this game shows no forced ads' : ''}. Research the genre and propose numbers to the owner (references/ad-rules.md section 1).`
+      : noRewardedLimits && 'ads.placements or ads.dailyCap is not set, so the puzzle limits on rewarded ads are off. Copy them from references/ad-rules.md section 1.';
+    const note = text ? { note: text } : {};
     checkIdentity(root, settings, selected.includes('analytics'));
     const files = new Map();
     for (const p of selected) files.set(ENTRIES[p], readFileSync(join(ROOT, 'packages', p, 'index.ts')));

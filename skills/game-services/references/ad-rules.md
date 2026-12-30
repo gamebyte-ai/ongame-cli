@@ -9,7 +9,7 @@ Do the steps in order. The package shows no real ad and takes no real payment. T
 
 | `genre` | What the game gets |
 |---|---|
-| `puzzle` | The puzzle numbers below, without any other setting. Change one only when the game needs it |
+| `puzzle` | The puzzle numbers below, without any other setting, except the rewarded limits: copy the `ads` block |
 | Any other | No interstitial and no No Ads offer, until the owner's numbers are in the config |
 
 For a genre without researched numbers, never copy the puzzle numbers. Do this:
@@ -29,6 +29,7 @@ The puzzle numbers:
 
 ```json
 "genre": "puzzle",
+"ads": { "firstLevel": 1, "cooldownMs": 0, "placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 } },
 "monetization": {
   "mode": "adaptive",
   "starter": {
