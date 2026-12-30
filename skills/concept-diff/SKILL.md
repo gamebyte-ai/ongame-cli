@@ -37,7 +37,8 @@ eye. Write sizes as a share of the part's height, so they hold at any resolution
 - a value that changes in play, such as coins, level or name: mask it (section 4);
 - a layout fault, such as an overlap, a cut element, uneven spacing or a button out of reach.
 
-List each skipped fault in the same file with one reason. A fault you did not list is a mismatch to fix.
+List each skipped fault in the same file with one reason. A finding caused only by a listed fault needs no fix; every
+other finding on that element does. A fault you did not list is a mismatch to fix.
 
 ## 2. Run the tool
 
@@ -83,7 +84,8 @@ Needs python3 with numpy and Pillow.
   `edges` or `object`.
 
 **Level-specific content: `--mask`.** Some content changes with the level or the player: board pieces, a Hard badge,
-coins, score, lives, level number and user name. Mask each with `--mask why=x0,y0,x1,y1`. The page shows masked areas in blue.
+coins, score, lives, level number and user name. Mask each with
+`--mask why=x0,y0,x1,y1`. The page shows masked areas in blue.
 - **fixed UI** scores leave the masks out. Hold them to the concept.
 - **full** scores keep the masks in. Read them, but do not chase them.
 - A masked element still has a look. Compare it on its own with `text`, `edges` or `object`, against a concept of
@@ -128,7 +130,10 @@ differ the way the concept's two states differ.
 
 ## 8. Stacked labels, painted numbers and a dead carousel
 
-- On every screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
+- **Unity:** `text-overlap.js` reads Pixi only. List the active text components with their screen boxes through the
+  Unity CLI (`skills/unity/SKILL.md`) and remove any extra label on the same spot. Then disable those texts, capture
+  the Game view again, enable them, and use that capture as HIDDEN in the `labels` check below.
+- On every Pixi screen you compare, run `text-overlap.js` in the page (`page.evaluate`). It returns 2 lists:
   - `stacked`: two visible Pixi texts on one spot. Remove the extra label (a deliberate shadow copy is fine).
   - `onArt`: each text drawn on textured art (a sprite or 9-slice), with the art's name and the text's `box` in
     screenshot pixels. A number painted into art has no text node, so an empty `stacked` list never clears it.
