@@ -14,22 +14,30 @@ const matsynth = await loadMatsynth(readFileSync(new URL('matsynth.wasm', dir)))
 
 test('every preset the skill names exists', () => {
   const names = new Set(matsynth.list().map((p) => p.name));
-  assert.equal(names.size, 120);
+  assert.equal(names.size, 123);
   const table = readFileSync(new URL('../SKILL.md', dir), 'utf8').split('\n').filter((l) => /^\| (Good|Avoid)/.test(l)).join();
   const named = [...table.matchAll(/`([a-z_0-9]+)`/g)].map((m) => m[1]);
   assert.ok(named.length > 10);
   for (const name of named) assert.ok(names.has(name), name);
 });
 
-test('a surface repeats exactly, changes with the seed and wraps without a seam', () => {
-  const size = 128, row = size * 3;
-  const a = matsynth.grow('cobblestone_square', size);
-  assert.deepEqual(matsynth.grow('cobblestone_square', size), a);
-  assert.notDeepEqual(matsynth.grow('cobblestone_square', size, 11).color, a.color);
-  const step = (y, z) => { let d = 0; for (let i = 0; i < row; i++) d += Math.abs(a.color[y * row + i] - a.color[z * row + i]); return d; };
-  const inside = Math.max(...Array.from({ length: size - 1 }, (_, y) => step(y, y + 1)));
-  assert.ok(step(size - 1, 0) <= inside * 1.25);
-});
+for (const name of ['cobblestone_square', 'cracked_playa', 'gravel_alluvium', 'fissured_basalt']) {
+  test(`${name} repeats exactly, changes with the seed and wraps without a seam`, () => {
+    const size = 128;
+    const a = matsynth.grow(name, size);
+    assert.deepEqual(matsynth.grow(name, size), a);
+    assert.notDeepEqual(matsynth.grow(name, size, 11).color, a.color);
+    for (const [line, along] of [[size * 3, 3], [3, size * 3]]) { // rows, then columns
+      const step = (y, z) => {
+        let d = 0;
+        for (let i = 0; i < size; i++) for (let c = 0; c < 3; c++) d += Math.abs(a.color[y * line + i * along + c] - a.color[z * line + i * along + c]);
+        return d;
+      };
+      const inside = Math.max(...Array.from({ length: size - 1 }, (_, y) => step(y, y + 1)));
+      assert.ok(step(size - 1, 0) <= inside * 1.25);
+    }
+  });
+}
 
 test('the command writes real PNGs and refuses an unknown preset', () => {
   const out = mkdtempSync(join(tmpdir(), 'matsynth-'));

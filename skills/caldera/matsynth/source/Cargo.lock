@@ -83,7 +83,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "matsynth"
+name = "mapsynth"
 version = "0.1.0"
 dependencies = [
  "image",
@@ -93,7 +93,7 @@ dependencies = [
 name = "matsynth-wasm"
 version = "0.1.0"
 dependencies = [
- "matsynth",
+ "mapsynth",
 ]
 
 [[package]]

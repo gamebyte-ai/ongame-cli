@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.180",
+  "pluginVersion": "1.7.181",
   "generatedAt": "2026-12-30",
   "skills": {
     "analytics": {
@@ -18,9 +18,9 @@
       "lines": 63
     },
     "caldera": {
-      "sha256": "59770e8e234075d702aa307f4bd02bbba1b9d1944113dcbe92ed17278e5063ae",
-      "bytes": 12115,
-      "lines": 210
+      "sha256": "42ba5e831d8a145bb0f30745df8b35ac082e935fcc2846c55301a398bd58fee4",
+      "bytes": 12579,
+      "lines": 213
     },
     "character-cloth": {
       "sha256": "996848ecaf36fc212879bc49f040df12125b74552ff2d5cb93e1b87160cc9c52",

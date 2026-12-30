@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-matsynth = { path = "upstream" }
+mapsynth = { path = "upstream" }
 
 [profile.release]
 opt-level = 3

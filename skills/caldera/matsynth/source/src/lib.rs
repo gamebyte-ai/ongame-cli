@@ -1,7 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 // If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //! Matsynth behind four plain WebAssembly exports, so `matsynth.mjs` needs no Rust.
-use matsynth::{material::to_srgb, presets};
+mod tile;
+
+use mapsynth::{material::to_srgb, presets};
 use std::{cell::RefCell, fmt::Write};
 
 thread_local! {
@@ -36,6 +38,9 @@ pub extern "C" fn list() -> usize {
         let meters = *p.size_m();
         let _ = writeln!(text, "{} {} {meters}", p.name, p.engine_name());
     }
+    for (kind, group, meters) in tile::SURFACES {
+        let _ = writeln!(text, "{} {group} {meters}", kind.name());
+    }
     OUTPUT.with_borrow_mut(|o| {
         *o = text.into_bytes();
         o.len()
@@ -48,11 +53,15 @@ pub extern "C" fn list() -> usize {
 #[unsafe(no_mangle)]
 pub extern "C" fn grow(n: usize, seed: u32) -> usize {
     let name = INPUT.with_borrow(|b| String::from_utf8_lossy(b).into_owned());
-    let Some(mut preset) = presets::get(&name) else { return 0 };
-    if seed != 0 {
-        *preset.seed() = u64::from(seed);
-    }
-    let m = preset.grow(n);
+    let m = if let Some((kind, _, meters)) = tile::SURFACES.into_iter().find(|s| s.0.name() == name) {
+        tile::grow(kind, meters, n, seed)
+    } else {
+        let Some(mut preset) = presets::get(&name) else { return 0 };
+        if seed != 0 {
+            *preset.seed() = u64::from(seed);
+        }
+        preset.grow(n)
+    };
     let ao = m.ao();
     let mut out = Vec::with_capacity(n * n * 9);
     out.extend(m.albedo.iter().flat_map(|c| c.map(|v| byte(to_srgb(v)))));

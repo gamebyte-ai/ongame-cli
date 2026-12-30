@@ -1,5 +1,5 @@
 diff --git a/src/field.rs b/src/field.rs
-index 184afa6..37e7a43 100644
+index b0fa47a..c81d9cf 100644
 --- a/src/field.rs
 +++ b/src/field.rs
 @@ -2,6 +2,10 @@
@@ -13,3 +13,12 @@ index 184afa6..37e7a43 100644
      let threads = std::thread::available_parallelism().map(|c| c.get()).unwrap_or(4);
      let rows = data.len() / n;
      let per = rows.div_ceil(threads).max(1);
+@@ -200,7 +204,7 @@ fn transpose_tiled(src: &[f32], dst: &mut [f32], n: usize) {
+             y0 += T;
+         }
+     };
+-    if n * n < 65_536 {
++    if cfg!(target_family = "wasm") || n * n < 65_536 {
+         let mut x0 = 0;
+         let mut band = 0;
+         while x0 < n {

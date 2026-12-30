@@ -1,5 +1,5 @@
 /**
- * Matsynth's 120 bark, rock, ground and masonry surfaces, grown by matsynth.wasm. Runs in Node (grow.mjs) and in the
+ * Matsynth's 123 bark, rock, ground and masonry surfaces, grown by matsynth.wasm. Runs in Node (grow.mjs) and in the
  * browser. Pass the bytes of matsynth.wasm. Matsynth is MPL-2.0: LICENSE is beside this file, source/ rebuilds the wasm.
  */
 export async function loadMatsynth(wasm) {
