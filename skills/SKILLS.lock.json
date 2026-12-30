@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.177",
-  "generatedAt": "2026-12-29",
+  "pluginVersion": "1.7.178",
+  "generatedAt": "2026-12-30",
   "skills": {
     "analytics": {
       "sha256": "593911b8c874a0421db4316e92138fdf1b618f3e8ed4578ea092f19414a23901",
@@ -63,9 +63,9 @@
       "lines": 107
     },
     "game-concept": {
-      "sha256": "52e9d395317b3f2d39c50cfdd26b98d0b2cc1016b7eee8831ef52f1578cefd7e",
-      "bytes": 4254,
-      "lines": 54
+      "sha256": "d7ca7f71d4f94f4b4de257c2a2324cfb10064e72c37655bc4f132fdbd2db8f16",
+      "bytes": 4546,
+      "lines": 57
     },
     "game-design": {
       "sha256": "6c3ab9d691d27308d41876216268cae3bc9d6b8442b7bac9aa5e663bc15dbf58",
@@ -98,9 +98,9 @@
       "lines": 309
     },
     "level-design": {
-      "sha256": "dfd696732d959e982c98f78262c557ce5fafaa4d0af065a34681b772f8f47176",
-      "bytes": 1980,
-      "lines": 31
+      "sha256": "a825549f7580617624f96cda32276bdd811f2642aeca5bf001338d24ba55ad32",
+      "bytes": 2075,
+      "lines": 32
     },
     "mascot-video": {
       "sha256": "fa69b492bfe3ec908770e8bbe05192696a4fd2583c6a73c5d2fe83319546e1a3",

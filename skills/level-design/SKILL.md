@@ -20,6 +20,7 @@ from the reference and rebuilt for the new levels, not assumed from screenshots.
 2. Write the result to `docs/LEVEL_DESIGN.md` in the game directory: the measured curve, the hard and
    rest levels, the booster and offer points, and the open calibration questions. Show the user the
    summary with the levels.
+   Plan the peaks and rests with [the mechanics menu](../game-design/mechanics.md), number 13.
 3. Keep the checks it names as automated tests in the game, so a regenerated level set cannot drift
    from the curve silently.
 
