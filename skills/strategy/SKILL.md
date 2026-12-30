@@ -4,8 +4,8 @@ description: Before deciding what a new game is, or changing its mechanics, leve
 ---
 
 **Ad, pack and coin numbers belong to a genre.** Name the game's genre in `docs/STRATEGY.md` from what the player does
-and how long one run lasts, never from its title. Never carry a number from another genre's file. When
-`skills/game-services` has no numbers for the genre, plan no forced ads, research similar games of that genre and
+and how long one run lasts, never from its title. Never carry a number from another genre's file. Take
+the genre's row from `skills/game-services/references/ad-rules.md` section 1a. When it has none, plan no forced ads, research similar games of that genre and
 propose numbers to the owner.
 
 **On by default.** `/make-game` applies this to every new game, and to every change that touches a game's

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.181 — 2026-12-30
+
+- **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
+  conquest games now start with the first forced ad and the gap that fit their genre. The guide also lists what similar
+  games do for 15 genres, puzzle kinds included, with prices and the number of games behind each range. A number that is
+  not known stays open, and the agent proposes one to you. Games already installed keep the ads they have.
+
 ## 1.7.180 — 2026-12-30
 
 - **Ad and pack numbers now belong to a genre (`skills/game-services`):** a puzzle game keeps today's numbers. A game of

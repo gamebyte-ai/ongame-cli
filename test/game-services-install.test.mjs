@@ -49,8 +49,8 @@ test('an install names its genre, and a missing number comes with a note', () =>
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
   assert.throws(() => install(root, { ...settings, genre: 'My Shooter' }, ['ads']), /genre must be a lowercase name/);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
-  assert.match(install(root, { ...settings, genre: 'shooter' }, ['ads']).note, /shooter has no researched .* no forced ads/);
-  assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "shooter"/);
+  assert.match(install(root, { ...settings, genre: 'racing' }, ['ads']).note, /racing has no researched .* no forced ads/);
+  assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "racing"/);
   assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
 }));
 
@@ -65,6 +65,29 @@ test('an upgrade never takes the ads of a game from before genres away unseen', 
   writeFileSync(join(root, '.ongame/services.json'), read(root, '.ongame/services.json').replace(sha256(now), sha256(old)));
   const shooter = { ...settings, genre: 'shooter' };
   assert.throws(() => install(root, shooter, ['ads']), /already shows ads: to keep them, write its current numbers/);
+  assert.equal(read(root, path), old);
+  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+}));
+
+test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
+  const note = (genre) => install(root, { ...settings, genre }, ['ads']).note;
+  assert.match(note('tower'), /first forced ad after 12 to 2880 min \(4 games\).* Not known: first forced ad at level,.*ad after a loss/);
+  assert.match(note('sort-puzzle'), /puzzle limits on rewarded ads are off.*usual 6\.5, 20 games.*starts with the puzzle numbers.*suggestion/);
+  assert.match(note('merge'), /no forced ads.*gap 60 to 120 s/);
+}));
+
+test('an upgrade never starts forced ads in a game whose genre had no row before', () => fixture(({ root, settings }) => {
+  const shooter = { ...settings, genre: 'shooter' };
+  install(root, shooter, ['ads']);
+  assert.equal(install(root, shooter, ['ads']).changed, false);
+  // What an older installer left: a schema without the shooter row.
+  const path = 'src/ongame-services/monetization-schema.ts';
+  const now = read(root, path);
+  const old = now.replace(/^  shooter: .*\n/m, '');
+  assert.notEqual(old, now);
+  writeFileSync(join(root, path), old);
+  writeFileSync(join(root, '.ongame/services.json'), read(root, '.ongame/services.json').replace(sha256(now), sha256(old)));
+  assert.throws(() => install(root, shooter, ['ads']), /shows no forced ads and its genre has numbers now/);
   assert.equal(read(root, path), old);
   assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
 }));

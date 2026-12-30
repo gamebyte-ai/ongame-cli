@@ -5,6 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, renameSy
 import { dirname, join, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run as checkAnalytics } from '../analytics/upgrade.mjs';
+import { GENRE_RESEARCH, PUZZLE_GENRES, describeResearch } from './monetization/genre-research.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const VERSION = 1;
@@ -18,7 +19,7 @@ const SHARED = ['src/ongame-services/config.ts', 'src/ongame-services/confirm.ts
 const CONFIG_SEED = 'public/ongame-config.json';
 const ALLOWED = new Set([...Object.values(ENTRIES), ...SHARED, MANIFEST, CONFIG_SEED]);
 // The genres with a row in GENRE_NUMBERS (monetization/policy-schema.ts). A test keeps the two equal.
-export const RESEARCHED_GENRES = ['puzzle'];
+export const RESEARCHED_GENRES = [...PUZZLE_GENRES, ...Object.keys(GENRE_RESEARCH).filter(id => GENRE_RESEARCH[id].starts === 'own')];
 // A copy of FORCED_AD_NUMBERS in the same file, kept equal by the same test.
 export const FORCED_AD_NUMBERS = {
   starter: ['interstitialFreeLevels', 'interstitialFreeMinutes'],
@@ -354,15 +355,33 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     if (selected.includes('liveops') && (!settings.liveops || !selected.includes('wallet'))) throw Error('the liveops package needs a liveops section and the wallet package');
     const usesConfig = selected.some(p => p !== 'analytics' && p !== 'crashlytics' && p !== 'attribution');
     if (usesConfig && !settings.genre) throw Error("set genre in the config from the game's design, such as puzzle or shooter: ad, pack and coin numbers belong to a genre");
-    const missing = !selected.includes('ads') || RESEARCHED_GENRES.includes(settings.genre) ? [] : missingForcedAdNumbers(settings.monetization);
-    // An installed game from before genres runs on the puzzle numbers. Never take its ads away without the owner's word.
-    if (missing.length && manifest?.packages.includes('ads') && !/^  "genre": /m.test(read(safePath(root, SHARED[0]))?.toString() ?? '') && settings.monetization?.starter?.interstitialFreeLevels !== 100000) {
-      throw Error(`this game already shows ads: to keep them, write its current numbers in monetization (${missing.join(', ')}; references/ad-rules.md section 1), or set starter.interstitialFreeLevels to 100000 for no forced ads`);
+    const hasRow = RESEARCHED_GENRES.includes(settings.genre);
+    const isPuzzle = PUZZLE_GENRES.includes(settings.genre);
+    const missing = selected.includes('ads') ? missingForcedAdNumbers(settings.monetization) : [];
+    // An upgrade never changes the forced ads of an installed game without the owner's word.
+    if (missing.length && manifest?.packages.includes('ads') && settings.monetization?.starter?.interstitialFreeLevels !== 100000) {
+      const before = /^  "genre": "([^"]+)"/m.exec(read(safePath(root, SHARED[0]))?.toString() ?? '')?.[1];
+      const how = `(${missing.join(', ')}; references/ad-rules.md section 1)`;
+      // A game from before genres runs on the puzzle numbers.
+      if (!before && !isPuzzle) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
+      // Its genre had no row when it was installed, so it shows no forced ads.
+      if (before === settings.genre && hasRow && !new RegExp(`^  '?${before}'?: `, 'm').test(read(safePath(root, SHARED[3]))?.toString() ?? '')) {
+        throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
+      }
     }
-    const noRewardedLimits = settings.genre === 'puzzle' && selected.includes('ads') && !(settings.ads.placements && settings.ads.dailyCap);
-    const text = usesConfig && !RESEARCHED_GENRES.includes(settings.genre)
-      ? `${settings.genre} has no researched ad, pack or coin numbers${missing.length ? ', so this game shows no forced ads' : ''}. Research the genre and propose numbers to the owner (references/ad-rules.md section 1).`
-      : noRewardedLimits && 'ads.placements or ads.dailyCap is not set, so the puzzle limits on rewarded ads are off. Copy them from references/ad-rules.md section 1.';
+    const notes = [];
+    if (usesConfig && isPuzzle && selected.includes('ads') && !(settings.ads.placements && settings.ads.dailyCap)) {
+      notes.push('ads.placements or ads.dailyCap is not set, so the puzzle limits on rewarded ads are off. Copy them from references/ad-rules.md section 1.');
+    }
+    if (usesConfig && !hasRow) {
+      notes.push(`${settings.genre} has no researched numbers to start with${missing.length ? ', so this game shows no forced ads' : ''}. Research the genre and propose numbers to the owner (references/ad-rules.md section 1).`);
+    }
+    if (usesConfig && Object.hasOwn(GENRE_RESEARCH, settings.genre)) {
+      notes.push(describeResearch(settings.genre), isPuzzle
+        ? 'This game starts with the puzzle numbers. The measured ones are a suggestion for a new game: propose them to the owner.'
+        : 'Propose a number to the owner for each unknown field. Never take it from another genre.');
+    }
+    const text = notes.join(' ');
     const note = text ? { note: text } : {};
     checkIdentity(root, settings, selected.includes('analytics'));
     const files = new Map();

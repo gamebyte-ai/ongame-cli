@@ -9,10 +9,15 @@ Do the steps in order. The package shows no real ad and takes no real payment. T
 
 | `genre` | What the game gets |
 |---|---|
-| `puzzle` | The puzzle numbers below, without any other setting, except the rewarded limits: copy the `ads` block |
-| Any other | No interstitial and no No Ads offer, until the owner's numbers are in the config |
+| `puzzle`, or its kind: `sort-puzzle`, `match-puzzle`, `block-puzzle`, `word-puzzle`, `path-puzzle`, `physics-puzzle`, `ball-smash` | The puzzle numbers below, without any other setting, except the rewarded limits: copy the `ads` block |
+| `shooter`, `tower`, `cooking`, `idle`, `destruction`, `conquest` | The genre's own first forced ad and gap (section 1a). No No Ads offer until the owner sets its level |
+| Any other, `merge` and `turn-battle` included | No interstitial and no No Ads offer, until the owner's numbers are in the config |
 
-For a genre without researched numbers, never copy the puzzle numbers. Do this:
+Pick the kind closest to what the player does. When two fit, take the narrower one: an idle game whose core is shooting
+waves is a `shooter`, not `idle`, because the closest shooters start their ads later and rest longer.
+A game that knocks down buildings is `destruction`. A game that smashes stacks on a ladder of puzzle levels is `ball-smash`.
+
+For a genre without numbers to start with, never copy another genre's numbers. Do this:
 
 1. Study similar games of the genre: minutes of one run, first forced ad, gap, wins or runs between two ads, daily
    limit, rewarded ads and packs with the point each opens, and the minutes of play behind each coin pack.
@@ -24,8 +29,56 @@ For a genre without researched numbers, never copy the puzzle numbers. Do this:
 
 A game installed before `genre` existed keeps its puzzle numbers until you install again. If it is not a puzzle game,
 the installer stops and asks for its numbers, so an upgrade never changes its ads unseen.
+It stops too when a game shows no forced ads and its genre has gained numbers since. A game already live keeps what it has.
 
-The puzzle numbers:
+### 1a. Numbers per genre
+
+What a game of the genre starts with, updated 2026-12-30. Each value is at the calm end of the genre's range:
+
+| `genre` | First forced ad | Gap | `adaptive` gap, per player |
+|---|---|---|---|
+| `shooter` | Level 6 and 40 min of play | 240 s | 120-250 s |
+| `tower` | 40 min of play | 115 s | 100-150 s |
+| `cooking` | Level 8 | 60 s | 60-180 s |
+| `idle` | 10 min of play | 90 s | 60-180 s |
+| `destruction` | Level 6 and 3 min of play | 120 s | 60-180 s |
+| `conquest` | Level 5 | 60 s | 60-180 s |
+
+In all six: none in the first session, after a loss or for a payer. These three are our choice, not a measured habit.
+The gap counts from a rewarded ad too. Wins between two ads and a daily limit are not known, so they have no rule.
+
+What similar published games do, updated 2026-12-30. Each cell is the range, then the usual value where one was measured,
+then the number of games. "?" = not known: fewer than 3 games gave a number.
+
+| `genre` | The player's main action | First ad, level | First ad, min | Gap, s | After a rewarded ad, s | Ad after a loss | Win-coin rewarded ad, from level | No Ads, $ | Cheapest pack, $ |
+|---|---|---|---|---|---|---|---|---|---|
+| `sort-puzzle` | sort water, screws, goods or passengers | 2-61, 6.5 (20) | ? | 60-240, 90 (21) | 20-100 (6) | 7 of 9 | 6-21 (5) | 1.99-9.99, 6.99 (15) | 0.99-4.99, 1.99 (13) |
+| `match-puzzle` | match three or more pieces or tiles | 5-20, 10.5 (8) | ? | 30-180, 105 (8) | ? | 4 of 4 | 3-11 (4) | 4.99-9.99, 6.99 (3) | 0.99-1.99, 1.99 (5) |
+| `block-puzzle` | place, slide or clear blocks | 5-20, 12 (9) | 0.5-1440 (5) | 30-180, 120 (11) | ? | 10 of 10 | 6-50 (4) | 5.99-14.99, 7.99 (5) | 1.99-9.99, 1.99 (7) |
+| `word-puzzle` | find, build or sort words | 5-20, 15 (8) | ? | 0-300, 60 (11) | ? | 5 of 7 | 4-15 (4) | 4.99-9.99, 9.99 (9) | 0.99-2.99, 1.99 (9) |
+| `path-puzzle` | draw a path, fill a board or clear a way out | 4-15, 10 (7) | ? | 30-300, 95 (7) | ? | 5 of 6 | ? | ? | 0.99-1.99, 0.99 (3) |
+| `physics-puzzle` | aim at bubbles or pieces, or cut and drop them | 6-20, 11.5 (4) | ? | 60-180, 120 (7) | ? | 6 of 7 | ? | 4.99-11.99, 9.99 (5) | 1.99 (5) |
+| `ball-smash` | throw balls to smash a stack, on a ladder of puzzle levels | 6-20, 20 (5) | ? | 120-240, 120 (5) | ? | 4 of 5 | ? | 7.99-9.99, 9.99 (5) | 1.99 (5) |
+| `destruction` | aim and knock down buildings, castles or towers | 4-9 (5) | 1-3 (4) | 30-180, 70 (4) | ? | 7 of 7 | ? | 0.99-9.99 (4) | 0.99-1.99 (4) |
+| `shooter` | shoot waves of enemies, idle and cover shooters included | 4-11, 6 (5) | 1-4320 (5) | 30-250, 120 (5) | 60-500 (4) | ? | ? | 0.99-9.99 (9) | 0.99-9.99, 3.99 (5) |
+| `cooking` | cook and serve orders against the clock | 2-8, 7 (3) | ? | 20-180, 60 (5) | ? | 4 of 4 | 5 (3) | 2.99-7.99, 5.99 (4) | 0.99-1.99, 1.99 (4) |
+| `idle` | earn over time and buy upgrades, without shooting at its core | 1-6, 4 (4) | 1-10, 2 (5) | 0-180, 60 (7) | ? | ? | ? | 2.99-21.99, 7.99 (10) | 0.99-3.99, 0.99 (11) |
+| `conquest` | send troops from tower to tower to take the map | 1-7, 3 (7) | 0-4, 0 (5) | 30-180, 30 (9) | ? | ? | ? | 1.99-9.99, 2.99 (7) | 0.99 (7) |
+| `tower` | defend a base or a lane with towers or units | ? | 12-2880 (4) | 60-250, 115 (4) | 5-500 (3) | ? | ? | 2.99-9.99, 9.99 (4) | 0.99-3.99, 1.99 (5) |
+| `merge` | merge equal pieces into better ones | ? | ? | 60-120, 90 (4) | ? | ? | ? | ? | ? |
+| `turn-battle` | take turns to shoot at an opponent | ? | ? | 35-75 (3) | ? | ? | ? | ? | ? |
+
+- For a "?", propose a number to the game's owner and say it is a proposal. Never take it from another genre.
+- For a kind of puzzle these ranges are a suggestion for a new game. The game starts with the puzzle numbers until its owner
+  agrees to others.
+- An ad after a loss is common in many genres. Ours stay off after a loss (`afterWinOnly`) unless the owner asks for them.
+- Few games is weak proof: tell the owner how many games stand behind a number.
+- In `conquest` players complain in reviews about the usual 30 s gap. Do not use it as a goal.
+- In 4 of 4 shooters that sell a money boost for a rewarded ad, the boost lasts 5 minutes.
+- Restaurant management, ring-rotating puzzles and strategy battles were studied too. Too few games gave a number for a row.
+- The installer prints its genre's ranges. They live in `monetization/genre-research.mjs`.
+
+### 1b. The puzzle numbers
 
 ```json
 "genre": "puzzle",
@@ -60,7 +113,7 @@ The puzzle numbers:
 | `adaptive` (default) | Each player gets the 4 numbers times a factor from 0.25 to 4, and a gap of their own. |
 
 In `adaptive` mode, `starterLimits.min` and `starterLimits.max` take the same 4 fields.
-They bound what one player can get. Left out, a puzzle game's two interstitial numbers stay between 15 and 40, and another genre's stay at the game's own numbers. A rule set to 0 stays off for every player.
+They bound what one player can get. Left out, a puzzle game's two interstitial numbers stay between 15 and 40, and another genre's stay at its starting numbers. A rule set to 0 stays off for every player.
 One group of players always keeps the game's own numbers, as a comparison.
 
 A player who behaves like No Ads buyers gets the No Ads offer earlier.
@@ -253,7 +306,7 @@ Use it for a developer panel.
 | Field | Meaning |
 |---|---|
 | `mode`, `policyId`, `policyRevision`, `policySource` | The mode and the rules in use |
-| `genre`, `forcedAds` | The game's genre. `forcedAds` is `false` when the genre has no researched numbers and the owner set none |
+| `genre`, `forcedAds` | The game's genre. `forcedAds` is `false` when the genre has no numbers to start with and the owner did not set all six |
 | `applied` | `false` while the rules only observe. Their decisions are logged and the game's own rules apply. The view then shows the game's own gap, daily cap and rewarded level |
 | `treatment`, `armId` | `holdout` keeps the game's own rules, `explore` tries a variant, `exploit` gets the learned rules |
 | `level`, `playTimeMin`, `noAds` | What the rules read from the player |
