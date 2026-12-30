@@ -1,5 +1,5 @@
 // Ported from ongame: the phone layout is measured by play_gate's layout_fits, and a recalled lesson is
-// reinforced only after a passed review or play. layout_fits first ships in ongame-cli 0.2.43, so the
+// reported after a passed or failed review or play. layout_fits first ships in ongame-cli 0.2.43, so the
 // changelog must name that version for makers on older CLIs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,13 +23,14 @@ test('make-game and polish point the phone layout rules at layout_fits', () => {
   assert.ok(!polish.includes('the touch target is ≥44px'), 'polish no longer restates the 44 px rule');
 });
 
-test('a recalled lesson is reinforced only after a passed review or play', () => {
+test('a recalled lesson is reported after a passed or failed review or play, never after a skip', () => {
   const code = read('skills/phases/code/SKILL.md');
   assert.ok(code.includes("when this phase's review returns `verdict:'pass'`, or `play_gate` passes"));
-  assert.ok(code.includes('A `revise` or a `skip` reinforces nothing.'));
+  assert.ok(code.includes('make the same calls with `outcome:"failed"`'));
+  assert.ok(code.includes('A `skip` reports nothing.'));
   const make = read('commands/make-game.md');
   assert.ok(make.includes('When `play_gate` passes, call `brain_reinforce` once'));
-  assert.ok(make.includes('A blocked or skipped play reinforces nothing.'));
+  assert.ok(make.includes('report those lessons once with `outcome: "failed"`'));
   assert.ok(!make.includes('When a recalled lesson you applied\nheld up'), 'the old held-up rule is gone');
 });
 
