@@ -358,16 +358,25 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     const hasRow = RESEARCHED_GENRES.includes(settings.genre);
     const isPuzzle = PUZZLE_GENRES.includes(settings.genre);
     const missing = selected.includes('ads') ? missingForcedAdNumbers(settings.monetization) : [];
-    // An upgrade never changes the forced ads of an installed game without the owner's word.
-    if (missing.length && manifest?.packages.includes('ads') && settings.monetization?.starter?.interstitialFreeLevels !== 100000) {
+    // An upgrade never changes the ads or the No Ads offer of an installed game without the owner's word.
+    if (selected.includes('ads') && manifest?.packages.includes('ads')) {
       const before = /^  "genre": "([^"]+)"/m.exec(read(safePath(root, SHARED[0]))?.toString() ?? '')?.[1];
+      const { mode, starter = {}, starterLimits } = settings.monetization ?? {};
+      const adsOff = starter.interstitialFreeLevels === 100000;
       const how = `(${missing.join(', ')}; references/ad-rules.md section 1)`;
       // A game from before genres runs on the puzzle numbers.
-      if (!before && !isPuzzle) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
-      // Its genre had no row when it was installed, so it shows no forced ads. Its genre may have changed since.
+      if (!before && !isPuzzle && missing.length && !adsOff) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
+      // Its genre had no row when it was installed: what its config left out was off. Its genre may have changed since.
       const oldRows = read(safePath(root, SHARED[3]))?.toString().split('export const GENRE_NUMBERS:')[1]?.split('\n};')[0] ?? '';
       if (before && hasRow && !new RegExp(`^  '?${before}'?: `, 'm').test(oldRows)) {
-        throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
+        if (missing.length && !adsOff) throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
+        // Only the puzzle row has a level for the No Ads offer and limits per player.
+        if (isPuzzle && starter.noAdsOfferFreeLevels === undefined) {
+          throw Error('this game shows no No Ads offer and its genre has a level for it now: to keep it hidden, set starter.noAdsOfferFreeLevels and starterLimits.min.noAdsOfferFreeLevels to 100000 in monetization, or set starter.noAdsOfferFreeLevels to the level you want');
+        }
+        if (isPuzzle && !adsOff && mode !== 'standard' && ['min', 'max'].some(side => FORCED_AD_NUMBERS.starter.some(key => starterLimits?.[side]?.[key] === undefined))) {
+          throw Error(`this game has the same forced-ad start for every player and its genre has limits per player now: to keep it so, copy ${FORCED_AD_NUMBERS.starter.join(' and ')} from starter to starterLimits.min and starterLimits.max in monetization, or write the limits you want there`);
+        }
       }
     }
     const notes = [];
