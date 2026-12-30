@@ -269,8 +269,8 @@ new game and in a change to a finished one:
   the user's request outranks the research angle, the core loop and hook, a light design doc with every number
   labelled, and the look locked in `docs/ART_DIRECTION.md` before any asset;
 - a game with an approved concept, web or Unity — `skills/concept-diff/SKILL.md`, twice and without asking: measure the
-  concept's UI parts before the UI kit or any UI asset, then match every built screen to it on zoomed parts before the
-  last `play_gate`;
+  concept's UI parts before the UI kit or any UI asset, then match every built screen that has a concept picture on
+  zoomed parts before the last `play_gate`. A small edit on the fast path skips it;
 - the game's code — `skills/game-code/SKILL.md`: the genre's knowledge, one state machine, input locked during
   animation, a clean restart, level tracking, ads, real-money items, lives or a shop only when the design chose
   them, and 60 fps on phones;

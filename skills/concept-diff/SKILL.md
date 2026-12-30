@@ -8,7 +8,8 @@ Read and apply [the mandatory game rules](../game-design/game-rules.md) for ever
 An approved concept starts this step by itself, in every engine. Do not ask first; it is not extra polish.
 1. **Before the UI kit or any UI asset:** measure the parts (section 1) and build from the numbers.
 2. **After each change to a screen with a concept:** compare it (sections 2-9). A whole-screen score or a small
-   side-by-side hides the faults a player sees, so compare one element at a time.
+   side-by-side hides the faults a player sees, so compare one element at a time. A small text, colour or
+   number edit on `/make-game`'s fast path needs only its one screenshot.
 
 The approved concept outranks a starter kit's skin, the default font and stock coin art. Keep the kit's behaviour.
 
