@@ -1,11 +1,87 @@
 ---
 name: shader-skills
-description: Before writing a custom WebGL2 / GLSL ES 3.00 shader for a web game — custom water, caustics, procedural terrain/buildings/materials, bespoke SDF or raymarched VFX, Three.js ShaderMaterial, PixiJS custom filter, or GLSL mobile optimization — use gokayfem/shader-skills (shader-art-coding) and its glsl_tools.py CLI to search, bundle, and check GLSL ES 3.00 instead of writing shaders from memory.
+description: Before a Three.js game shows water to play in or on, snow on the ground, or fireworks for a big win — copy the ready-made wobble-fx effect bundled here, without being asked. Also before writing a custom WebGL2 / GLSL ES 3.00 shader for a web game — custom water, caustics, procedural terrain/buildings/materials, bespoke SDF or raymarched VFX, Three.js ShaderMaterial, PixiJS custom filter, or GLSL mobile optimization — use gokayfem/shader-skills (shader-art-coding) and its glsl_tools.py CLI to search, bundle, and check GLSL ES 3.00 instead of writing shaders from memory.
 ---
 
 `shader-skills` (`https://github.com/gokayfem/shader-skills`, MIT license) packages the `shader-art-coding` skill:
 275 modular GLSL ES 3.00 / WebGL2 functions across 25 modules, 43 shader studies, 21 domain reference guides, and a
 zero-dependency Python 3 CLI (`scripts/glsl_tools.py`) for searching, bundling, and static-checking fragment shaders.
+
+## Ready-made water, snow and fireworks: `wobble-fx/`
+
+`wobble-fx/` beside this file holds finished effects for Three.js web games. Pick one without being asked when the
+scene matches. It is bundled, so no template and no download is needed.
+
+| The scene | Effect | Copy |
+|---|---|---|
+| A pond, pool, river bank or shore seen up close; things fall in, float or wade | Realistic water: `look: 'Realistic'`, or `'Swamp'` and `'Bioluminescent'` for those places | `water/` |
+| The same in a drawn, print, retro or fantasy game | Stylized water: `'Cel-shaded'`, `'Ukiyo-e'`, `'Pixelated'`, `'Synthwave'`, `'Lava'` or `'Ice'` | `water/` |
+| Snow on the ground that a player, ball or sled marks | Snow that keeps tracks, with falling and blowing flakes and a sky | `snow/` |
+| A big win: last level, jackpot, new record, season end | Fireworks, over a night sky or over the game itself | `fireworks/` |
+
+**Keep something else for:** a flat backdrop behind a 2D board (`template:shader-effects`), a sea around an island
+(`skills/terrain/SKILL.md`), a routine level win (`skills/soft-launch-end-card/SKILL.md`), and Unity.
+
+**Install.** Copy `LICENSE` and the one folder you need into the game's source, for example `src/fx/water/`. Keep the
+licence files in it. Use `three` 0.187.0: 0.178 and older break the fireworks and the water. If the game is on an older
+version and cannot move, keep its current backdrop. To see an effect first, serve `wobble-fx/` and open
+`demo.html?fx=water&look=Cel-shaded`, `?fx=snow&light=Noon` or `?fx=fireworks&finale`; add `&quality=phone` for the phone setting.
+
+**Use.** Make an effect once, on a loading screen, and keep it. Each one draws the whole picture, so call its `draw`
+instead of `renderer.render`. Put the game's own meshes into its scene. The comments in the three entry files list
+every call and setting.
+
+```js
+import { createWater } from './fx/water/water.mjs';
+const water = createWater(renderer, { quality: 'phone', look: 'Cel-shaded', settings: { swellHeight: 0.5 } });
+water.scene.add(boat);
+water.float(boat);          // bobs; about 0.5 m wide. steer(x, z) moves it
+water.splash(x, z, 1);      // a rock falls in
+// on resize: const [w, h] = water.fit(innerWidth, innerHeight, devicePixelRatio);
+//            renderer.setSize(w, h, false); water.resize(w, h);
+// each 1/60 s: water.step();    each frame: water.draw(camera);
+```
+
+```js
+import { createSnow } from './fx/snow/snow.mjs';
+const snow = createSnow(renderer, { quality: 'phone', light: 'Noon', trunks: [[-3, -3, 0.4]] });
+snow.add(tree);                       // stands still and throws shade
+snow.press(from, to, 0.2);            // a ball rolled from one Vector3 to the next
+snow.footprint(spot, heading);        // one boot, left and right in turn
+// each frame: snow.step(dt); snow.draw(camera, lookedAt);    on resize: snow.resize(w, h) in real pixels
+```
+
+```js
+import { createFireworks, crowdCamera } from './fx/fireworks/fireworks.mjs';
+// Over a running game: a second canvas on top, with pointer-events: none and an `alpha: true` renderer.
+const show = createFireworks(renderer, { quality: 'phone', transparent: true });
+const crowd = crowdCamera(w / h);
+show.finale(Math.min(1, w / h));      // about 9 seconds; launch({ shell, at, colors }) sends one
+// each frame: show.step(dt); show.draw(crowd);
+// on resize: crowd.resize(w / h); show.resize(w, h);    stop drawing when show.busy is false
+```
+
+**Settings.**
+
+- **Water:** the look sets everything; `water/settings.mjs` lists each number and colour to change with `settings` or
+  `set()`. The pool is 9 m wide at `y = 0`. For the game's own land pass `ground: (x, z) => height`; that land must
+  hide the edge of the water. The waves also run on the CPU in each step.
+- **Snow:** `light` is `'Golden hour'`, `'Noon'`, `'Sunset'`, `'Moonlight'`, `'Whiteout'` or `daylight(turn, lift)`.
+  Set `wind` and `snowfall` after the light. `snow/layers.mjs` lists the parts to switch off. Tracks last within 7 m
+  of the middle, so keep play there. `clear()` brings fresh snow on a restart.
+- **Fireworks:** `settings` takes `trails`, `glitter`, `smoke`, `bloom` and the rest of `defaults`, each 0 to 1. At
+  most three bursts flash in any second; keep that limit, it protects players with epilepsy. `launch` returns the
+  seconds until the burst, so time its sound to that.
+
+**Phones.** Start with `quality: 'phone'` on every touch device. It uses smaller maps, fewer particles and, for water,
+no second drawing of the scene. The numbers are in each `quality.mjs`. It was not timed on a real phone: measure it in
+your game. Below 55 fps at `390×844`, lower the canvas size first, then switch off layers. If it is still slow, move
+the effect to the menu, the result screen or a short moment. Without WebGL2, keep a painted or gradient backdrop.
+
+**Source.** Adapted from `https://github.com/dxu/wobble-fx` (MIT), imported at commit
+`e0d4f9c363c3f3f4b617d8ed5cc71d0ea4950ecf` (2026-12-29T22:31:23Z, Three.js r187). Left out: the scanned sand and rock
+from Poly Haven, whose licence was not checked (numbers draw the sand and stones here), the demo pages with their
+icons, and the forest, mountain, city and bridge scenery.
 
 ## When to use `shader-skills`
 
@@ -98,6 +174,8 @@ Use either of these two clean setups (never clone the whole repo inside a game d
   effect matches `docs/ART_DIRECTION.md` and keeps gameplay elements readable.
 
 ## 4. Attribution
+
+For `wobble-fx/`, ship its `LICENSE` and the `*-LICENSE.txt` files of the folder you copied.
 
 Preserve the MIT copyright notice from `gokayfem/shader-skills` in the header of any shader file containing bundled
 functions or adapted studies from the repository.

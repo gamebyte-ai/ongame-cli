@@ -256,6 +256,10 @@ improvise a half-version), and continue.
   with it on; otherwise move it to the menu, a result screen or a big moment. Without WebGL2, keep the gradient.
   If `template_get` answers gated, keep the gradient: never write a shader from memory.
 
+- **Three.js water, snow and big wins:** when the 3D scene has water to play in or snow on the ground, or the game has a
+  big win such as the last level or a jackpot, use the bundled `wobble-fx/` effects in `skills/shader-skills/SKILL.md`
+  without being asked. Give the fireworks burst sounds. The same budget bar applies.
+
 - **Beyond default backdrops & flat 3D surfaces:** for a bespoke WebGL2 shader not in `template:shader-effects` (never
   to bypass a gated template), follow `skills/shader-skills/SKILL.md` under the same budget bar; for flat 3D surfaces
   needing PBR under dynamic lighting, follow `skills/caldera/SKILL.md`.

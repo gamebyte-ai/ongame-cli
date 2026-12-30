@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.181 — 2026-12-30
+
+- **Ready-made water, snow and fireworks (`skills/shader-skills`):** Three.js games now get finished effects without you
+  asking. Water comes in nine looks, from realistic to cartoon, lava and ice, with splashes and floating things. Snow keeps footprints
+  and tracks. Fireworks play over a night sky or over the game for a big win. Each has a lighter setting for phones. They
+  are adapted from the MIT-licensed wobble-fx.
+
 ## 1.7.180 — 2026-12-30
 
 - **Ad and pack numbers now belong to a genre (`skills/game-services`):** a puzzle game keeps today's numbers. A game of
