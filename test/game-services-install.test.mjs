@@ -93,6 +93,9 @@ test('an upgrade never starts forced ads in a game whose genre had no row before
   }
   assert.equal(read(root, path), old);
   assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+  // `platform` is also a field of a type in the schema. Only the genre table counts.
+  install(root, { ...settings, genre: 'platform' }, ['ads']);
+  assert.throws(() => install(root, shooter, ['ads']), /shows no forced ads and its genre has numbers now/);
 }));
 
 test('the puzzle rewarded rules reach the game config, and the example config carries no genre numbers', () => fixture(({ root, settings }) => {
