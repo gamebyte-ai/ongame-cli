@@ -2217,7 +2217,7 @@ export function createAdaptiveMonetization(
       interstitial: {
         cooldownMs: ctx.cooldownMs,
         allowedByModel: ctx.allowedByModel,
-        /** Set while No Ads or a starter rule keeps interstitials off. */
+        /** Set while No Ads, a starter rule or a genre without its numbers keeps interstitials off. */
         ...(ctx.ruleBlock ? { blockedBy: ctx.ruleBlock } : {}),
         shownToday: state.interstitialCountToday,
         shownTotal: state.totalInterstitials,

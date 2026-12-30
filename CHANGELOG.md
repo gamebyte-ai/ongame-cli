@@ -3,9 +3,9 @@
 ## 1.7.180 — 2026-12-30
 
 - **Ad and pack numbers now belong to a genre (`skills/game-services`):** a puzzle game keeps today's numbers. A game of
-  another genre no longer gets them. It shows no forced ads until its owner agrees numbers for its own genre, and onGame
-  researches and proposes them. The installer now asks for `genre` in the config. Games already installed keep their
-  ads as they are.
+  another genre no longer gets them. It shows no forced ads until its owner sets numbers for its own genre. The game
+  lessons now tell the agent to research and propose those numbers. The installer now asks for `genre` in the config.
+  Games already installed keep their ads as they are.
 
 ## 1.7.179 — 2026-12-30
 
