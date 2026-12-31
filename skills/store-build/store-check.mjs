@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Pre-upload check for a Capacitor store build of a web game. Read-only, no dependencies.
-//   node store-check.mjs <gameDir> [--json]
+//   node store-check.mjs <gameDir> [--json] [--must-haves <list>]
 // Run it after the store build has been synced into the native projects (`npx cap sync`).
 // Exit 0 = no FAIL (read the WARN lines). Exit 1 = at least one FAIL: do not upload.
 // Exit 2 = nothing to check: no capacitor.config.* (the game has no native shell yet) or bad usage.
@@ -8,6 +8,9 @@
 // The ads / purchase-mode checks trust the build's own record, `build-info.json` in the shipped web root (shape in
 // store-build step 3); a record that is not JSON or lacks a valid `ads` / `iap` is a FAIL. Without the record they
 // fall back to `.env.store` and text hints, and report WARN/INFO, not FAIL.
+// An account can carry must-haves for its store builds (store-build step 1): the `storeMustHaves` list in onGame's
+// `whoami` answer. The check asks onGame itself; `--must-haves` passes the list a signed-in session already has. Each
+// item is then a FAIL when the build lacks it. No list, no sign-in or no answer: nothing is added.
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -23,9 +26,11 @@ process.on('uncaughtException', (e) => {
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
+const mustAt = args.indexOf('--must-haves');
+const mustArg = mustAt < 0 ? undefined : args.splice(mustAt, 2)[1] ?? '';
 const dir = args.find((a) => !a.startsWith('--'));
-if (!dir || !existsSync(dir)) {
-  console.error('usage: node store-check.mjs <gameDir> [--json]');
+if (mustArg === '' || mustArg?.startsWith('--') || !dir || !existsSync(dir)) {
+  console.error('usage: node store-check.mjs <gameDir> [--json] [--must-haves <list>]');
   process.exit(2);
 }
 const p = (...s) => join(dir, ...s);
@@ -299,6 +304,116 @@ if (hasIos) {
   if (hasAndroid && androidOrient)
     check('WARN', 'iOS and Android lock the same orientation', (/portrait/i.test(androidOrient) && iosPortrait) || (/landscape/i.test(androidOrient) && iosLandscape),
       `android ${androidOrient} · ios ${iosPortrait ? 'portrait' : iosLandscape ? 'landscape' : 'mixed/free'}`);
+}
+
+// ---- must-haves: only for an account whose `whoami` answer lists them
+function askMustHaves() {
+  const launcher = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', process.platform === 'win32' ? 'ongame-launcher.exe' : 'ongame-launcher');
+  const r = spawnSync(launcher, ['tool-call', 'whoami', '-'], { input: '{}', encoding: 'utf8', timeout: 10_000 });
+  try { return r.status === 0 ? JSON.parse(r.stdout).storeMustHaves : undefined; } catch { return undefined; }
+}
+const asked = mustArg === undefined ? askMustHaves() : mustArg.split(',').map((s) => s.trim()).filter(Boolean);
+const mustHaves = Array.isArray(asked) ? [...new Set(asked.filter((s) => typeof s === 'string'))] : [];
+if (mustHaves.length) {
+  // The build files that name what each platform installs. A comment installs nothing: // /* */ and # go, and text in
+  // quotes stays whole (a URL holds //, a file pattern holds /*). Neither does a Gradle line for the debug or test build.
+  const active = (text) => text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|\/\/.*|#.*/g, (_, quoted) => quoted ?? '');
+  const gradleFiles = walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$/.test(f));
+  const nativeText = {
+    android: active(gradleFiles.map(read).join('\n')).replace(/^[ \t]*(debug|test|androidTest)\w*[ \t(].*$/gm, ''),
+    ios: active([pbx, ...['ios/App/Podfile', 'ios/App/CapApp-SPM/Package.swift'].map((f) => read(p(f)))].join('\n')),
+  };
+  const trackerKeys = [...envStore.matchAll(/^VITE_\w*(ADJUST\w*TOKEN|APPSFLYER\w*KEY)\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => [m[1].startsWith('ADJUST') ? 'Adjust' : 'AppsFlyer', m[2]]);
+  const ownAdId = (text, sep) => (text.match(new RegExp(`ca-app-pub-\\d{16}${sep}\\d+`, 'g')) ?? []).some((id) => !id.startsWith(SAMPLE_AD));
+  // The AdMob app id, read where the ads SDK reads it: [the id, that place]. An id anywhere else is never used; Google's
+  // Android quick start says the app then crashes with "Missing application ID".
+  // Android: the application's own meta-data in the app module's manifest, written out or as @string/<name>. The
+  // release build puts the release source set over main: an entry or a string there replaces main's, and
+  // tools:node="remove" takes the entry out. An id that only a flavor, another build type or another module holds
+  // does not count: the gate cannot tell whether the release build gets it.
+  // iOS: the GADApplicationIdentifier key of Info.plist.
+  const uncommented = (xml) => xml.replace(/<!--.*?-->/gs, '');
+  const admobAppId = {
+    android() {
+      const sets = ['main', 'release'];
+      const strings = new Map(sets.flatMap((set) => walk(p('android/app/src', set, 'res/values'))).filter((f) => f.endsWith('.xml'))
+        .flatMap((f) => [...uncommented(read(f)).matchAll(/<string\s[^>]*?\bname="([^"]+)"[^>]*>([^<]*)<\/string>/g)].map(([, name, value]) => [name, value.trim()])));
+      let value = '', from = 'main';
+      for (const set of sets) {
+        const open = [];
+        for (const [tag, closing, name, selfClosing] of uncommented(read(p('android/app/src', set, 'AndroidManifest.xml'))).matchAll(/<(\/?)([\w:.-]+)(?:"[^"]*"|'[^']*'|[^>"'])*?(\/?)>/g)) {
+          if (closing) { open.pop(); continue; }
+          if (name === 'meta-data' && open.at(-1) === 'application' && /\sandroid:name\s*=\s*["']com\.google\.android\.gms\.ads\.APPLICATION_ID["']/.test(tag)) {
+            value = /\stools:node\s*=\s*["']remove["']/.test(tag) ? '' : tag.match(/\sandroid:value\s*=\s*["']([^"']*)["']/)?.[1] ?? value;
+            from = set;
+          }
+          if (!selfClosing) open.push(name);
+        }
+      }
+      return [value.startsWith('@string/') ? strings.get(value.slice(8)) : value,
+        `the application meta-data com.google.android.gms.ads.APPLICATION_ID of android/app/src/${from}/AndroidManifest.xml`];
+    },
+    ios: () => [uncommented(plist).match(/<key>\s*GADApplicationIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/)?.[1], 'the GADApplicationIdentifier key of Info.plist'],
+  };
+  // id: [name, what is missing, in words]; an empty list is a pass
+  // Another vendor's sdk.js does not count. onGame's own wrapper bundles the same file next to the page as ongame-telemetry.js.
+  const loadsOnGameSdk = (root, html, telemetry) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].some(([, src]) =>
+    /^(\.?\/)?ongame-telemetry\.js$/.test(src) ? read(join(root, 'ongame-telemetry.js')).includes('initBrowserTelemetry')
+      : /^https:\/\/[^/]+\/sdk\.js$/.test(src) && URL.canParse(telemetry?.endpoint) && new URL(src).origin === new URL(telemetry.endpoint).origin);
+  // Google's names for the mediation adapters it publishes: [how a build file names one, where the gate looks]
+  const ADAPTER = {
+    android: [/com\.google\.ads\.mediation:\w/, 'a Gradle file (com.google.ads.mediation:<network>)'],
+    ios: [/GoogleMobileAdsMediation\w|googleads-mobile-ios-mediation-\w/, 'the Podfile (GoogleMobileAdsMediation<Network>) or the Xcode project (the googleads-mobile-ios-mediation-<network> package)'],
+  };
+  const PROOFS = {
+    crash_reports: ['crash reports (Sentry)', ({ js }) => [
+      !/https:\/\/[0-9a-f]{32}@[\w.:-]+\/\d+/.test(js) && 'no Sentry DSN in the shipped JS',
+      !js.includes('SentryCapacitor') && '@sentry/capacitor not bundled (native crashes are lost)',
+      !/_sentryDebugIds\[\w+\]\s*=\s*["'`][0-9a-f-]{36}/.test(js) && 'no Sentry debug ids in the shipped JS (source maps cannot match)',
+    ]],
+    sdk: ['shared onGame SDK', ({ root, html, telemetry }) => [
+      !(telemetry?.endpoint && telemetry.gameId) && 'no valid __ONGAME_TELEMETRY__ config in index.html',
+      !loadsOnGameSdk(root, html, telemetry) && 'index.html does not load sdk.js from the telemetry host (that address serves the current version)',
+    ]],
+    raw_data: ['raw play data', ({ telemetry }) => [
+      !telemetry?.ingestKey && 'no ingest key in the telemetry config, so events are refused',
+      telemetry?.privacyMode === 'anonymous' && "privacyMode 'anonymous' makes a new player id every session",
+      telemetry && (telemetry.consentDefault ?? 'on') !== 'on' && `consentDefault '${telemetry.consentDefault}' holds events back`,
+    ]],
+    attribution: ['campaign tracking', ({ js, platform }) => {
+      const trackers = [js.includes('com.adjust.sdk') && 'Adjust', /appsflyer-?capacitor-?plugin/i.test(nativeText[platform]) && 'AppsFlyer'].filter(Boolean);
+      if (trackers.length !== 1) return [trackers.length ? 'Adjust and AppsFlyer are both in the app; keep one' : 'neither the Adjust nor the AppsFlyer plugin is in the app (install one, then npx cap sync)'];
+      const keys = trackerKeys.filter(([name]) => name === trackers[0]).map(([, key]) => key);
+      return [
+        !(keys.length && keys.every((k) => k && js.includes(k))) && `the ${trackers[0]} key (VITE_ADJUST_*TOKEN or VITE_APPSFLYER_*KEY in .env.store) is not in the shipped JS`,
+        // the AppsFlyer plugin's own Gradle file brings the library; Adjust's is written into the app's
+        platform === 'android' && trackers[0] === 'Adjust' && !/installreferrer/.test(nativeText.android) && "Google Play's install referrer library is not in the Android project",
+      ];
+    }],
+    ads: ['ads ready (AdMob)', ({ js, platform, record }) => {
+      const [appId, where] = admobAppId[platform]();
+      return [
+        !/admob/i.test(record.ads ?? '') && 'build-info.json does not say "ads": "admob"',
+        !ownAdId(appId ?? '', '~') && `no AdMob app id of your own in ${where}`,
+        !ownAdId(js, '/') && 'no AdMob ad unit of your own in the shipped JS',
+        !ADAPTER[platform][0].test(nativeText[platform]) && `no AdMob mediation adapter in ${ADAPTER[platform][1]}`,
+        !js.includes('ad_revenue') && 'no ad_revenue event in the shipped JS (paid events do not reach the raw data)',
+      ];
+    }],
+  };
+  const known = mustHaves.filter((id) => Object.hasOwn(PROOFS, id));
+  for (const id of mustHaves.filter((id) => !known.includes(id))) check('WARN', `must-have: ${id}`, false, 'this plugin version cannot check it; update the plugin');
+  for (const root of roots) {
+    const platform = root === webAndroid ? 'android' : 'ios';
+    const html = uncommented(read(join(root, 'index.html')));
+    const telemetry = (() => { try { return JSON.parse(html.match(/__ONGAME_TELEMETRY__\s*=\s*(\{.*?\})\s*;?\s*<\/script>/s)?.[1] ?? 'null'); } catch { return null; } })();
+    const build = { root, html, telemetry, platform, record: buildRecord(root), js: walk(root).filter((f) => f.endsWith('.js')).map(read).join('\n') };
+    for (const id of known) {
+      const [name, proof] = PROOFS[id];
+      const missing = proof(build).filter(Boolean);
+      check('FAIL', `must-have: ${name} [${platform}]`, missing.length === 0, `${missing.join('; ')} — references/must-haves.md`);
+    }
+  }
 }
 
 // ---- native files must not carry this machine's paths (cap sync writes the real path of a symlinked node_modules)
