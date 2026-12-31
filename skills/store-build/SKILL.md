@@ -17,7 +17,7 @@ limits above still hold.
 - **`play_gate` `storeWarnings` must be empty** (`guided_onboarding`, `visual_quality`).
 - **Build from the game's latest line**: `game-verify` section 5 (the line check) before anything else.
 - **Store branches merge before they are checked.** Run the tests and the gate on the merged result.
-- **The game is in git before anything changes,** so the native diff and the test count before/after can be read.
+- **The game is in git before anything changes,** so the diff and test counts can be compared.
 - **If the repo is generated from another repo,** ask which one to work in: the next export loses work done here.
 
 ## 1. Decide, or write the default down
