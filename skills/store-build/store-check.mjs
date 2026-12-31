@@ -148,7 +148,6 @@ function buildRecord(root) {
 }
 
 const SAMPLE_AD = 'ca-app-pub-3940256099942544';
-const isAdsOn = (mode) => !!mode && !/^(none|off|false|0)$/i.test(mode);
 const adsEnv = envStore.match(/^VITE_ADS=(\w*)/m)?.[1];
 const iapEnv = envStore.match(/^VITE_IAP=(\w*)/m)?.[1];
 const sampleNative = [...(hasAndroid ? [p('android/app/src/main/AndroidManifest.xml'), ...walk(p('android/app/src/main/res/values'))] : []),
@@ -169,7 +168,7 @@ for (const root of bundles.length ? bundles : [null]) {
 
   // ---- ads: placeholders and Google's sample ids show in a store build as "demo" or unpaid test ads
   const adsMode = record.ads ?? adsEnv;
-  const adsOn = isAdsOn(adsMode);
+  const adsOn = !!adsMode && !/^(none|off|false|0)$/i.test(adsMode);
   anyAdsOn ||= adsOn;
   // only the build's own record may turn an ads finding into a FAIL
   const adsLevel = adsOn && record.ads ? 'FAIL' : 'WARN';
@@ -317,21 +316,25 @@ const asked = mustArg === undefined ? askMustHaves() : mustArg.split(',').map((s
 const mustHaves = Array.isArray(asked) ? [...new Set(asked.filter((s) => typeof s === 'string'))] : [];
 if (mustHaves.length) {
   const nativeText = {
-    android: walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$|AndroidManifest\.xml$|[/\\]values[/\\][^/\\]+\.xml$/.test(f)).map(read).join('\n'),
+    android: walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public', 'debug', 'test', 'androidTest'])).filter((f) => /\.gradle(\.kts)?$|AndroidManifest\.xml$|[/\\]values[/\\][^/\\]+\.xml$/.test(f)).map(read).join('\n'),
     ios: [plist, pbx, ...['ios/App/Podfile', 'ios/App/CapApp-SPM/Package.swift'].map((f) => read(p(f)))].join('\n'),
   };
   const trackerKeys = [...envStore.matchAll(/^VITE_\w*(ADJUST\w*TOKEN|APPSFLYER\w*KEY)\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => [m[1].startsWith('ADJUST') ? 'Adjust' : 'AppsFlyer', m[2]]);
   const ownAdId = (text, sep) => (text.match(new RegExp(`ca-app-pub-\\d{16}${sep}\\d+`, 'g')) ?? []).some((id) => !id.startsWith(SAMPLE_AD));
   // id: [name, what is missing, in words]; an empty list is a pass
+  // Another vendor's sdk.js does not count. onGame's own wrapper bundles the same file as ongame-telemetry.js.
+  const loadsOnGameSdk = (html, js, telemetry) => [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].some(([, src]) =>
+    /^(\.?\/)?ongame-telemetry\.js$/.test(src) ? js.includes('initBrowserTelemetry')
+      : /^https:\/\/[^/]+\/sdk\.js$/.test(src) && URL.canParse(telemetry?.endpoint) && new URL(src).origin === new URL(telemetry.endpoint).origin);
   const PROOFS = {
     crash_reports: ['crash reports (Sentry)', ({ js }) => [
       !/https:\/\/[0-9a-f]{32}@[\w.:-]+\/\d+/.test(js) && 'no Sentry DSN in the shipped JS',
       !js.includes('SentryCapacitor') && '@sentry/capacitor not bundled (native crashes are lost)',
       !/_sentryDebugIds\[\w+\]\s*=\s*["'`][0-9a-f-]{36}/.test(js) && 'no Sentry debug ids in the shipped JS (source maps cannot match)',
     ]],
-    sdk: ['shared onGame SDK', ({ html, telemetry }) => [
+    sdk: ['shared onGame SDK', ({ html, js, telemetry }) => [
       !(telemetry?.endpoint && telemetry.gameId) && 'no valid __ONGAME_TELEMETRY__ config in index.html',
-      !/<script[^>]+src="https:\/\/[^"]+\/sdk\.js"/.test(html) && 'index.html does not load sdk.js from onGame (that address serves the current version)',
+      !loadsOnGameSdk(html, js, telemetry) && 'index.html does not load sdk.js from the telemetry host (that address serves the current version)',
     ]],
     raw_data: ['raw play data', ({ telemetry }) => [
       !telemetry?.ingestKey && 'no ingest key in the telemetry config, so events are refused',
@@ -349,7 +352,7 @@ if (mustHaves.length) {
       ];
     }],
     ads: ['ads ready (AdMob)', ({ js, platform, record }) => [
-      !isAdsOn(record.ads) && 'build-info.json does not say ads are on',
+      !/admob/i.test(record.ads ?? '') && 'build-info.json does not say "ads": "admob"',
       !ownAdId(nativeText[platform], '~') && 'no AdMob app id of your own in the native project',
       !ownAdId(js, '/') && 'no AdMob ad unit of your own in the shipped JS',
       !/mediation/i.test(nativeText[platform]) && 'no AdMob mediation adapter in the native project',

@@ -184,7 +184,7 @@ function ongame(answer, exit = 0) {
   return dir;
 }
 
-const TELEMETRY = { endpoint: 'https://telemetry.example.com', ingestKey: 'k.s', gameId: 'fixture' };
+const TELEMETRY = { endpoint: 'https://telemetry.example.com/ingest', ingestKey: 'k.s', gameId: 'fixture' };
 
 /** A store build on both platforms with all five in place; `opts` takes one away. */
 function complete(opts = {}) {
@@ -197,7 +197,7 @@ function complete(opts = {}) {
     const debugId = opts.without === 'debug id' ? '' : 'e._sentryDebugIds[t]=`bce8abfe-e9a5-455d-ad65-29f80ae233dc`;';
     put(dir, `${web}/assets/game.js`, `export const s = ${JSON.stringify(js)};const m=B._sentryDebugIds;${debugId}\n`);
     const page = path.join(dir, web, 'index.html');
-    const sdk = opts.without === 'sdk.js' ? '' : '<script type="module" src="https://telemetry.example.com/sdk.js"></script>';
+    const sdk = opts.without === 'sdk.js' ? '' : `<script type="module" src="${opts.sdk ?? 'https://telemetry.example.com/sdk.js'}"></script>`;
     fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('</head>',
       `<script>window.__ONGAME_TELEMETRY__=${JSON.stringify({ ...TELEMETRY, ...opts.telemetry })};</script>\n${sdk}</head>`));
     if (opts.without !== 'plugin') put(dir, `${web}/cordova_plugins.js`, 'module.exports = [{ pluginId: "com.adjust.sdk" }];\n');
@@ -208,7 +208,7 @@ function complete(opts = {}) {
     put(dir, 'ios/App/CapApp-SPM/Package.swift', '.product(name: "AppsflyerCapacitorPlugin", package: "AppsflyerCapacitorPlugin"),\n');
   }
   put(dir, 'android/capacitor-cordova-android-plugins/build.gradle', gradle.map((g) => `implementation "${g}"`).join('\n'));
-  if (opts.without !== 'app id') put(dir, 'android/app/src/main/res/values/strings.xml', '<string name="admob">ca-app-pub-1234567890123456~1234567890</string>\n');
+  put(dir, `android/app/src/${opts.without === 'app id' ? 'debug' : 'main'}/res/values/strings.xml`, '<string name="admob">ca-app-pub-1234567890123456~1234567890</string>\n');
   put(dir, 'ios/App/App/Info.plist', '<key>GADApplicationIdentifier</key><string>ca-app-pub-1234567890123456~1234567891</string>\n');
   put(dir, 'ios/App/Podfile', "pod 'GoogleMobileAdsMediationAppLovin'\n");
   return dir;
@@ -234,11 +234,20 @@ test('must-haves: a game that tracks campaigns with AppsFlyer instead of Adjust 
   assert.deepEqual(mustFails(r), [], r.stdout);
 });
 
+test('must-haves: the SDK file that onGame bundles for an offline first start passes', () => {
+  const dir = complete({ sdk: 'ongame-telemetry.js' });
+  for (const web of ['android/app/src/main/assets/public', 'ios/App/App/public']) put(dir, `${web}/ongame-telemetry.js`, 'function initBrowserTelemetry(){}\n');
+  const r = check(dir, '--must-haves', MUST.join(','));
+  assert.deepEqual(mustFails(r), [], r.stdout);
+});
+
 for (const [id, what, opts] of [
   ['crash_reports', 'the Sentry address', { without: `https://${'a1'.repeat(16)}@o1.ingest.example.com/42` }],
   ['crash_reports', 'the native Sentry plugin', { without: 'SentryCapacitor' }],
   ['crash_reports', 'the source map ids', { without: 'debug id' }],
   ['sdk', 'the SDK script', { without: 'sdk.js' }],
+  ['sdk', 'the SDK from its own telemetry host', { sdk: 'https://other.example.com/sdk.js' }],
+  ['sdk', 'the bundled SDK file its page names', { sdk: 'ongame-telemetry.js' }],
   ['raw_data', 'the ingest key', { telemetry: { ingestKey: '' } }],
   ['raw_data', 'a lasting player id', { telemetry: { privacyMode: 'anonymous' } }],
   ['raw_data', 'events without a question', { telemetry: { consentDefault: 'ask' } }],
@@ -247,6 +256,7 @@ for (const [id, what, opts] of [
   ['attribution', 'the Adjust token', { without: 'abc123def456' }],
   ['attribution', 'the install referrer', { without: 'com.android.installreferrer:installreferrer:2.2' }],
   ['ads', 'ads turned on', { ads: 'none' }],
+  ['ads', 'AdMob as its network', { ads: 'applovin' }],
   ['ads', 'the AdMob app id', { without: 'app id' }],
   ['ads', 'an ad unit', { without: 'ca-app-pub-1234567890123456/1234567890' }],
   ['ads', 'a mediation adapter', { without: 'com.google.ads.mediation:applovin:13.0.0.0' }],
