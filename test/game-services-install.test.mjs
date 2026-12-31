@@ -44,30 +44,84 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   assert.throws(() => install(root, settings), /privacy check failed/);
 }));
 
+/** Rewrites one installed file to what an older installer left, and records it as unedited. */
+function leaveOld(root, path, pattern) {
+  const now = read(root, path);
+  const old = now.replace(pattern, '');
+  assert.notEqual(old, now);
+  writeFileSync(join(root, path), old);
+  writeFileSync(join(root, '.ongame/services.json'), read(root, '.ongame/services.json').replace(sha256(now), sha256(old)));
+  return old;
+}
+
 test('an install names its genre, and a missing number comes with a note', () => fixture(({ root, settings }) => {
   const { genre, ...noGenre } = settings;
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
   assert.throws(() => install(root, { ...settings, genre: 'My Shooter' }, ['ads']), /genre must be a lowercase name/);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
-  assert.match(install(root, { ...settings, genre: 'shooter' }, ['ads']).note, /shooter has no researched .* no forced ads/);
-  assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "shooter"/);
   assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
+  assert.match(install(root, { ...settings, genre: 'racing' }, ['ads']).note, /racing has no researched .* no forced ads/);
+  assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "racing"/);
 }));
 
 test('an upgrade never takes the ads of a game from before genres away unseen', () => fixture(({ root, settings }) => {
   install(root, settings, ['ads']);
   // What an older installer left: a config without a genre.
   const path = 'src/ongame-services/config.ts';
-  const now = read(root, path);
-  const old = now.replace('  "genre": "puzzle",\n', '');
-  assert.notEqual(old, now);
-  writeFileSync(join(root, path), old);
-  writeFileSync(join(root, '.ongame/services.json'), read(root, '.ongame/services.json').replace(sha256(now), sha256(old)));
+  const old = leaveOld(root, path, '  "genre": "puzzle",\n');
   const shooter = { ...settings, genre: 'shooter' };
   assert.throws(() => install(root, shooter, ['ads']), /already shows ads: to keep them, write its current numbers/);
   assert.equal(read(root, path), old);
   assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
 }));
+
+test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
+  const note = (genre) => install(root, { ...settings, genre }, ['ads']).note;
+  assert.match(note('tower'), /first forced ad after 12 to 2880 min \(4 games\).* Not known: first forced ad at level,.*ad after a loss/);
+  assert.match(note('sort-puzzle'), /puzzle limits on rewarded ads are off.*usual 6\.5, 20 games.*starts with the puzzle numbers.*suggestion/);
+  assert.match(note('merge'), /no forced ads.*gap 60 to 120 s/);
+}));
+
+test('an upgrade never starts forced ads in a game whose genre had no row before', () => fixture(({ root, settings }) => {
+  const shooter = { ...settings, genre: 'shooter' };
+  install(root, shooter, ['ads']);
+  assert.equal(install(root, shooter, ['ads']).changed, false);
+  // What an older installer left: a schema without the shooter row.
+  const path = 'src/ongame-services/monetization-schema.ts';
+  const old = leaveOld(root, path, /^  shooter: .*\n/m);
+  // The same genre, and a genre the game changed to.
+  for (const genre of ['shooter', 'destruction', 'puzzle']) {
+    assert.throws(() => install(root, { ...settings, genre }, ['ads']), /shows no forced ads and its genre has numbers now/, genre);
+  }
+  assert.equal(read(root, path), old);
+  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+  // `platform` is also a field of a type in the schema. Only the genre table counts.
+  install(root, { ...settings, genre: 'platform' }, ['ads']);
+  assert.throws(() => install(root, shooter, ['ads']), /shows no forced ads and its genre has numbers now/);
+}));
+
+test('an upgrade never opens the No Ads offer or moves the limits of a game whose puzzle kind had no row before', () => {
+  const off = { interstitialFreeLevels: 100000 };
+  const numbers = { interstitialFreeLevels: 30, interstitialFreeMinutes: 30 };
+  const interstitial = { sessionFreeWins: 1, winsBetween: [], maxPerDay: 4, gapMs: { min: 60000, base: 90000, max: 120000 } };
+  const hidden = { noAdsOfferFreeLevels: 100000 };
+  const path = 'src/ongame-services/monetization-schema.ts';
+  const upgrade = (before, after = before) => fixture(({ root, settings }) => {
+    const sort = (monetization) => ({ ...settings, genre: 'sort-puzzle', monetization });
+    install(root, sort(before), ['ads']);
+    const old = leaveOld(root, path, /^  'sort-puzzle': .*\n/m);
+    try { return install(root, sort(after), ['ads']); }
+    catch (error) { assert.equal(read(root, path), old); throw error; }
+  });
+  // Forced ads off: only the offer would change.
+  assert.throws(() => upgrade({ starter: off }), /shows no No Ads offer.*starter\.noAdsOfferFreeLevels/);
+  assert.equal(upgrade({ starter: off }, { starter: { ...off, ...hidden }, starterLimits: { min: hidden } }).changed, true);
+  // The owner's own numbers: in adaptive mode the limits would change too.
+  assert.throws(() => upgrade({ starter: numbers, interstitial }), /shows no No Ads offer/);
+  assert.throws(() => upgrade({ starter: { ...numbers, ...hidden }, interstitial }), /same forced-ad start for every player.*starterLimits/);
+  assert.equal(upgrade({ starter: { ...numbers, ...hidden }, interstitial, starterLimits: { min: numbers, max: numbers } }).changed, true);
+  assert.equal(upgrade({ mode: 'standard', starter: { ...numbers, ...hidden }, interstitial }).changed, true);
+});
 
 test('the puzzle rewarded rules reach the game config, and the example config carries no genre numbers', () => fixture(({ root, settings }) => {
   const example = JSON.parse(readFileSync(new URL('../skills/game-services/config.example.json', import.meta.url), 'utf8'));

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.184 — 2026-12-31
+
+- **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
+  conquest games now start with the first forced ad and the gap that fit their genre. The guide also lists what similar
+  games do for 15 genres, puzzle kinds included, with prices and the number of games behind each range. A number that is
+  not known stays open, and the agent proposes one to you. Games already installed keep the ads they have.
+
 ## 1.7.183 — 2026-12-30
 
 - **A lesson that does not help stops coming back (`commands/make-game.md`, `skills/phases/code`):** the agent now also

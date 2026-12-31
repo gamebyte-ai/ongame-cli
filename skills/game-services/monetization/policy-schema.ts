@@ -168,20 +168,21 @@ export const BASE_INTERSTITIAL_RULES: Readonly<InterstitialRules> = {
   gapMs: { min: 120_000, base: 180_000, max: 300_000 },
 };
 
-/** The ad and pack numbers of one genre. Every row names where its numbers come from and when. */
+/** The numbers one genre starts with. Every row names where its numbers come from and when. */
 export interface GenreNumbers {
   source: string;
   updated: string;
-  /** Usual minutes of one run or level. Null: not researched. */
-  runMinutes: number | null;
+  /** Usual minutes of one run or level. Null or left out: not researched. */
+  runMinutes?: number | null;
   /** First forced ad and first No Ads offer. */
   starter: Readonly<StarterPolicy>;
-  starterLimits: { min: Partial<StarterPolicy>; max: Partial<StarterPolicy> };
+  /** Left out, the game's own numbers are the limits. */
+  starterLimits?: { min: Partial<StarterPolicy>; max: Partial<StarterPolicy> };
   /** Gap, wins between two forced ads and daily limit. */
   interstitial: Readonly<InterstitialRules>;
   /** Rewarded ads and the level each placement opens at. The game's config sets them in its `ads` block. */
-  rewarded: { firstLevel: number; cooldownMs: number; placements: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
-  packs: {
+  rewarded?: { firstLevel: number; cooldownMs: number; placements: Record<string, number>; dailyCap?: { count: number; fromLevel: number } };
+  packs?: {
     starterPackFromLevel: number;
     /** Minutes of play each coin pack is worth, by the coins the player sees (the same amounts in every genre).
      * The player never sees the minutes. Null: not researched, so the game's own economy plan sets them. */
@@ -189,19 +190,52 @@ export interface GenreNumbers {
   };
 }
 
-/** The researched genres. A genre without a row has no numbers: the game shows no forced ad until its owner sets them.
- * Never copy a row to another genre. A new row also goes into `RESEARCHED_GENRES` in install.mjs. */
-export const GENRE_NUMBERS: Readonly<Record<string, GenreNumbers>> = {
-  puzzle: {
-    source: 'onGame puzzle rules, references/ad-rules.md section 1',
-    updated: '2026-12-24',
-    runMinutes: null,
-    starter: DEFAULT_STARTER_POLICY,
-    starterLimits: DEFAULT_STARTER_LIMITS,
-    interstitial: BASE_INTERSTITIAL_RULES,
-    rewarded: { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } },
-    packs: { starterPackFromLevel: 25, coinPackMinutes: null },
+const PUZZLE_NUMBERS: GenreNumbers = {
+  source: 'onGame puzzle rules, references/ad-rules.md section 1',
+  updated: '2026-12-24',
+  runMinutes: null,
+  starter: DEFAULT_STARTER_POLICY,
+  starterLimits: DEFAULT_STARTER_LIMITS,
+  interstitial: BASE_INTERSTITIAL_RULES,
+  rewarded: { firstLevel: 1, cooldownMs: 0, placements: { double: 11 }, dailyCap: { count: 5, fromLevel: 54 } },
+  packs: { starterPackFromLevel: 25, coinPackMinutes: null },
+};
+
+/** A row from measured games (genre-research.mjs): the first forced ad and the gap, no earlier and no shorter than its usual value.
+ * Wins between ads, a daily limit and the No Ads offer's level are not known in any of these genres. So the first two
+ * have no rule, and the offer stays hidden until the owner sets its level. Never after a loss is our choice. */
+const measured = (firstAd: { level?: number; minutes?: number }, min: number, base: number, max: number): GenreNumbers => ({
+  source: 'published games of the genre, monetization/genre-research.mjs',
+  updated: '2026-12-30',
+  starter: {
+    adFreeLevels: 0,
+    noAdsOfferFreeLevels: MAX_STARTER_VALUE,
+    interstitialFreeLevels: (firstAd.level ?? 1) - 1,
+    interstitialFreeMinutes: firstAd.minutes ?? 0,
   },
+  interstitial: {
+    firstSessionFree: true, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: true, payersFree: true,
+    gapMs: { min: min * 1000, base: base * 1000, max: max * 1000 },
+  },
+});
+
+/** The genres that start with forced-ad numbers. A genre without a row shows no forced ad until its owner sets them.
+ * Never copy a row to another genre. A kind of puzzle starts with the puzzle numbers; its own ranges are a suggestion. */
+export const GENRE_NUMBERS: Readonly<Record<string, GenreNumbers>> = {
+  puzzle: PUZZLE_NUMBERS,
+  'sort-puzzle': PUZZLE_NUMBERS,
+  'match-puzzle': PUZZLE_NUMBERS,
+  'block-puzzle': PUZZLE_NUMBERS,
+  'word-puzzle': PUZZLE_NUMBERS,
+  'path-puzzle': PUZZLE_NUMBERS,
+  'physics-puzzle': PUZZLE_NUMBERS,
+  'ball-smash': PUZZLE_NUMBERS,
+  destruction: measured({ level: 6, minutes: 3 }, 60, 120, 180),
+  shooter: measured({ level: 6, minutes: 40 }, 120, 240, 250),
+  cooking: measured({ level: 8 }, 60, 60, 180),
+  idle: measured({ minutes: 10 }, 60, 90, 180),
+  conquest: measured({ level: 5 }, 60, 60, 180),
+  tower: measured({ minutes: 40 }, 100, 115, 150),
 };
 
 /** Breaks that follow a loss or a player's own way out. `afterWinOnly` allows no interstitial there. */
@@ -759,7 +793,7 @@ export const FORCED_AD_NUMBERS = {
 } as const;
 
 /** A genre without a row: no forced ad and no No Ads offer. */
-const UNRESEARCHED: Pick<GenreNumbers, 'starter' | 'interstitial'> & { starterLimits?: GenreNumbers['starterLimits'] } = {
+const UNRESEARCHED: Pick<GenreNumbers, 'starter' | 'interstitial' | 'starterLimits'> = {
   starter: { adFreeLevels: 0, noAdsOfferFreeLevels: MAX_STARTER_VALUE, interstitialFreeLevels: MAX_STARTER_VALUE, interstitialFreeMinutes: MAX_STARTER_VALUE },
   interstitial: {
     firstSessionFree: true, sessionFreeWins: 0, winsBetween: [], maxPerDay: null, afterWinOnly: true, payersFree: true,
@@ -769,7 +803,7 @@ const UNRESEARCHED: Pick<GenreNumbers, 'starter' | 'interstitial'> & { starterLi
 
 /** One game's ad numbers: its genre's row, with the game's own numbers on top.
  * `forcedAds` is false for a genre without a row until its owner sets every number in `FORCED_AD_NUMBERS`.
- * `noAdsOffer` is false for such a genre until its owner sets `noAdsOfferFreeLevels`.
+ * `noAdsOffer` is false while the row does not know the offer's level, until the owner sets `noAdsOfferFreeLevels`.
  * No genre at all is a config from before genres: it keeps the numbers it always had.
  */
 export function resolveGenreNumbers(
@@ -785,7 +819,7 @@ export function resolveGenreNumbers(
     interstitial: resolveInterstitialRules(ownInterstitial, base.interstitial),
     forcedAds: researched || (FORCED_AD_NUMBERS.starter.every((key) => ownStarter[key] !== undefined)
       && FORCED_AD_NUMBERS.interstitial.every((key) => ownInterstitial[key] !== undefined)),
-    noAdsOffer: researched || ownStarter.noAdsOfferFreeLevels !== undefined,
+    noAdsOffer: base.starter.noAdsOfferFreeLevels < MAX_STARTER_VALUE || ownStarter.noAdsOfferFreeLevels !== undefined,
   };
 }
 

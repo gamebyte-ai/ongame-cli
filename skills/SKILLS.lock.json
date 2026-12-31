@@ -1,6 +1,6 @@
 {
-  "pluginVersion": "1.7.183",
-  "generatedAt": "2026-12-30",
+  "pluginVersion": "1.7.184",
+  "generatedAt": "2026-12-31",
   "skills": {
     "analytics": {
       "sha256": "593911b8c874a0421db4316e92138fdf1b618f3e8ed4578ea092f19414a23901",
@@ -73,9 +73,9 @@
       "lines": 110
     },
     "game-services": {
-      "sha256": "912d96dca43ef8b720e411448a2a35ae44cff18913fb5a89f03e515f8bff83b0",
-      "bytes": 25577,
-      "lines": 312
+      "sha256": "b73dc2e63166aff9d4b12bc53116679f804ff75c86c0344fdfad168cd5909aa5",
+      "bytes": 25958,
+      "lines": 315
     },
     "game-verify": {
       "sha256": "ca02d86bff5638b0d7c5bfb725f7f78e3ad87475ad9c29b246564018958aac91",
@@ -208,9 +208,9 @@
       "lines": 53
     },
     "strategy": {
-      "sha256": "8ef9b96490ca965c3569553b3abebe2bf2d5a2d32343a8d251631085cdec023c",
-      "bytes": 6415,
-      "lines": 108
+      "sha256": "ebdf7edb9d701516fb1a44689296b0938ef83c1d8cbf9c8c1d86b3fb38f252fe",
+      "bytes": 6591,
+      "lines": 109
     },
     "studio-effects": {
       "sha256": "2a23810cc05297b13eda1cac9e77bddbfabed4733afdcc8844bf06f05da6d4c4",

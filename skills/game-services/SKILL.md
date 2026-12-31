@@ -9,10 +9,13 @@ description: Install shared fake store, rewarded ads, analytics, wallet (coins, 
 
 - Set `genre` in the services config from the game's design (`docs/GAME_DESIGN.md`): what the player does and how
   long one run lasts. Never take it from words in the title. The installer stops without it.
-- `GENRE_NUMBERS` in `monetization/policy-schema.ts` holds one row per researched genre, with its source and date.
-  Today that is `puzzle` only.
-- A genre without a row gets no forced ads and no ready numbers. Research how similar games of that genre do it,
-  then propose numbers to the owner (`references/ad-rules.md` section 1). Never fill the gap with puzzle numbers.
+- `references/ad-rules.md` section 1 lists the genre names, what each one starts with and what similar games do, with the
+  date and the number of games. `shooter`, `tower`, `cooking`, `idle`, `destruction` and `conquest` start with their own
+  numbers. `puzzle` and its kinds, such as `sort-puzzle` and `word-puzzle`, start with the puzzle numbers.
+- A field marked not known stays open: propose a number to the owner. For a kind of puzzle, the measured numbers are a
+  suggestion for a new game only. A live game keeps the numbers it has.
+- Any other genre gets no forced ads and no ready numbers. Research how similar games of that genre do it,
+  then propose numbers to the owner. Never fill the gap with another genre's numbers.
 - A coin pack shows a fixed amount: 500, 1,000 or 2,500 coins. The minutes of play behind it follow the genre, and
   the player never sees them.
 
@@ -125,7 +128,7 @@ there is no live switch. Native Capacitor shells and `MODE=store` builds refuse 
 
 ## Puzzle ad rules
 
-Only a game with `"genre": "puzzle"` uses these rules, unless the user sets others. For its rewarded ads, write
+Only a game with `"genre": "puzzle"` or a kind of puzzle uses these rules, unless the user sets others. For its rewarded ads, write
 `"placements": { "double": 11 }, "dailyCap": { "count": 5, "fromLevel": 54 }` in the config's `ads` block.
 
 | ad | rule |
