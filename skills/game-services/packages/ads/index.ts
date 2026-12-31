@@ -3166,11 +3166,13 @@ export function createAppLovinMaxAdapter(providerConfig: AppLovinMaxProviderConf
       const showFn = format === 'rewarded' ? plugin.showRewardedAd : plugin.showInterstitial;
       if (typeof showFn !== 'function') return Promise.resolve({ closed: 'failed' });
       const slot = slots[format];
-      return slot.start(format, unitId, observer, () => {
+      return slot.start(format, unitId, observer, (show) => {
         try {
           const result = showFn.call(plugin, unitId, placement);
           if (isThenable(result)) {
-            result.then(undefined, () => slot.finish({ closed: 'failed' }, true));
+            result.then(undefined, () => {
+              if (slot.active() === show) slot.finish({ closed: 'failed' }, true);
+            });
           }
         } catch {
           slot.finish({ closed: 'failed' }, true);

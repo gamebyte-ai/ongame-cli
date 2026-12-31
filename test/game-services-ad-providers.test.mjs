@@ -922,3 +922,38 @@ test('AdMob honors canRequestAds, switches alternate placement units, isolates s
     delete globalThis.ongameAdsAdapter;
   }
 });
+
+test('AppLovin MAX ignores a late show rejection while the next rewarded ad plays', async (t) => {
+  const hub = createEventHub();
+  const ad = { adUnitId: 'fake-max-rew' };
+  const first = Promise.withResolvers();
+  let calls = 0;
+  const adapter = adsMod.createAppLovinMaxAdapter({
+    sdkKey: 'fake-max-sdk-key',
+    rewardedAdUnitId: ad.adUnitId,
+    platform: 'ios',
+    eventTarget: hub,
+    plugin: {
+      initialize(key, cb) { cb({}); },
+      loadRewardedAd() {},
+      showRewardedAd() { return ++calls === 1 ? first.promise : Promise.resolve(); },
+    },
+  });
+  t.after(() => adapter.dispose());
+  await adapter.initialize();
+  const observer = { opened() {}, paid() {} };
+  hub.emit('OnRewardedAdLoadedEvent', ad);
+  const a = adapter.showRewarded('revive', observer);
+  hub.emit('OnRewardedAdFailedToDisplayEvent', ad);
+  assert.deepEqual(await a, { closed: 'failed' });
+
+  hub.emit('OnRewardedAdLoadedEvent', ad);
+  const b = adapter.showRewarded('revive', observer);
+  hub.emit('OnRewardedAdDisplayedEvent', ad);
+  assert.equal(calls, 2);
+  first.reject(new Error('late failure'));
+  await Promise.resolve();
+  hub.emit('OnRewardedAdReceivedRewardEvent', ad);
+  hub.emit('OnRewardedAdHiddenEvent', ad);
+  assert.deepEqual(await b, { closed: 'completed' });
+});
