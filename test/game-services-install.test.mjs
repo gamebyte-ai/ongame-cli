@@ -77,7 +77,7 @@ test('an install names its genre, and a missing number comes with a note', () =>
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
   assert.throws(() => install(root, { ...settings, genre: 'My Shooter' }, ['ads']), /genre must be a lowercase name/);
   assert.equal(existsSync(join(root, 'src/ads.ts')), false);
-  assert.match(install(root, settings, ['ads']).note, /puzzle limits on rewarded ads are off/);
+  assert.match(fixture(game => install(game.root, game.settings, ['ads'])).note, /puzzle limits on rewarded ads are off/);
   assert.match(install(root, { ...settings, genre: 'racing' }, ['ads']).note, /racing has no researched .* no forced ads/);
   assert.match(read(root, 'src/ongame-services/config.ts'), /"genre": "racing"/);
 }));
@@ -101,12 +101,26 @@ test('an upgrade never hides the No Ads offer of a game from before genres unsee
   for (const own of [{ noAdsOfferFreeLevels: 10 }, hidden]) assert.equal(upgrade('shooter', own).changed, true);
 });
 
-test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
-  const note = (genre) => install(root, { ...settings, genre }, ['ads']).note;
+test('a game that leaves a puzzle kind never changes its ads or its No Ads offer unseen', () => {
+  const path = 'src/ongame-services/config.ts';
+  for (const before of ['puzzle', 'sort-puzzle']) for (const genre of ['shooter', 'racing']) fixture(({ root, settings }) => {
+    const as = (genre, monetization) => install(root, { ...settings, genre, monetization }, ['ads']);
+    as(before);
+    const old = read(root, path);
+    assert.throws(() => as(genre), /already shows ads: to keep them, write its current numbers/);
+    assert.throws(() => as(genre, { starter: { ...numbers, ...hidden } }), /already shows ads.*interstitial\.gapMs/);
+    assert.throws(() => as(genre, { starter: numbers, interstitial }), /already shows a No Ads offer/);
+    assert.equal(read(root, path), old);
+    assert.equal(as(genre, { starter: { ...numbers, noAdsOfferFreeLevels: 10 }, interstitial }).changed, true, `${before} to ${genre}`);
+  });
+});
+
+test('the note gives the measured ranges of the genre and names what is not known', () => {
+  const note = (genre) => fixture(({ root, settings }) => install(root, { ...settings, genre }, ['ads']).note);
   assert.match(note('sort-puzzle'), /puzzle limits on rewarded ads are off.*usual 6\.5, 20 games.*starts with the puzzle numbers.*suggestion/);
   assert.match(note('tower'), /first forced ad after 12 to 2880 min \(4 games\).* Not known: first forced ad at level,.*ad after a loss/);
   assert.match(note('merge'), /no forced ads.*gap 60 to 120 s/);
-}));
+});
 
 test('an upgrade never starts forced ads in a game whose genre had no row before', () => fixture(({ root, settings }) => {
   const shooter = { ...settings, genre: 'shooter' };

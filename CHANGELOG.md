@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.186 — 2026-12-31
+
+- **A game that leaves a puzzle genre keeps its ads and No Ads offer until you decide (`skills/game-services`):** when a
+  game installed as `puzzle` or its kind is installed again as another genre, the installer now stops until the config
+  says what the forced ads and the No Ads offer do. Games already installed keep what they have.
+
 ## 1.7.185 — 2026-12-31
 
 - **An upgrade no longer hides the No Ads offer unseen (`skills/game-services`):** when a game from before genres is
