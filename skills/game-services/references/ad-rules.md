@@ -40,10 +40,10 @@ value measured in the genre:
 | `genre` | First forced ad | Gap | `adaptive` gap, per player |
 |---|---|---|---|
 | `shooter` | Level 6 and 40 min of play | 240 s | 120-250 s |
-| `tower` | 40 min of play | 115 s | 100-150 s |
+| `tower` | 40 min of play | 115 s | 115-150 s |
 | `cooking` | Level 8 | 60 s | 60-180 s |
 | `idle` | 10 min of play | 90 s | 60-180 s |
-| `destruction` | Level 6 and 3 min of play | 120 s | 60-180 s |
+| `destruction` | Level 6 and 3 min of play | 120 s | 70-180 s |
 | `conquest` | Level 5 | 60 s | 60-180 s |
 
 In all six: none in the first session, after a loss or for a payer. These three are our choice, not a measured habit.
