@@ -1465,6 +1465,16 @@ test('the installer and the game agree on the researched genres and on the numbe
   assert.deepEqual(FORCED_AD_NUMBERS, mods.schema.FORCED_AD_NUMBERS);
 });
 
+test('the game starts forced ads at a game\'s own upper limit, as the installer\'s upgrade check counts on', () => {
+  // The three configs of the installer's upgrade test: forced ads off, with and without an upper limit of the game's own.
+  const freeLevels = (monetization) => basePlayer({ genre: 'shooter', random: 0.5, monetization: { starter: { interstitialFreeLevels: 100000 }, ...monetization } })
+    .runtime.monetization.getRulesView().starter.player.interstitialFreeLevels;
+  const below = { starterLimits: { max: { interstitialFreeLevels: 40 } } };
+  assert.equal(freeLevels(below), 40);
+  assert.equal(freeLevels({ starterLimits: { max: { interstitialFreeLevels: 100000 } } }), 100000);
+  assert.equal(freeLevels({ ...below, mode: 'standard' }), 100000);
+});
+
 test('a shooter, a puzzle and a tower game each start with their own row, and an unknown genre shows no forced ad', async () => {
   const start = (genre) => {
     const { starter, interstitial, forcedAds } = mods.schema.resolveGenreNumbers(genre);
@@ -1498,8 +1508,9 @@ test('a shooter, a puzzle and a tower game each start with their own row, and an
   assert.deepEqual(first, { shooter: 8, puzzle: 26, tower: 8, racing: undefined });
 });
 
-test('a start number stays inside what its genre\'s games do, and a kind of puzzle keeps the puzzle numbers', () => {
+test('a start number stays inside what its genre\'s games do, and a kind of puzzle keeps the puzzle numbers', async () => {
   const { GENRE_NUMBERS } = mods.schema;
+  const guide = await readFile(new URL('../skills/game-services/references/ad-rules.md', import.meta.url), 'utf8');
   for (const [genre, r] of Object.entries(GENRE_RESEARCH)) {
     for (const [field, value] of Object.entries(r)) {
       if (value?.games !== undefined) assert.ok(value.games >= 3 && value.from <= value.to, `${genre}.${field}`);
@@ -1508,11 +1519,15 @@ test('a start number stays inside what its genre\'s games do, and a kind of puzz
     if (r.starts === 'owner') assert.equal(GENRE_NUMBERS[genre], undefined, genre);
     if (r.starts !== 'own') continue;
     const { starter, interstitial: { gapMs } } = GENRE_NUMBERS[genre];
-    const inside = (value, { from, to }) => value >= from && value <= to;
+    // No first ad is earlier and no gap shorter than the usual value, where one was measured.
+    const inside = (value, { from, to, usual = from }) => value >= usual && value <= to;
     assert.ok(inside(gapMs.min / 1000, r.gapSeconds) && inside(gapMs.max / 1000, r.gapSeconds), genre);
     if (starter.interstitialFreeLevels) assert.ok(inside(starter.interstitialFreeLevels + 1, r.firstAdLevel), genre);
     if (starter.interstitialFreeMinutes) assert.ok(inside(starter.interstitialFreeMinutes, r.firstAdMinutes), genre);
     assert.ok(starter.interstitialFreeLevels || starter.interstitialFreeMinutes, genre);
+    // The guide's table of these rows is typed by hand.
+    const firstAd = [starter.interstitialFreeLevels && `Level ${starter.interstitialFreeLevels + 1}`, starter.interstitialFreeMinutes && `${starter.interstitialFreeMinutes} min of play`];
+    assert.ok(guide.includes(`| \`${genre}\` | ${firstAd.filter(Boolean).join(' and ')} | ${gapMs.base / 1000} s | ${gapMs.min / 1000}-${gapMs.max / 1000} s |`), `${genre}: the guide shows another row`);
   }
 });
 

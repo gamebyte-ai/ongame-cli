@@ -362,14 +362,17 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
     if (selected.includes('ads') && manifest?.packages.includes('ads')) {
       const before = /^  "genre": "([^"]+)"/m.exec(read(safePath(root, SHARED[0]))?.toString() ?? '')?.[1];
       const { mode, starter = {}, starterLimits } = settings.monetization ?? {};
-      const adsOff = starter.interstitialFreeLevels === 100000;
+      // Outside standard mode a player's factor moves a start number inside the game's limits (scaleStarter), so an upper limit of its own below 100000 brings forced ads back.
+      const lowerMax = mode !== 'standard' && starterLimits?.max?.interstitialFreeLevels < 100000;
+      const adsOff = starter.interstitialFreeLevels === 100000 && !lowerMax;
+      const off = `set starter.interstitialFreeLevels${lowerMax ? ' and starterLimits.max.interstitialFreeLevels' : ''} to 100000`;
       const how = `(${missing.join(', ')}; references/ad-rules.md section 1)`;
       // A game from before genres runs on the puzzle numbers.
-      if (!before && !isPuzzle && missing.length && !adsOff) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or set starter.interstitialFreeLevels to 100000 for no forced ads`);
+      if (!before && !isPuzzle && missing.length && !adsOff) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or ${off} for no forced ads`);
       // Its genre had no row when it was installed: what its config left out was off. Its genre may have changed since.
       const oldRows = read(safePath(root, SHARED[3]))?.toString().split('export const GENRE_NUMBERS:')[1]?.split('\n};')[0] ?? '';
       const hadRow = before && new RegExp(`^  '?${before}'?: `, 'm').test(oldRows);
-      if (before && hasRow && !hadRow && missing.length && !adsOff) throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, set starter.interstitialFreeLevels to 100000, or write the numbers you want in monetization ${how}`);
+      if (before && hasRow && !hadRow && missing.length && !adsOff) throw Error(`this game shows no forced ads and its genre has numbers now: to keep it so, ${off}, or write the numbers you want in monetization ${how}`);
       // Only a puzzle row has a level for the No Ads offer and limits per player: under any other genre both were off.
       if (before && isPuzzle && !(hadRow && PUZZLE_GENRES.includes(before))) {
         // A policy brings the offer forward as far as the lower limit (withEarlierNoAdsOffer), so an offer kept hidden needs both numbers.

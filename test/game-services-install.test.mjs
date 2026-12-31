@@ -54,6 +54,19 @@ function leaveOld(root, path, pattern) {
   return old;
 }
 
+/** One upgrade of a game an older installer left, from one config to the next. A refused upgrade leaves the old file as it was. */
+function upgradeOld([path, pattern], before, after) {
+  return fixture(({ root, settings }) => {
+    install(root, { ...settings, ...before }, ['ads']);
+    const old = leaveOld(root, path, pattern);
+    try { return install(root, { ...settings, ...after }, ['ads']); }
+    catch (error) { assert.equal(read(root, path), old); throw error; }
+  });
+}
+
+/** The start number that keeps forced ads off. */
+const off = { interstitialFreeLevels: 100000 };
+
 test('an install names its genre, and a missing number comes with a note', () => fixture(({ root, settings }) => {
   const { genre, ...noGenre } = settings;
   for (const pkg of ['ads', 'store']) assert.throws(() => install(root, noGenre, [pkg]), /set genre in the config/);
@@ -72,7 +85,7 @@ test('an upgrade never takes the ads of a game from before genres away unseen', 
   const shooter = { ...settings, genre: 'shooter' };
   assert.throws(() => install(root, shooter, ['ads']), /already shows ads: to keep them, write its current numbers/);
   assert.equal(read(root, path), old);
-  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+  assert.equal(install(root, { ...shooter, monetization: { starter: off } }, ['ads']).changed, true);
 }));
 
 test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
@@ -94,25 +107,33 @@ test('an upgrade never starts forced ads in a game whose genre had no row before
     assert.throws(() => install(root, { ...settings, genre }, ['ads']), /shows no forced ads and its genre has numbers now/, genre);
   }
   assert.equal(read(root, path), old);
-  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+  assert.equal(install(root, { ...shooter, monetization: { starter: off } }, ['ads']).changed, true);
   // `platform` is also a field of a type in the schema. Only the genre table counts.
   install(root, { ...settings, genre: 'platform' }, ['ads']);
   assert.throws(() => install(root, shooter, ['ads']), /shows no forced ads and its genre has numbers now/);
 }));
 
+test('an upgrade counts forced ads as off only where no upper limit of the game brings them back', () => {
+  const below = { starter: off, starterLimits: { max: { interstitialFreeLevels: 40 } } };
+  // What an older installer left: a config without a genre, and a schema without the shooter row.
+  for (const [genre, stop, ...old] of [
+    ['puzzle', 'already shows ads', 'src/ongame-services/config.ts', '  "genre": "puzzle",\n'],
+    ['shooter', 'shows no forced ads', 'src/ongame-services/monetization-schema.ts', /^  shooter: .*\n/m],
+  ]) {
+    const upgrade = (monetization) => upgradeOld(old, { genre }, { genre: 'shooter', monetization });
+    // Outside standard mode a player's factor moves the start inside the game's limits: a limit of 40 starts forced ads at level 41.
+    assert.throws(() => upgrade(below), new RegExp(`${stop}.* set starter\\.interstitialFreeLevels and starterLimits\\.max\\.interstitialFreeLevels to 100000`));
+    assert.equal(upgrade({ starter: off, starterLimits: { max: off } }).changed, true, genre);
+    assert.equal(upgrade({ ...below, mode: 'standard' }).changed, true, genre);
+  }
+});
+
 test('an upgrade never opens the No Ads offer or moves the limits of a game whose puzzle kind had no row before', () => {
-  const off = { interstitialFreeLevels: 100000 };
   const numbers = { interstitialFreeLevels: 30, interstitialFreeMinutes: 30 };
   const interstitial = { sessionFreeWins: 1, winsBetween: [], maxPerDay: 4, gapMs: { min: 60000, base: 90000, max: 120000 } };
   const hidden = { noAdsOfferFreeLevels: 100000 };
-  const path = 'src/ongame-services/monetization-schema.ts';
-  const upgrade = (before, after = before) => fixture(({ root, settings }) => {
-    const sort = (monetization) => ({ ...settings, genre: 'sort-puzzle', monetization });
-    install(root, sort(before), ['ads']);
-    const old = leaveOld(root, path, /^  'sort-puzzle': .*\n/m);
-    try { return install(root, sort(after), ['ads']); }
-    catch (error) { assert.equal(read(root, path), old); throw error; }
-  });
+  const sort = (monetization) => ({ genre: 'sort-puzzle', monetization });
+  const upgrade = (before, after = before) => upgradeOld(['src/ongame-services/monetization-schema.ts', /^  'sort-puzzle': .*\n/m], sort(before), sort(after));
   // Forced ads off: only the offer would change. A policy opens an offer that only the starter number hides.
   assert.throws(() => upgrade({ starter: off }), /shows no No Ads offer.*starter\.noAdsOfferFreeLevels/);
   assert.throws(() => upgrade({ starter: off }, { starter: { ...off, ...hidden } }), /shows no No Ads offer/);

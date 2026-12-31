@@ -230,12 +230,12 @@ export const GENRE_NUMBERS: Readonly<Record<string, GenreNumbers>> = {
   'path-puzzle': PUZZLE_NUMBERS,
   'physics-puzzle': PUZZLE_NUMBERS,
   'ball-smash': PUZZLE_NUMBERS,
-  destruction: measured({ level: 6, minutes: 3 }, 60, 120, 180),
+  destruction: measured({ level: 6, minutes: 3 }, 70, 120, 180),
   shooter: measured({ level: 6, minutes: 40 }, 120, 240, 250),
   cooking: measured({ level: 8 }, 60, 60, 180),
   idle: measured({ minutes: 10 }, 60, 90, 180),
   conquest: measured({ level: 5 }, 60, 60, 180),
-  tower: measured({ minutes: 40 }, 100, 115, 150),
+  tower: measured({ minutes: 40 }, 115, 115, 150),
 };
 
 /** Breaks that follow a loss or a player's own way out. `afterWinOnly` allows no interstitial there. */
