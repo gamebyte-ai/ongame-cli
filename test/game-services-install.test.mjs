@@ -44,6 +44,10 @@ test('one CLI command installs all three, preserves identity, passes privacy and
   assert.throws(() => install(root, settings), /privacy check failed/);
 }));
 
+/** Forced-ad numbers an owner writes. */
+const numbers = { interstitialFreeLevels: 30, interstitialFreeMinutes: 30 };
+const interstitial = { sessionFreeWins: 1, winsBetween: [], maxPerDay: 4, gapMs: { min: 60000, base: 90000, max: 120000 } };
+
 /** Rewrites one installed file to what an older installer left, and records it as unedited. */
 function leaveOld(root, path, pattern) {
   const now = read(root, path);
@@ -72,7 +76,18 @@ test('an upgrade never takes the ads of a game from before genres away unseen', 
   const shooter = { ...settings, genre: 'shooter' };
   assert.throws(() => install(root, shooter, ['ads']), /already shows ads: to keep them, write its current numbers/);
   assert.equal(read(root, path), old);
-  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000 } } }, ['ads']).changed, true);
+  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000, noAdsOfferFreeLevels: 100000 } } }, ['ads']).changed, true);
+}));
+
+test('an upgrade never hides the No Ads offer of a game from before genres unseen', () => fixture(({ root, settings }) => {
+  install(root, settings, ['ads']);
+  const path = 'src/ongame-services/config.ts';
+  const old = leaveOld(root, path, '  "genre": "puzzle",\n');
+  const upgrade = (genre, own) => install(root, { ...settings, genre, monetization: { starter: { ...numbers, ...own }, interstitial } }, ['ads']);
+  // A genre with a row and one without: neither has a level for the offer.
+  for (const genre of ['shooter', 'racing']) assert.throws(() => upgrade(genre), /already shows a No Ads offer.*starter\.noAdsOfferFreeLevels/, genre);
+  assert.equal(read(root, path), old);
+  assert.equal(upgrade('shooter', { noAdsOfferFreeLevels: 10 }).changed, true);
 }));
 
 test('the note gives the measured ranges of the genre and names what is not known', () => fixture(({ root, settings }) => {
@@ -102,8 +117,6 @@ test('an upgrade never starts forced ads in a game whose genre had no row before
 
 test('an upgrade never opens the No Ads offer or moves the limits of a game whose puzzle kind had no row before', () => {
   const off = { interstitialFreeLevels: 100000 };
-  const numbers = { interstitialFreeLevels: 30, interstitialFreeMinutes: 30 };
-  const interstitial = { sessionFreeWins: 1, winsBetween: [], maxPerDay: 4, gapMs: { min: 60000, base: 90000, max: 120000 } };
   const hidden = { noAdsOfferFreeLevels: 100000 };
   const path = 'src/ongame-services/monetization-schema.ts';
   const upgrade = (before, after = before) => fixture(({ root, settings }) => {
