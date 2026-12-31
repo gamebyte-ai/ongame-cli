@@ -28,7 +28,7 @@ For a genre without numbers to start with, never copy another genre's numbers. D
    Set `starter.noAdsOfferFreeLevels` to open the No Ads offer.
 
 A game installed before `genre` existed keeps its puzzle numbers until you install again. If it is not a puzzle game,
-the installer stops and asks for its numbers, so an upgrade never changes its ads unseen.
+the installer stops and asks for its numbers and its No Ads offer level, so an upgrade never changes them unseen.
 It stops too when a game shows no forced ads or no No Ads offer and its genre, the same or a new one, has numbers now.
 It says what to write to keep them off. A game already live keeps what it has.
 

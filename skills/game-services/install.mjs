@@ -369,6 +369,10 @@ export function install(gameDir, config, packages = ['store', 'ads', 'analytics'
       const how = `(${missing.join(', ')}; references/ad-rules.md section 1)`;
       // A game from before genres runs on the puzzle numbers.
       if (!before && !isPuzzle && missing.length && !adsOff) throw Error(`this game already shows ads: to keep them, write its current numbers in monetization ${how}, or ${off} for no forced ads`);
+      // Only a puzzle row has a level for the No Ads offer.
+      if (!before && !isPuzzle && starter.noAdsOfferFreeLevels === undefined) {
+        throw Error('this game already shows a No Ads offer and its genre has no level for it: to keep it, set starter.noAdsOfferFreeLevels to its current level in monetization (10 if the config never set one), or to hide it, set starter.noAdsOfferFreeLevels and starterLimits.min.noAdsOfferFreeLevels to 100000');
+      }
       // Its genre had no row when it was installed: what its config left out was off. Its genre may have changed since.
       const oldRows = read(safePath(root, SHARED[3]))?.toString().split('export const GENRE_NUMBERS:')[1]?.split('\n};')[0] ?? '';
       const hadRow = before && new RegExp(`^  '?${before}'?: `, 'm').test(oldRows);

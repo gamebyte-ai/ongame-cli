@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.185 — 2026-12-31
+
+- **An upgrade no longer hides the No Ads offer unseen (`skills/game-services`):** when a game from before genres is
+  installed again as a genre that is not a puzzle kind, the installer now stops until the config says from which level
+  the No Ads offer shows, or that it stays hidden. Games already installed keep what they have.
+
 ## 1.7.184 — 2026-12-31
 
 - **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
