@@ -202,7 +202,11 @@ function complete(opts = {}) {
       `<script>window.__ONGAME_TELEMETRY__=${JSON.stringify({ ...TELEMETRY, ...opts.telemetry })};</script>\n${sdk}</head>`));
     if (opts.without !== 'plugin') put(dir, `${web}/cordova_plugins.js`, 'module.exports = [{ pluginId: "com.adjust.sdk" }];\n');
   }
-  put(dir, '.env.store', 'VITE_ADJUST_APP_TOKEN=abc123def456\n');
+  put(dir, '.env.store', `VITE_${opts.appsflyer ? 'APPSFLYER_DEV_KEY' : 'ADJUST_APP_TOKEN'}=abc123def456\n`);
+  if (opts.appsflyer) {
+    put(dir, 'android/capacitor.settings.gradle', "include ':appsflyer-capacitor-plugin'\n");
+    put(dir, 'ios/App/CapApp-SPM/Package.swift', '.product(name: "AppsflyerCapacitorPlugin", package: "AppsflyerCapacitorPlugin"),\n');
+  }
   put(dir, 'android/capacitor-cordova-android-plugins/build.gradle', gradle.map((g) => `implementation "${g}"`).join('\n'));
   if (opts.without !== 'app id') put(dir, 'android/app/src/main/res/values/strings.xml', '<string name="admob">ca-app-pub-1234567890123456~1234567890</string>\n');
   put(dir, 'ios/App/App/Info.plist', '<key>GADApplicationIdentifier</key><string>ca-app-pub-1234567890123456~1234567891</string>\n');
@@ -225,6 +229,11 @@ test('an account with must-haves: a complete build passes all five on both platf
   assert.equal(lines(r, 'PASS').filter((l) => l.includes('must-have')).length, 10, r.stdout);
 });
 
+test('must-haves: a game that tracks campaigns with AppsFlyer instead of Adjust passes', () => {
+  const r = check(complete({ appsflyer: true, without: 'plugin' }), '--must-haves', MUST.join(','));
+  assert.deepEqual(mustFails(r), [], r.stdout);
+});
+
 for (const [id, what, opts] of [
   ['crash_reports', 'the Sentry address', { without: `https://${'a1'.repeat(16)}@o1.ingest.example.com/42` }],
   ['crash_reports', 'the native Sentry plugin', { without: 'SentryCapacitor' }],
@@ -233,7 +242,8 @@ for (const [id, what, opts] of [
   ['raw_data', 'the ingest key', { telemetry: { ingestKey: '' } }],
   ['raw_data', 'a lasting player id', { telemetry: { privacyMode: 'anonymous' } }],
   ['raw_data', 'events without a question', { telemetry: { consentDefault: 'ask' } }],
-  ['attribution', 'the Adjust plugin', { without: 'plugin' }],
+  ['attribution', 'a campaign tracker', { without: 'plugin' }],
+  ['attribution', 'a single campaign tracker', { appsflyer: true }],
   ['attribution', 'the Adjust token', { without: 'abc123def456' }],
   ['attribution', 'the install referrer', { without: 'com.android.installreferrer:installreferrer:2.2' }],
   ['ads', 'ads turned on', { ads: 'none' }],

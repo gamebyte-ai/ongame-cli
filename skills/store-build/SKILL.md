@@ -18,7 +18,7 @@ limits above still hold.
 - **Build from the game's latest line**: `game-verify` section 5 (the line check) before anything else.
 - **Store branches merge before they are checked.** Run the tests and the gate on the merged result.
 - **The game is in git before anything changes,** so the diff and test counts can be compared.
-- **If the repo is generated from another repo,** ask which one to work in: the next export loses work done here.
+- **If the repo is generated from another repo,** ask where to work: the next export loses work done here.
 
 ## 1. Decide, or write the default down
 

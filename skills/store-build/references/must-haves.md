@@ -12,10 +12,10 @@ until it is there: never edit the check or the list to get past it.
 | `crash_reports` | `@sentry/capacitor`, started before the game's own code, with the game's DSN. The store build uploads its source maps with Sentry's bundler plugin, which also writes the debug ids into the JS. The upload token stays in the build environment, never in a `VITE_` name. Ship no `.map` file. |
 | `sdk` | The snippet from `telemetry_provision` in the source `index.html`, written by `telemetry_inject`. It loads `sdk.js` from onGame, which serves the current version. |
 | `raw_data` | The game's own ingest key, `consentDefault` left at `on`, no `privacyMode`. Level, ad and purchase events go through `src/telemetry.ts` and `src/ads.ts` (`analytics`, `game-services`). Add no question of your own; the one Accept button and the Analytics switch stay as `analytics` says. |
-| `attribution` | The `attribution` package of `game-services` with `initAttribution({ adjust: { appToken, environment: 'production' } })`, the npm plugin `com.adjust.sdk`, and the app token as `VITE_ADJUST_APP_TOKEN` in `.env.store`. Send the answer (network, campaign, ad set, ad) to the raw data as an event, so it joins the player's id. |
+| `attribution` | One campaign tracker, never two. A game that has Adjust or AppsFlyer keeps it; a game with neither gets Adjust. Use the `attribution` package of `game-services`. Adjust: npm `com.adjust.sdk`, `initAttribution({ adjust: { appToken, environment: 'production' } })`, the token as `VITE_ADJUST_APP_TOKEN` in `.env.store`. AppsFlyer: npm `appsflyer-capacitor-plugin`, the key as `VITE_APPSFLYER_DEV_KEY`. Send the answer (network, campaign, ad set, ad) to the raw data as an event, so it joins the player's id. |
 | `ads` | AdMob through `attachAdNetworkProvider` (`game-services` references/ad-rules.md section 3a): the app id in both native projects, the ad units in `.env.store`, at least one mediation adapter per platform, and `"ads": "admob"` in `build-info.json`. |
 
-Ads and Adjust change the forms: the privacy page, App Privacy, Data safety, the advertising ID answer and the iOS
+Ads and campaign tracking change the forms: the privacy page, App Privacy, Data safety, the advertising ID answer and the iOS
 tracking prompt must all say so (`store-submit` references/privacy-forms.md).
 
 A children's game keeps the `analytics` rule: no telemetry and no id. The list and that rule disagree there, so stop
@@ -44,6 +44,6 @@ seen or not seen:
 
 1. A test crash shows in Sentry with readable file names and lines.
 2. A level, an ad and a test purchase arrive in the raw data under one player id, and the id is the same after a restart.
-3. A test install from an Adjust link shows its campaign on that player.
+3. A test install from a campaign link shows its campaign on that player.
 4. A real ad fills, and its `ad_revenue` event names the network that paid.
 5. `app-ads.txt` on the developer website named in the store listing holds the lines AdMob and each mediated network give.

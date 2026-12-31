@@ -148,6 +148,7 @@ function buildRecord(root) {
 }
 
 const SAMPLE_AD = 'ca-app-pub-3940256099942544';
+const isAdsOn = (mode) => !!mode && !/^(none|off|false|0)$/i.test(mode);
 const adsEnv = envStore.match(/^VITE_ADS=(\w*)/m)?.[1];
 const iapEnv = envStore.match(/^VITE_IAP=(\w*)/m)?.[1];
 const sampleNative = [...(hasAndroid ? [p('android/app/src/main/AndroidManifest.xml'), ...walk(p('android/app/src/main/res/values'))] : []),
@@ -168,7 +169,7 @@ for (const root of bundles.length ? bundles : [null]) {
 
   // ---- ads: placeholders and Google's sample ids show in a store build as "demo" or unpaid test ads
   const adsMode = record.ads ?? adsEnv;
-  const adsOn = !!adsMode && !/^(none|off|false|0)$/i.test(adsMode);
+  const adsOn = isAdsOn(adsMode);
   anyAdsOn ||= adsOn;
   // only the build's own record may turn an ads finding into a FAIL
   const adsLevel = adsOn && record.ads ? 'FAIL' : 'WARN';
@@ -319,46 +320,53 @@ if (mustHaves.length) {
     android: walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$|AndroidManifest\.xml$|[/\\]values[/\\][^/\\]+\.xml$/.test(f)).map(read).join('\n'),
     ios: [plist, pbx, ...['ios/App/Podfile', 'ios/App/CapApp-SPM/Package.swift'].map((f) => read(p(f)))].join('\n'),
   };
-  const adjustTokens = [...envStore.matchAll(/^VITE_\w*ADJUST\w*TOKEN\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => m[1]);
-  // each returns what is missing, in words; an empty list is a pass
+  const trackerKeys = [...envStore.matchAll(/^VITE_\w*(ADJUST\w*TOKEN|APPSFLYER\w*KEY)\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => [m[1].startsWith('ADJUST') ? 'Adjust' : 'AppsFlyer', m[2]]);
+  const ownAdId = (text, sep) => (text.match(new RegExp(`ca-app-pub-\\d{16}${sep}\\d+`, 'g')) ?? []).some((id) => !id.startsWith(SAMPLE_AD));
+  // id: [name, what is missing, in words]; an empty list is a pass
   const PROOFS = {
-    crash_reports: ({ js }) => [
+    crash_reports: ['crash reports (Sentry)', ({ js }) => [
       !/https:\/\/[0-9a-f]{32}@[\w.:-]+\/\d+/.test(js) && 'no Sentry DSN in the shipped JS',
       !js.includes('SentryCapacitor') && '@sentry/capacitor not bundled (native crashes are lost)',
       !/_sentryDebugIds\[\w+\]\s*=\s*["'`][0-9a-f-]{36}/.test(js) && 'no Sentry debug ids in the shipped JS (source maps cannot match)',
-    ],
-    sdk: ({ html, telemetry }) => [
+    ]],
+    sdk: ['shared onGame SDK', ({ html, telemetry }) => [
       !(telemetry?.endpoint && telemetry.gameId) && 'no valid __ONGAME_TELEMETRY__ config in index.html',
       !/<script[^>]+src="https:\/\/[^"]+\/sdk\.js"/.test(html) && 'index.html does not load sdk.js from onGame (that address serves the current version)',
-    ],
-    raw_data: ({ telemetry }) => [
+    ]],
+    raw_data: ['raw play data', ({ telemetry }) => [
       !telemetry?.ingestKey && 'no ingest key in the telemetry config, so events are refused',
       telemetry?.privacyMode === 'anonymous' && "privacyMode 'anonymous' makes a new player id every session",
       telemetry && (telemetry.consentDefault ?? 'on') !== 'on' && `consentDefault '${telemetry.consentDefault}' holds events back`,
-    ],
-    attribution: ({ js, platform }) => [
-      !js.includes('com.adjust.sdk') && 'the Adjust plugin is not in the app (npm com.adjust.sdk, then npx cap sync)',
-      !(adjustTokens.length && adjustTokens.every((t) => t && js.includes(t))) && 'the Adjust app token (VITE_ADJUST_*TOKEN in .env.store) is not in the shipped JS',
-      platform === 'android' && !/installreferrer/.test(nativeText.android) && "Google Play's install referrer library is not in the Android project",
-    ],
-    ads: ({ js, platform, record }) => [
-      !(record.ads && !/^(none|off|false|0)$/i.test(record.ads)) && 'build-info.json does not say ads are on',
-      ![...nativeText[platform].matchAll(/ca-app-pub-\d{16}~\d+/g)].some(([id]) => !id.startsWith(SAMPLE_AD)) && 'no AdMob app id of your own in the native project',
-      ![...js.matchAll(/ca-app-pub-\d{16}\/\d+/g)].some(([id]) => !id.startsWith(SAMPLE_AD)) && 'no AdMob ad unit of your own in the shipped JS',
+    ]],
+    attribution: ['campaign tracking', ({ js, platform }) => {
+      const trackers = [js.includes('com.adjust.sdk') && 'Adjust', /appsflyer-?capacitor-?plugin/i.test(nativeText[platform]) && 'AppsFlyer'].filter(Boolean);
+      if (trackers.length !== 1) return [trackers.length ? 'Adjust and AppsFlyer are both in the app; keep one' : 'neither the Adjust nor the AppsFlyer plugin is in the app (install one, then npx cap sync)'];
+      const keys = trackerKeys.filter(([name]) => name === trackers[0]).map(([, key]) => key);
+      return [
+        !(keys.length && keys.every((k) => k && js.includes(k))) && `the ${trackers[0]} key (VITE_ADJUST_*TOKEN or VITE_APPSFLYER_*KEY in .env.store) is not in the shipped JS`,
+        // the AppsFlyer plugin's own Gradle file brings the library; Adjust's is written into the app's
+        platform === 'android' && trackers[0] === 'Adjust' && !/installreferrer/.test(nativeText.android) && "Google Play's install referrer library is not in the Android project",
+      ];
+    }],
+    ads: ['ads ready (AdMob)', ({ js, platform, record }) => [
+      !isAdsOn(record.ads) && 'build-info.json does not say ads are on',
+      !ownAdId(nativeText[platform], '~') && 'no AdMob app id of your own in the native project',
+      !ownAdId(js, '/') && 'no AdMob ad unit of your own in the shipped JS',
       !/mediation/i.test(nativeText[platform]) && 'no AdMob mediation adapter in the native project',
       !js.includes('ad_revenue') && 'no ad_revenue event in the shipped JS (paid events do not reach the raw data)',
-    ],
+    ]],
   };
-  const NAMES = { crash_reports: 'crash reports (Sentry)', sdk: 'shared onGame SDK', raw_data: 'raw play data', attribution: 'campaign tracking (Adjust)', ads: 'ads ready (AdMob)' };
-  for (const id of mustHaves.filter((m) => !Object.hasOwn(PROOFS, m))) check('WARN', `must-have: ${id}`, false, 'this plugin version cannot check it; update the plugin');
+  const known = mustHaves.filter((id) => Object.hasOwn(PROOFS, id));
+  for (const id of mustHaves.filter((id) => !known.includes(id))) check('WARN', `must-have: ${id}`, false, 'this plugin version cannot check it; update the plugin');
   for (const root of roots) {
     const platform = root === webAndroid ? 'android' : 'ios';
     const html = read(join(root, 'index.html'));
     const telemetry = (() => { try { return JSON.parse(html.match(/__ONGAME_TELEMETRY__\s*=\s*(\{.*?\})\s*;?\s*<\/script>/s)?.[1] ?? 'null'); } catch { return null; } })();
     const build = { html, telemetry, platform, record: buildRecord(root), js: walk(root).filter((f) => f.endsWith('.js')).map(read).join('\n') };
-    for (const id of mustHaves.filter((m) => Object.hasOwn(PROOFS, m))) {
-      const missing = PROOFS[id](build).filter(Boolean);
-      check('FAIL', `must-have: ${NAMES[id]} [${platform}]`, missing.length === 0, `${missing.join('; ')} — references/must-haves.md`);
+    for (const id of known) {
+      const [name, proof] = PROOFS[id];
+      const missing = proof(build).filter(Boolean);
+      check('FAIL', `must-have: ${name} [${platform}]`, missing.length === 0, `${missing.join('; ')} — references/must-haves.md`);
     }
   }
 }
