@@ -228,9 +228,11 @@ needs seamless PBR surface materials, follow `skills/caldera/SKILL.md`.
 > (e.g. `"pattern"`, `"bug-fix"`). Pass `buildId` (capture automatically nests under the active phase span).
 > Do not fabricate lessons — write down what was genuinely learned. If the memory tools are unavailable it's a no-op (pipeline is unaffected).
 >
-> **End of phase — `brain_reinforce` (confirm):** when this phase's review returns `verdict:'pass'`, or `play_gate` passes, for each
+> **End of phase — `brain_reinforce` (report the result):** when this phase's review returns `verdict:'pass'`, or `play_gate` passes, for each
 > recalled lesson (from `brain_recall` or `state_init`'s `lessons`) that you applied in this phase, call
-> `brain_reinforce(id=<the ref on that lesson's `[lesson ref: …]` line>)` once. A `revise` or a `skip` reinforces nothing.
+> `brain_reinforce(id=<the ref on that lesson's `[lesson ref: …]` line>, gameId, outcome:"passed")` once.
+> On `verdict:'revise'`, or when `play_gate` finds a failure in the game, make the same calls with `outcome:"failed"`; a later
+> pass replaces it. A `skip` reports nothing.
 > Skip a lesson you did not use. Fail-soft: `{ ok:false }` never blocks the build.
 
 ## 4. Architecture — separation of responsibility (mandatory)

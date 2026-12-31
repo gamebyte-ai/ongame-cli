@@ -7,6 +7,12 @@
   games do for 15 genres, puzzle kinds included, with prices and the number of games behind each range. A number that is
   not known stays open, and the agent proposes one to you. Games already installed keep the ads they have.
 
+## 1.7.183 — 2026-12-30
+
+- **A lesson that does not help stops coming back (`commands/make-game.md`, `skills/phases/code`):** the agent now also
+  reports when a game that used a lesson failed its review or play. A lesson that fails in many games is no longer
+  handed to new games. One bad game never removes a lesson.
+
 ## 1.7.182 — 2026-12-30
 
 - **Ready-made water, snow and fireworks (`skills/shader-skills`):** Three.js games now get finished effects without you

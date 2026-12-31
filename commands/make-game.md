@@ -585,7 +585,9 @@ unchanged to `{gameDir}/mechanics.json` and start the game's tuning from its val
 allowed share of the value (default 0.05); `scale` is game units per sheet unit, for a game drawn at another size.
 `play_gate` then returns `mechanics`: each bound number as `match`, `drift` or `unread`. It never blocks. Bring a
 drifted number back to the sheet, or keep a deliberate change and say why in `play_review`.
-When `play_gate` passes, call `brain_reinforce` once for each recalled lesson you applied. A blocked or skipped play reinforces nothing.
+When `play_gate` passes, call `brain_reinforce` once for each recalled lesson you applied, with the ref, the `gameId` and
+`outcome: "passed"`. When it finds a failure in the game, report those lessons once with `outcome: "failed"`; the pass
+after your fix replaces it. A skipped play, or one that could not run, reports nothing.
 
 Use the registered game/build identifiers accepted by each tool. Do not invent phase completion or mark an
 earlier phase build done. Follow the notice and capture choice established before registration; do not repeat
