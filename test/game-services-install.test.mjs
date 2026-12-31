@@ -76,7 +76,7 @@ test('an upgrade never takes the ads of a game from before genres away unseen', 
   const shooter = { ...settings, genre: 'shooter' };
   assert.throws(() => install(root, shooter, ['ads']), /already shows ads: to keep them, write its current numbers/);
   assert.equal(read(root, path), old);
-  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000, noAdsOfferFreeLevels: 100000 } } }, ['ads']).changed, true);
+  assert.equal(install(root, { ...shooter, monetization: { starter: { interstitialFreeLevels: 100000, noAdsOfferFreeLevels: 100000 }, starterLimits: { min: { noAdsOfferFreeLevels: 100000 } } } }, ['ads']).changed, true);
 }));
 
 test('an upgrade never hides the No Ads offer of a game from before genres unseen', () => fixture(({ root, settings }) => {
@@ -85,7 +85,7 @@ test('an upgrade never hides the No Ads offer of a game from before genres unsee
   const old = leaveOld(root, path, '  "genre": "puzzle",\n');
   const upgrade = (genre, own) => install(root, { ...settings, genre, monetization: { starter: { ...numbers, ...own }, interstitial } }, ['ads']);
   // A genre with a row and one without: neither has a level for the offer.
-  for (const genre of ['shooter', 'racing']) assert.throws(() => upgrade(genre), /already shows a No Ads offer.*starter\.noAdsOfferFreeLevels/, genre);
+  for (const genre of ['shooter', 'racing']) assert.throws(() => upgrade(genre), /already shows a No Ads offer.*starterLimits\.min\.noAdsOfferFreeLevels to 100000/, genre);
   assert.equal(read(root, path), old);
   assert.equal(upgrade('shooter', { noAdsOfferFreeLevels: 10 }).changed, true);
 }));
