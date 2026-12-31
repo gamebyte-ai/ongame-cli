@@ -316,7 +316,7 @@ const asked = mustArg === undefined ? askMustHaves() : mustArg.split(',').map((s
 const mustHaves = Array.isArray(asked) ? [...new Set(asked.filter((s) => typeof s === 'string'))] : [];
 if (mustHaves.length) {
   // The build files that name what each platform installs. A comment installs nothing: // /* */ and # go, and text in
-  // quotes stays whole (a URL holds //, a file pattern holds /*). Neither does a debug or test dependency.
+  // quotes stays whole (a URL holds //, a file pattern holds /*). Neither does a Gradle line for the debug or test build.
   const active = (text) => text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|\/\/.*|#.*/g, (_, quoted) => quoted ?? '');
   const gradleFiles = walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$/.test(f));
   const nativeText = {
