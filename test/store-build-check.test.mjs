@@ -45,6 +45,7 @@ function webBuild(dir, buildInfo) {
 
 const androidManifest = (application = '', activity = '') =>
   `<manifest><application android:appCategory="game">${application}<activity android:screenOrientation="portrait">${activity}</activity></application></manifest>\n`;
+const PBX = `PRODUCT_BUNDLE_IDENTIFIER = ${ID};\nMARKETING_VERSION = 1.0.0;\nTARGETED_DEVICE_FAMILY = 1;\n`;
 // 1x1, RGB: an app icon that is not Capacitor's placeholder and has no alpha channel
 const ICON = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgqDgBAAHUAUm2TrpbAAAAAElFTkSuQmCC', 'base64');
 
@@ -78,7 +79,7 @@ function fixture(opts = {}) {
   if (!opts.noGradlew) put(dir, 'android/gradlew', '#!/bin/sh\n', 0o755);
   if (opts.ios) {
     fs.cpSync(web, path.join(dir, 'ios/App/App/public'), { recursive: true });
-    put(dir, 'ios/App/App.xcodeproj/project.pbxproj', `PRODUCT_BUNDLE_IDENTIFIER = ${ID};\nMARKETING_VERSION = 1.0.0;\nTARGETED_DEVICE_FAMILY = 1;\n`);
+    put(dir, 'ios/App/App.xcodeproj/project.pbxproj', PBX);
     put(dir, 'ios/App/App/Info.plist', '<plist><dict><key>ITSAppUsesNonExemptEncryption</key><false/></dict></plist>\n');
     put(dir, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', ICON);
   }
@@ -194,13 +195,15 @@ const TELEMETRY = { endpoint: 'https://telemetry.example.com/ingest', ingestKey:
 // The ads SDK reads the app id from the application's own meta-data on Android and from one Info.plist key on iOS.
 const APP_ID = 'ca-app-pub-1234567890123456~1234567890';
 const APP_ID_ENTRY = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id"/>';
+const APP_ID_STRINGS = `<resources><string name="admob_app_id">${APP_ID}</string></resources>\n`;
 const infoPlist = (key) => `<plist><dict><key>${key}</key><string>ca-app-pub-1234567890123456~1234567891</string></dict></plist>\n`;
 
 /** A store build on both platforms with all five in place; `opts` takes one away. */
 function complete(opts = {}) {
   const dir = fixture({ ios: true, buildInfo: JSON.stringify({ ads: opts.ads ?? 'admob', iap: 'store' }) });
+  // `initBrowserTelemetry` in the game's own JS is not the SDK file the page loads
   const js = ['privacy', 'SentryCapacitor', `https://${'a1'.repeat(16)}@o1.ingest.example.com/42`, 'abc123def456',
-    'ca-app-pub-1234567890123456/1234567890', 'ad_revenue'].filter((s) => s !== opts.without);
+    'ca-app-pub-1234567890123456/1234567890', 'ad_revenue', 'initBrowserTelemetry'].filter((s) => s !== opts.without);
   const gradle = ['com.android.installreferrer:installreferrer:2.2', 'com.google.ads.mediation:applovin:13.0.0.0'].filter((s) => s !== opts.without);
   for (const web of ['android/app/src/main/assets/public', 'ios/App/App/public']) {
     // The Sentry SDK always reads `_sentryDebugIds`; only an uploaded source map adds the line that sets one.
@@ -217,11 +220,15 @@ function complete(opts = {}) {
     put(dir, 'android/capacitor.settings.gradle', "include ':appsflyer-capacitor-plugin'\n");
     put(dir, 'ios/App/CapApp-SPM/Package.swift', '.product(name: "AppsflyerCapacitorPlugin", package: "AppsflyerCapacitorPlugin"),\n');
   }
-  put(dir, 'android/capacitor-cordova-android-plugins/build.gradle', gradle.map((g) => `implementation "${g}"`).join('\n'));
+  // `opts.adapter` rewrites the line that installs the mediation adapter; it gets the line and the file's comment mark
+  const adapter = opts.adapter ?? ((line) => line);
+  put(dir, 'android/capacitor-cordova-android-plugins/build.gradle',
+    gradle.map((g) => `implementation "${g}"`).map((line) => (line.includes('mediation') ? adapter(line, '//') : line)).join('\n'));
   put(dir, 'android/app/src/main/AndroidManifest.xml', opts.manifest ?? androidManifest(APP_ID_ENTRY));
-  put(dir, `android/app/src/${opts.without === 'app id' ? 'debug' : 'main'}/res/values/strings.xml`, `<resources><string name="admob_app_id">${APP_ID}</string></resources>\n`);
+  put(dir, `android/app/src/${opts.without === 'app id' ? 'debug' : 'main'}/res/values/strings.xml`, APP_ID_STRINGS);
   put(dir, 'ios/App/App/Info.plist', opts.plist ?? infoPlist('GADApplicationIdentifier'));
-  put(dir, 'ios/App/Podfile', "pod 'GoogleMobileAdsMediationAppLovin'\n");
+  put(dir, 'ios/App/Podfile', `${adapter("pod 'GoogleMobileAdsMediationAppLovin'", '#')}\n`);
+  for (const [rel, text] of Object.entries(opts.files ?? {})) put(dir, rel, text);
   return dir;
 }
 const mustFails = (r) => lines(r, 'FAIL').filter((l) => l.includes('must-have'));
@@ -272,6 +279,8 @@ for (const [id, what, opts] of [
   ['ads', 'the AdMob app id', { without: 'app id' }],
   ['ads', 'an ad unit', { without: 'ca-app-pub-1234567890123456/1234567890' }],
   ['ads', 'a mediation adapter', { without: 'com.google.ads.mediation:applovin:13.0.0.0' }],
+  ['ads', 'an uncommented mediation adapter', { adapter: (line, mark) => `${mark} ${line}` }],
+  ['ads', 'a named mediation adapter', { adapter: () => 'mediation = false' }],
   ['ads', 'paid events', { without: 'ad_revenue' }],
 ]) {
   test(`must-haves: a build without ${what} fails only on ${id}`, () => {
@@ -281,9 +290,11 @@ for (const [id, what, opts] of [
   });
 }
 
-// An id that sits in the project but not where the SDK reads it is never used: the app stops when the SDK starts.
+// An id that sits in the project but not where the SDK reads it is never used.
 for (const [what, platform, opts] of [
   ['that only strings.xml holds', 'android', { manifest: androidManifest() }],
+  ['that only another source set holds', 'android', { manifest: androidManifest(), files: { 'android/app/src/staging/AndroidManifest.xml': androidManifest(APP_ID_ENTRY) } }],
+  ['that only another module holds', 'android', { manifest: androidManifest(), files: { 'android/feature/src/main/AndroidManifest.xml': androidManifest(APP_ID_ENTRY) } }],
   ['in a manifest entry that is commented out', 'android', { manifest: androidManifest(`<!-- ${APP_ID_ENTRY} -->`) }],
   ['on an activity instead of the application', 'android', { manifest: androidManifest('', APP_ID_ENTRY) }],
   ['under another Info.plist key', 'ios', { plist: infoPlist('AdMobAppId') }],
@@ -296,12 +307,19 @@ for (const [what, platform, opts] of [
   });
 }
 
-test('must-haves: an AdMob app id written into the manifest entry itself passes', () => {
-  // `without: 'app id'` keeps the string resource out of the release build, so only the entry's own value can pass
-  const manifest = androidManifest(APP_ID_ENTRY.replace('@string/admob_app_id', APP_ID));
-  const r = check(complete({ without: 'app id', manifest }), '--must-haves', MUST.join(','));
-  assert.deepEqual(mustFails(r), [], r.stdout);
-});
+// Other right places for a part. Each row takes the fixture's own place away, so only the place under test can pass:
+// `without: 'app id'` keeps the string out of the main source set, and the adapter row empties the Podfile.
+for (const [what, opts] of [
+  ['an AdMob app id written into the manifest entry itself', { without: 'app id', manifest: androidManifest(APP_ID_ENTRY.replace('@string/admob_app_id', APP_ID)) }],
+  ['an AdMob app id in a string of the release source set', { without: 'app id', files: { 'android/app/src/release/res/values/strings.xml': APP_ID_STRINGS } }],
+  ['a mediation adapter added in Xcode as a Swift package', { files: { 'ios/App/Podfile': '',
+    'ios/App/App.xcodeproj/project.pbxproj': `${PBX}\t\t\trepositoryURL = "https://github.com/googleads/googleads-mobile-ios-mediation-applovin.git";\n` } }],
+]) {
+  test(`must-haves: ${what} passes`, () => {
+    const r = check(complete(opts), '--must-haves', MUST.join(','));
+    assert.deepEqual(mustFails(r), [], r.stdout);
+  });
+}
 
 test('another maker, a refused call, a broken answer and no onGame all give the output of today', posix, () => {
   const dir = fixture();
