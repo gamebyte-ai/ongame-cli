@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.187 — 2026-12-31
+
+- **A store build can carry its account's must-haves (`skills/store-build`):** when onGame lists must-haves for your
+  account, the agent adds them to every store build and `store-check.mjs` fails while one is missing. An account without
+  such a list sees no change and no new question.
+
 ## 1.7.186 — 2026-12-31
 
 - **A game that leaves a puzzle genre keeps its ads and No Ads offer until you decide (`skills/game-services`):** when a

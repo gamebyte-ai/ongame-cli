@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Pre-upload check for a Capacitor store build of a web game. Read-only, no dependencies.
-//   node store-check.mjs <gameDir> [--json]
+//   node store-check.mjs <gameDir> [--json] [--must-haves <list>]
 // Run it after the store build has been synced into the native projects (`npx cap sync`).
 // Exit 0 = no FAIL (read the WARN lines). Exit 1 = at least one FAIL: do not upload.
 // Exit 2 = nothing to check: no capacitor.config.* (the game has no native shell yet) or bad usage.
@@ -8,6 +8,9 @@
 // The ads / purchase-mode checks trust the build's own record, `build-info.json` in the shipped web root (shape in
 // store-build step 3); a record that is not JSON or lacks a valid `ads` / `iap` is a FAIL. Without the record they
 // fall back to `.env.store` and text hints, and report WARN/INFO, not FAIL.
+// An account can carry must-haves for its store builds (store-build step 1): the `storeMustHaves` list in onGame's
+// `whoami` answer. The check asks onGame itself; `--must-haves` passes the list a signed-in session already has. Each
+// item is then a FAIL when the build lacks it. No list, no sign-in or no answer: nothing is added.
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -23,9 +26,11 @@ process.on('uncaughtException', (e) => {
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
+const mustAt = args.indexOf('--must-haves');
+const mustArg = mustAt < 0 ? undefined : args.splice(mustAt, 2)[1] ?? '';
 const dir = args.find((a) => !a.startsWith('--'));
-if (!dir || !existsSync(dir)) {
-  console.error('usage: node store-check.mjs <gameDir> [--json]');
+if (mustArg === '' || mustArg?.startsWith('--') || !dir || !existsSync(dir)) {
+  console.error('usage: node store-check.mjs <gameDir> [--json] [--must-haves <list>]');
   process.exit(2);
 }
 const p = (...s) => join(dir, ...s);
@@ -299,6 +304,63 @@ if (hasIos) {
   if (hasAndroid && androidOrient)
     check('WARN', 'iOS and Android lock the same orientation', (/portrait/i.test(androidOrient) && iosPortrait) || (/landscape/i.test(androidOrient) && iosLandscape),
       `android ${androidOrient} · ios ${iosPortrait ? 'portrait' : iosLandscape ? 'landscape' : 'mixed/free'}`);
+}
+
+// ---- must-haves: only for an account whose `whoami` answer lists them
+function askMustHaves() {
+  const launcher = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bin', process.platform === 'win32' ? 'ongame-launcher.exe' : 'ongame-launcher');
+  const r = spawnSync(launcher, ['tool-call', 'whoami', '-'], { input: '{}', encoding: 'utf8', timeout: 10_000 });
+  try { return r.status === 0 ? JSON.parse(r.stdout).storeMustHaves : undefined; } catch { return undefined; }
+}
+const asked = mustArg === undefined ? askMustHaves() : mustArg.split(',').map((s) => s.trim()).filter(Boolean);
+const mustHaves = Array.isArray(asked) ? [...new Set(asked.filter((s) => typeof s === 'string'))] : [];
+if (mustHaves.length) {
+  const nativeText = {
+    android: walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$|AndroidManifest\.xml$|[/\\]values[/\\][^/\\]+\.xml$/.test(f)).map(read).join('\n'),
+    ios: [plist, pbx, ...['ios/App/Podfile', 'ios/App/CapApp-SPM/Package.swift'].map((f) => read(p(f)))].join('\n'),
+  };
+  const adjustTokens = [...envStore.matchAll(/^VITE_\w*ADJUST\w*TOKEN\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => m[1]);
+  // each returns what is missing, in words; an empty list is a pass
+  const PROOFS = {
+    crash_reports: ({ js }) => [
+      !/https:\/\/[0-9a-f]{32}@[\w.:-]+\/\d+/.test(js) && 'no Sentry DSN in the shipped JS',
+      !js.includes('SentryCapacitor') && '@sentry/capacitor not bundled (native crashes are lost)',
+      !/_sentryDebugIds\[\w+\]\s*=\s*["'`][0-9a-f-]{36}/.test(js) && 'no Sentry debug ids in the shipped JS (source maps cannot match)',
+    ],
+    sdk: ({ html, telemetry }) => [
+      !(telemetry?.endpoint && telemetry.gameId) && 'no valid __ONGAME_TELEMETRY__ config in index.html',
+      !/<script[^>]+src="https:\/\/[^"]+\/sdk\.js"/.test(html) && 'index.html does not load sdk.js from onGame (that address serves the current version)',
+    ],
+    raw_data: ({ telemetry }) => [
+      !telemetry?.ingestKey && 'no ingest key in the telemetry config, so events are refused',
+      telemetry?.privacyMode === 'anonymous' && "privacyMode 'anonymous' makes a new player id every session",
+      telemetry && (telemetry.consentDefault ?? 'on') !== 'on' && `consentDefault '${telemetry.consentDefault}' holds events back`,
+    ],
+    attribution: ({ js, platform }) => [
+      !js.includes('com.adjust.sdk') && 'the Adjust plugin is not in the app (npm com.adjust.sdk, then npx cap sync)',
+      !(adjustTokens.length && adjustTokens.every((t) => t && js.includes(t))) && 'the Adjust app token (VITE_ADJUST_*TOKEN in .env.store) is not in the shipped JS',
+      platform === 'android' && !/installreferrer/.test(nativeText.android) && "Google Play's install referrer library is not in the Android project",
+    ],
+    ads: ({ js, platform, record }) => [
+      !(record.ads && !/^(none|off|false|0)$/i.test(record.ads)) && 'build-info.json does not say ads are on',
+      ![...nativeText[platform].matchAll(/ca-app-pub-\d{16}~\d+/g)].some(([id]) => !id.startsWith(SAMPLE_AD)) && 'no AdMob app id of your own in the native project',
+      ![...js.matchAll(/ca-app-pub-\d{16}\/\d+/g)].some(([id]) => !id.startsWith(SAMPLE_AD)) && 'no AdMob ad unit of your own in the shipped JS',
+      !/mediation/i.test(nativeText[platform]) && 'no AdMob mediation adapter in the native project',
+      !js.includes('ad_revenue') && 'no ad_revenue event in the shipped JS (paid events do not reach the raw data)',
+    ],
+  };
+  const NAMES = { crash_reports: 'crash reports (Sentry)', sdk: 'shared onGame SDK', raw_data: 'raw play data', attribution: 'campaign tracking (Adjust)', ads: 'ads ready (AdMob)' };
+  for (const id of mustHaves.filter((m) => !Object.hasOwn(PROOFS, m))) check('WARN', `must-have: ${id}`, false, 'this plugin version cannot check it; update the plugin');
+  for (const root of roots) {
+    const platform = root === webAndroid ? 'android' : 'ios';
+    const html = read(join(root, 'index.html'));
+    const telemetry = (() => { try { return JSON.parse(html.match(/__ONGAME_TELEMETRY__\s*=\s*(\{.*?\})\s*;?\s*<\/script>/s)?.[1] ?? 'null'); } catch { return null; } })();
+    const build = { html, telemetry, platform, record: buildRecord(root), js: walk(root).filter((f) => f.endsWith('.js')).map(read).join('\n') };
+    for (const id of mustHaves.filter((m) => Object.hasOwn(PROOFS, m))) {
+      const missing = PROOFS[id](build).filter(Boolean);
+      check('FAIL', `must-have: ${NAMES[id]} [${platform}]`, missing.length === 0, `${missing.join('; ')} — references/must-haves.md`);
+    }
+  }
 }
 
 // ---- native files must not carry this machine's paths (cap sync writes the real path of a symlinked node_modules)

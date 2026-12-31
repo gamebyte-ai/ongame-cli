@@ -79,7 +79,9 @@ function fixture(opts = {}) {
   return dir;
 }
 
-const check = (...args) => spawnSync(process.execPath, [CHECK, ...args], { encoding: 'utf8' });
+// The check asks onGame through the installed command; the tests point it at a folder of their own, never at a real sign-in.
+const run = (installDir, ...args) => spawnSync(process.execPath, [CHECK, ...args], { encoding: 'utf8', env: { ...process.env, ONGAME_INSTALL_DIR: installDir } });
+const check = (...args) => run(path.join(os.tmpdir(), 'store-check-no-ongame'), ...args);
 const lines = (r, level) => r.stdout.split('\n').filter((l) => l.startsWith(level));
 const failLine = (r, re) => lines(r, 'FAIL').find((l) => re.test(l));
 
@@ -167,4 +169,110 @@ test('an unreadable input is "could not check" (exit 2), not a finding', { skip:
   } finally {
     fs.chmodSync(gradle, 0o644);
   }
+});
+
+// ---- must-haves
+const MUST = ['crash_reports', 'sdk', 'raw_data', 'attribution', 'ads'];
+const LINE = { crash_reports: /crash reports/, sdk: /shared onGame SDK/, raw_data: /raw play data/, attribution: /campaign tracking/, ads: /ads ready/ };
+
+/** An installed ongame-cli that prints `answer` to `tool-call whoami -` and nothing to any other call. */
+function ongame(answer, exit = 0) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-check-cli-'));
+  made.push(dir);
+  put(dir, 'answer', typeof answer === 'string' ? answer : JSON.stringify(answer));
+  put(dir, 'bin/ongame-cli', `#!/bin/sh\n[ "$*" = "tool-call whoami -" ] || exit 9\ncat "${dir}/answer"\nexit ${exit}\n`, 0o755);
+  return dir;
+}
+
+const TELEMETRY = { endpoint: 'https://telemetry.example.com', ingestKey: 'k.s', gameId: 'fixture' };
+
+/** A store build on both platforms with all five in place; `opts` takes one away. */
+function complete(opts = {}) {
+  const dir = fixture({ ios: true, buildInfo: JSON.stringify({ ads: opts.ads ?? 'admob', iap: 'store' }) });
+  const js = ['privacy', 'SentryCapacitor', `https://${'a1'.repeat(16)}@o1.ingest.example.com/42`, 'abc123def456',
+    'ca-app-pub-1234567890123456/1234567890', 'ad_revenue'].filter((s) => s !== opts.without);
+  const gradle = ['com.android.installreferrer:installreferrer:2.2', 'com.google.ads.mediation:applovin:13.0.0.0'].filter((s) => s !== opts.without);
+  for (const web of ['android/app/src/main/assets/public', 'ios/App/App/public']) {
+    // The Sentry SDK always reads `_sentryDebugIds`; only an uploaded source map adds the line that sets one.
+    const debugId = opts.without === 'debug id' ? '' : 'e._sentryDebugIds[t]=`bce8abfe-e9a5-455d-ad65-29f80ae233dc`;';
+    put(dir, `${web}/assets/game.js`, `export const s = ${JSON.stringify(js)};const m=B._sentryDebugIds;${debugId}\n`);
+    const page = path.join(dir, web, 'index.html');
+    const sdk = opts.without === 'sdk.js' ? '' : '<script type="module" src="https://telemetry.example.com/sdk.js"></script>';
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('</head>',
+      `<script>window.__ONGAME_TELEMETRY__=${JSON.stringify({ ...TELEMETRY, ...opts.telemetry })};</script>\n${sdk}</head>`));
+    if (opts.without !== 'plugin') put(dir, `${web}/cordova_plugins.js`, 'module.exports = [{ pluginId: "com.adjust.sdk" }];\n');
+  }
+  put(dir, '.env.store', 'VITE_ADJUST_APP_TOKEN=abc123def456\n');
+  put(dir, 'android/capacitor-cordova-android-plugins/build.gradle', gradle.map((g) => `implementation "${g}"`).join('\n'));
+  if (opts.without !== 'app id') put(dir, 'android/app/src/main/res/values/strings.xml', '<string name="admob">ca-app-pub-1234567890123456~1234567890</string>\n');
+  put(dir, 'ios/App/App/Info.plist', '<key>GADApplicationIdentifier</key><string>ca-app-pub-1234567890123456~1234567891</string>\n');
+  put(dir, 'ios/App/Podfile', "pod 'GoogleMobileAdsMediationAppLovin'\n");
+  return dir;
+}
+const mustFails = (r) => lines(r, 'FAIL').filter((l) => l.includes('must-have'));
+const posix = { skip: process.platform === 'win32' };
+
+test('an account with must-haves: a plain store build fails on each of the five', posix, () => {
+  const r = run(ongame({ authenticated: true, storeMustHaves: MUST }), fixture());
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(mustFails(r).length, 5, r.stdout);
+  for (const id of MUST) assert.ok(mustFails(r).some((l) => LINE[id].test(l)), id);
+});
+
+test('an account with must-haves: a complete build passes all five on both platforms', posix, () => {
+  const r = run(ongame({ authenticated: true, storeMustHaves: MUST }), complete());
+  assert.deepEqual(mustFails(r), [], r.stdout);
+  assert.equal(lines(r, 'PASS').filter((l) => l.includes('must-have')).length, 10, r.stdout);
+});
+
+for (const [id, what, opts] of [
+  ['crash_reports', 'the Sentry address', { without: `https://${'a1'.repeat(16)}@o1.ingest.example.com/42` }],
+  ['crash_reports', 'the native Sentry plugin', { without: 'SentryCapacitor' }],
+  ['crash_reports', 'the source map ids', { without: 'debug id' }],
+  ['sdk', 'the SDK script', { without: 'sdk.js' }],
+  ['raw_data', 'the ingest key', { telemetry: { ingestKey: '' } }],
+  ['raw_data', 'a lasting player id', { telemetry: { privacyMode: 'anonymous' } }],
+  ['raw_data', 'events without a question', { telemetry: { consentDefault: 'ask' } }],
+  ['attribution', 'the Adjust plugin', { without: 'plugin' }],
+  ['attribution', 'the Adjust token', { without: 'abc123def456' }],
+  ['attribution', 'the install referrer', { without: 'com.android.installreferrer:installreferrer:2.2' }],
+  ['ads', 'ads turned on', { ads: 'none' }],
+  ['ads', 'the AdMob app id', { without: 'app id' }],
+  ['ads', 'an ad unit', { without: 'ca-app-pub-1234567890123456/1234567890' }],
+  ['ads', 'a mediation adapter', { without: 'com.google.ads.mediation:applovin:13.0.0.0' }],
+  ['ads', 'paid events', { without: 'ad_revenue' }],
+]) {
+  test(`must-haves: a build without ${what} fails only on ${id}`, () => {
+    const r = check(complete(opts), '--must-haves', MUST.join(','));
+    assert.equal(r.status, 1);
+    assert.ok(mustFails(r).length > 0 && mustFails(r).every((l) => LINE[id].test(l)), r.stdout);
+  });
+}
+
+test('another maker, a refused call, a broken answer and no onGame all give the output of today', posix, () => {
+  const dir = fixture();
+  const today = check(dir);
+  assert.equal(today.status, 0, today.stdout);
+  assert.doesNotMatch(today.stdout, /must-have/);
+  for (const [name, cli] of Object.entries({
+    'another maker': ongame({ tenantId: 't', authenticated: true }),
+    'an empty list': ongame({ authenticated: true, storeMustHaves: [] }),
+    'a list of another type': ongame({ authenticated: true, storeMustHaves: 'ads' }),
+    'null': ongame('null'),
+    'not JSON': ongame('<html>'),
+    'not signed in': ongame({ storeMustHaves: MUST }, 1),
+  })) {
+    const r = run(cli, dir);
+    assert.equal(r.stdout, today.stdout, name);
+    assert.equal(r.stderr, today.stderr, name);
+    assert.equal(r.status, 0, name);
+  }
+});
+
+test('--must-haves without a list is a usage error, and an unknown item only warns', () => {
+  assert.equal(check(fixture(), '--must-haves').status, 2);
+  assert.equal(check(fixture(), '--must-haves', '--json').status, 2);
+  const r = check(fixture(), '--must-haves', 'new_thing');
+  assert.equal(r.status, 0, r.stdout);
+  assert.ok(lines(r, 'WARN').some((l) => /must-have: new_thing/.test(l)));
 });
