@@ -211,8 +211,8 @@ function complete(opts = {}) {
     put(dir, `${web}/assets/game.js`, `export const s = ${JSON.stringify(js)};const m=B._sentryDebugIds;${debugId}\n`);
     const page = path.join(dir, web, 'index.html');
     const sdk = opts.without === 'sdk.js' ? '' : `<script type="module" src="${opts.sdk ?? 'https://telemetry.example.com/sdk.js'}"></script>`;
-    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('</head>',
-      `<script>window.__ONGAME_TELEMETRY__=${JSON.stringify({ ...TELEMETRY, ...opts.telemetry })};</script>\n${sdk}</head>`));
+    const snippet = `<script>window.__ONGAME_TELEMETRY__=${JSON.stringify({ ...TELEMETRY, ...opts.telemetry })};</script>\n${sdk}`;
+    fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('</head>', `${opts.commented ? `<!-- ${snippet} -->` : snippet}</head>`));
     if (opts.without !== 'plugin') put(dir, `${web}/cordova_plugins.js`, 'module.exports = [{ pluginId: "com.adjust.sdk" }];\n');
   }
   put(dir, '.env.store', `VITE_${opts.appsflyer ? 'APPSFLYER_DEV_KEY' : 'ADJUST_APP_TOKEN'}=abc123def456\n`);
@@ -260,6 +260,12 @@ test('must-haves: the SDK file that onGame bundles for an offline first start pa
   assert.deepEqual(mustFails(r), [], r.stdout);
 });
 
+test('must-haves: a telemetry snippet inside an HTML comment fails on the SDK and on the raw data', () => {
+  const r = check(complete({ commented: true }), '--must-haves', MUST.join(','));
+  assert.equal(mustFails(r).length, 4, r.stdout);
+  assert.ok(mustFails(r).every((l) => LINE.sdk.test(l) || LINE.raw_data.test(l)), r.stdout);
+});
+
 for (const [id, what, opts] of [
   ['crash_reports', 'the Sentry address', { without: `https://${'a1'.repeat(16)}@o1.ingest.example.com/42` }],
   ['crash_reports', 'the native Sentry plugin', { without: 'SentryCapacitor' }],
@@ -281,6 +287,9 @@ for (const [id, what, opts] of [
   ['ads', 'a mediation adapter', { without: 'com.google.ads.mediation:applovin:13.0.0.0' }],
   ['ads', 'an uncommented mediation adapter', { adapter: (line, mark) => `${mark} ${line}` }],
   ['ads', 'a named mediation adapter', { adapter: () => 'mediation = false' }],
+  ['ads', 'a mediation adapter outside a block comment', { adapter: (line, mark) => (mark === '//' ? `/*\n${line}\n*/` : line) }],
+  ['ads', 'a mediation adapter before the comment mark of its line', { adapter: (line, mark) => `noop() ${mark} ${line}` }],
+  ['ads', 'a mediation adapter outside the debug build', { adapter: (line) => line.replace('implementation', 'debugImplementation') }],
   ['ads', 'paid events', { without: 'ad_revenue' }],
 ]) {
   test(`must-haves: a build without ${what} fails only on ${id}`, () => {
@@ -290,20 +299,24 @@ for (const [id, what, opts] of [
   });
 }
 
-// An id that sits in the project but not where the SDK reads it is never used.
-for (const [what, platform, opts] of [
+// An id that sits in the project but not where the SDK reads it is never used. The FAIL names the manifest that decides.
+const releaseManifest = (entry) => ({ files: { 'android/app/src/release/AndroidManifest.xml': androidManifest(entry) } });
+for (const [what, platform, opts, where = ''] of [
   ['that only strings.xml holds', 'android', { manifest: androidManifest() }],
   ['that only another source set holds', 'android', { manifest: androidManifest(), files: { 'android/app/src/staging/AndroidManifest.xml': androidManifest(APP_ID_ENTRY) } }],
   ['that only another module holds', 'android', { manifest: androidManifest(), files: { 'android/feature/src/main/AndroidManifest.xml': androidManifest(APP_ID_ENTRY) } }],
   ['in a manifest entry that is commented out', 'android', { manifest: androidManifest(`<!-- ${APP_ID_ENTRY} -->`) }],
   ['on an activity instead of the application', 'android', { manifest: androidManifest('', APP_ID_ENTRY) }],
+  ["that the release manifest replaces with Google's sample id", 'android',
+    releaseManifest(APP_ID_ENTRY.replace('@string/admob_app_id"', 'ca-app-pub-3940256099942544~3347511713" tools:replace="android:value"')), 'src/release/'],
+  ['that the release manifest removes', 'android', releaseManifest('<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" tools:node="remove"/>'), 'src/release/'],
   ['under another Info.plist key', 'ios', { plist: infoPlist('AdMobAppId') }],
 ]) {
   test(`must-haves: an AdMob app id ${what} fails on ads`, () => {
     const r = check(complete(opts), '--must-haves', MUST.join(','));
     assert.equal(r.status, 1, r.stdout);
     assert.equal(mustFails(r).length, 1, r.stdout);
-    assert.match(mustFails(r)[0], new RegExp(`ads ready \\(AdMob\\) \\[${platform}\\].*no AdMob app id of your own`));
+    assert.match(mustFails(r)[0], new RegExp(`ads ready \\(AdMob\\) \\[${platform}\\].*no AdMob app id of your own.*${where}`));
   });
 }
 

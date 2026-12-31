@@ -315,40 +315,45 @@ function askMustHaves() {
 const asked = mustArg === undefined ? askMustHaves() : mustArg.split(',').map((s) => s.trim()).filter(Boolean);
 const mustHaves = Array.isArray(asked) ? [...new Set(asked.filter((s) => typeof s === 'string'))] : [];
 if (mustHaves.length) {
-  // The build files that name what each platform installs. A line that is commented out installs nothing.
-  const active = (text) => text.replace(/^[ \t]*(\/\/|#).*$/gm, '');
+  // The build files that name what each platform installs. A comment installs nothing: // /* */ and # go, and text in
+  // quotes stays whole (a URL holds //, a file pattern holds /*). Neither does a debug or test dependency.
+  const active = (text) => text.replace(/("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\/|\/\/.*|#.*/g, (_, quoted) => quoted ?? '');
   const gradleFiles = walk(p('android'), [], new Set(['node_modules', '.git', 'build', 'public'])).filter((f) => /\.gradle(\.kts)?$/.test(f));
   const nativeText = {
-    android: active(gradleFiles.map(read).join('\n')),
+    android: active(gradleFiles.map(read).join('\n')).replace(/^[ \t]*(debug|test|androidTest)\w*[ \t(].*$/gm, ''),
     ios: active([pbx, ...['ios/App/Podfile', 'ios/App/CapApp-SPM/Package.swift'].map((f) => read(p(f)))].join('\n')),
   };
   const trackerKeys = [...envStore.matchAll(/^VITE_\w*(ADJUST\w*TOKEN|APPSFLYER\w*KEY)\w*=[ \t]*["']?([^"'\s]*)/gm)].map((m) => [m[1].startsWith('ADJUST') ? 'Adjust' : 'AppsFlyer', m[2]]);
   const ownAdId = (text, sep) => (text.match(new RegExp(`ca-app-pub-\\d{16}${sep}\\d+`, 'g')) ?? []).some((id) => !id.startsWith(SAMPLE_AD));
-  // The AdMob app id, read where the ads SDK reads it. An id anywhere else is never used; Google's Android quick start
-  // says the app then crashes with "Missing application ID".
-  // Android: the application's own meta-data in the app module's main or release manifest, written out or as
-  // @string/<name> from the same two source sets (release wins). An id that only a flavor, another build type or
-  // another module holds does not count: the gate cannot tell whether the release build gets it.
+  // The AdMob app id, read where the ads SDK reads it: [the id, that place]. An id anywhere else is never used; Google's
+  // Android quick start says the app then crashes with "Missing application ID".
+  // Android: the application's own meta-data in the app module's manifest, written out or as @string/<name>. The
+  // release build puts the release source set over main: an entry or a string there replaces main's, and
+  // tools:node="remove" takes the entry out. An id that only a flavor, another build type or another module holds
+  // does not count: the gate cannot tell whether the release build gets it.
   // iOS: the GADApplicationIdentifier key of Info.plist.
   const uncommented = (xml) => xml.replace(/<!--.*?-->/gs, '');
-  const admobAppIds = {
+  const admobAppId = {
     android() {
-      const sets = ['main', 'release'].map((set) => p('android/app/src', set));
-      const strings = new Map(sets.flatMap((set) => walk(join(set, 'res', 'values'))).filter((f) => f.endsWith('.xml'))
+      const sets = ['main', 'release'];
+      const strings = new Map(sets.flatMap((set) => walk(p('android/app/src', set, 'res/values'))).filter((f) => f.endsWith('.xml'))
         .flatMap((f) => [...uncommented(read(f)).matchAll(/<string\s[^>]*?\bname="([^"]+)"[^>]*>([^<]*)<\/string>/g)].map(([, name, value]) => [name, value.trim()])));
-      const values = [];
+      let value = '', from = 'main';
       for (const set of sets) {
         const open = [];
-        for (const [tag, closing, name, selfClosing] of uncommented(read(join(set, 'AndroidManifest.xml'))).matchAll(/<(\/?)([\w:.-]+)(?:"[^"]*"|'[^']*'|[^>"'])*?(\/?)>/g)) {
+        for (const [tag, closing, name, selfClosing] of uncommented(read(p('android/app/src', set, 'AndroidManifest.xml'))).matchAll(/<(\/?)([\w:.-]+)(?:"[^"]*"|'[^']*'|[^>"'])*?(\/?)>/g)) {
           if (closing) { open.pop(); continue; }
-          if (name === 'meta-data' && open.at(-1) === 'application' && /\sandroid:name\s*=\s*["']com\.google\.android\.gms\.ads\.APPLICATION_ID["']/.test(tag))
-            values.push(tag.match(/\sandroid:value\s*=\s*["']([^"']*)["']/)?.[1] ?? '');
+          if (name === 'meta-data' && open.at(-1) === 'application' && /\sandroid:name\s*=\s*["']com\.google\.android\.gms\.ads\.APPLICATION_ID["']/.test(tag)) {
+            value = /\stools:node\s*=\s*["']remove["']/.test(tag) ? '' : tag.match(/\sandroid:value\s*=\s*["']([^"']*)["']/)?.[1] ?? value;
+            from = set;
+          }
           if (!selfClosing) open.push(name);
         }
       }
-      return values.map((v) => (v.startsWith('@string/') ? strings.get(v.slice(8)) : v));
+      return [value.startsWith('@string/') ? strings.get(value.slice(8)) : value,
+        `the application meta-data com.google.android.gms.ads.APPLICATION_ID of android/app/src/${from}/AndroidManifest.xml`];
     },
-    ios: () => [uncommented(plist).match(/<key>\s*GADApplicationIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/)?.[1]],
+    ios: () => [uncommented(plist).match(/<key>\s*GADApplicationIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/)?.[1], 'the GADApplicationIdentifier key of Info.plist'],
   };
   // id: [name, what is missing, in words]; an empty list is a pass
   // Another vendor's sdk.js does not count. onGame's own wrapper bundles the same file next to the page as ongame-telemetry.js.
@@ -385,19 +390,22 @@ if (mustHaves.length) {
         platform === 'android' && trackers[0] === 'Adjust' && !/installreferrer/.test(nativeText.android) && "Google Play's install referrer library is not in the Android project",
       ];
     }],
-    ads: ['ads ready (AdMob)', ({ js, platform, record }) => [
-      !/admob/i.test(record.ads ?? '') && 'build-info.json does not say "ads": "admob"',
-      !ownAdId(admobAppIds[platform]().join('\n'), '~') && `no AdMob app id of your own in ${platform === 'android' ? 'the application meta-data com.google.android.gms.ads.APPLICATION_ID of android/app/src/main/AndroidManifest.xml' : 'the GADApplicationIdentifier key of Info.plist'}`,
-      !ownAdId(js, '/') && 'no AdMob ad unit of your own in the shipped JS',
-      !ADAPTER[platform][0].test(nativeText[platform]) && `no AdMob mediation adapter in ${ADAPTER[platform][1]}`,
-      !js.includes('ad_revenue') && 'no ad_revenue event in the shipped JS (paid events do not reach the raw data)',
-    ]],
+    ads: ['ads ready (AdMob)', ({ js, platform, record }) => {
+      const [appId, where] = admobAppId[platform]();
+      return [
+        !/admob/i.test(record.ads ?? '') && 'build-info.json does not say "ads": "admob"',
+        !ownAdId(appId ?? '', '~') && `no AdMob app id of your own in ${where}`,
+        !ownAdId(js, '/') && 'no AdMob ad unit of your own in the shipped JS',
+        !ADAPTER[platform][0].test(nativeText[platform]) && `no AdMob mediation adapter in ${ADAPTER[platform][1]}`,
+        !js.includes('ad_revenue') && 'no ad_revenue event in the shipped JS (paid events do not reach the raw data)',
+      ];
+    }],
   };
   const known = mustHaves.filter((id) => Object.hasOwn(PROOFS, id));
   for (const id of mustHaves.filter((id) => !known.includes(id))) check('WARN', `must-have: ${id}`, false, 'this plugin version cannot check it; update the plugin');
   for (const root of roots) {
     const platform = root === webAndroid ? 'android' : 'ios';
-    const html = read(join(root, 'index.html'));
+    const html = uncommented(read(join(root, 'index.html')));
     const telemetry = (() => { try { return JSON.parse(html.match(/__ONGAME_TELEMETRY__\s*=\s*(\{.*?\})\s*;?\s*<\/script>/s)?.[1] ?? 'null'); } catch { return null; } })();
     const build = { root, html, telemetry, platform, record: buildRecord(root), js: walk(root).filter((f) => f.endsWith('.js')).map(read).join('\n') };
     for (const id of known) {
