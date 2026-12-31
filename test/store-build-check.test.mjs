@@ -43,6 +43,11 @@ function webBuild(dir, buildInfo) {
   return web;
 }
 
+const androidManifest = (application = '', activity = '') =>
+  `<manifest><application android:appCategory="game">${application}<activity android:screenOrientation="portrait">${activity}</activity></application></manifest>\n`;
+// 1x1, RGB: an app icon that is not Capacitor's placeholder and has no alpha channel
+const ICON = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPgqDgBAAHUAUm2TrpbAAAAAElFTkSuQmCC', 'base64');
+
 /** A Capacitor project the gate accepts with no FAIL; `opts` breaks one thing at a time. */
 function fixture(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-check-'));
@@ -69,12 +74,13 @@ function fixture(opts = {}) {
 }
 `);
   put(dir, 'android/keystore.properties', 'storeFile=upload.jks\n');
-  put(dir, 'android/app/src/main/AndroidManifest.xml', '<manifest><application android:appCategory="game"><activity android:screenOrientation="portrait"/></application></manifest>\n');
+  put(dir, 'android/app/src/main/AndroidManifest.xml', androidManifest());
   if (!opts.noGradlew) put(dir, 'android/gradlew', '#!/bin/sh\n', 0o755);
   if (opts.ios) {
     fs.cpSync(web, path.join(dir, 'ios/App/App/public'), { recursive: true });
     put(dir, 'ios/App/App.xcodeproj/project.pbxproj', `PRODUCT_BUNDLE_IDENTIFIER = ${ID};\nMARKETING_VERSION = 1.0.0;\nTARGETED_DEVICE_FAMILY = 1;\n`);
     put(dir, 'ios/App/App/Info.plist', '<plist><dict><key>ITSAppUsesNonExemptEncryption</key><false/></dict></plist>\n');
+    put(dir, 'ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', ICON);
   }
   return dir;
 }
@@ -185,6 +191,10 @@ function ongame(answer, exit = 0) {
 }
 
 const TELEMETRY = { endpoint: 'https://telemetry.example.com/ingest', ingestKey: 'k.s', gameId: 'fixture' };
+// The ads SDK reads the app id from the application's own meta-data on Android and from one Info.plist key on iOS.
+const APP_ID = 'ca-app-pub-1234567890123456~1234567890';
+const APP_ID_ENTRY = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id"/>';
+const infoPlist = (key) => `<plist><dict><key>${key}</key><string>ca-app-pub-1234567890123456~1234567891</string></dict></plist>\n`;
 
 /** A store build on both platforms with all five in place; `opts` takes one away. */
 function complete(opts = {}) {
@@ -208,8 +218,9 @@ function complete(opts = {}) {
     put(dir, 'ios/App/CapApp-SPM/Package.swift', '.product(name: "AppsflyerCapacitorPlugin", package: "AppsflyerCapacitorPlugin"),\n');
   }
   put(dir, 'android/capacitor-cordova-android-plugins/build.gradle', gradle.map((g) => `implementation "${g}"`).join('\n'));
-  put(dir, `android/app/src/${opts.without === 'app id' ? 'debug' : 'main'}/res/values/strings.xml`, '<string name="admob">ca-app-pub-1234567890123456~1234567890</string>\n');
-  put(dir, 'ios/App/App/Info.plist', '<key>GADApplicationIdentifier</key><string>ca-app-pub-1234567890123456~1234567891</string>\n');
+  put(dir, 'android/app/src/main/AndroidManifest.xml', opts.manifest ?? androidManifest(APP_ID_ENTRY));
+  put(dir, `android/app/src/${opts.without === 'app id' ? 'debug' : 'main'}/res/values/strings.xml`, `<resources><string name="admob_app_id">${APP_ID}</string></resources>\n`);
+  put(dir, 'ios/App/App/Info.plist', opts.plist ?? infoPlist('GADApplicationIdentifier'));
   put(dir, 'ios/App/Podfile', "pod 'GoogleMobileAdsMediationAppLovin'\n");
   return dir;
 }
@@ -225,7 +236,8 @@ test('an account with must-haves: a plain store build fails on each of the five'
 
 test('an account with must-haves: a complete build passes all five on both platforms', posix, () => {
   const r = run(ongame({ authenticated: true, storeMustHaves: MUST }), complete());
-  assert.deepEqual(mustFails(r), [], r.stdout);
+  assert.deepEqual(lines(r, 'FAIL'), [], r.stdout);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(lines(r, 'PASS').filter((l) => l.includes('must-have')).length, 10, r.stdout);
 });
 
@@ -268,6 +280,28 @@ for (const [id, what, opts] of [
     assert.ok(mustFails(r).length > 0 && mustFails(r).every((l) => LINE[id].test(l)), r.stdout);
   });
 }
+
+// An id that sits in the project but not where the SDK reads it is never used: the app stops when the SDK starts.
+for (const [what, platform, opts] of [
+  ['that only strings.xml holds', 'android', { manifest: androidManifest() }],
+  ['in a manifest entry that is commented out', 'android', { manifest: androidManifest(`<!-- ${APP_ID_ENTRY} -->`) }],
+  ['on an activity instead of the application', 'android', { manifest: androidManifest('', APP_ID_ENTRY) }],
+  ['under another Info.plist key', 'ios', { plist: infoPlist('AdMobAppId') }],
+]) {
+  test(`must-haves: an AdMob app id ${what} fails on ads`, () => {
+    const r = check(complete(opts), '--must-haves', MUST.join(','));
+    assert.equal(r.status, 1, r.stdout);
+    assert.equal(mustFails(r).length, 1, r.stdout);
+    assert.match(mustFails(r)[0], new RegExp(`ads ready \\(AdMob\\) \\[${platform}\\].*no AdMob app id of your own`));
+  });
+}
+
+test('must-haves: an AdMob app id written into the manifest entry itself passes', () => {
+  // `without: 'app id'` keeps the string resource out of the release build, so only the entry's own value can pass
+  const manifest = androidManifest(APP_ID_ENTRY.replace('@string/admob_app_id', APP_ID));
+  const r = check(complete({ without: 'app id', manifest }), '--must-haves', MUST.join(','));
+  assert.deepEqual(mustFails(r), [], r.stdout);
+});
 
 test('another maker, a refused call, a broken answer and no onGame all give the output of today', posix, () => {
   const dir = fixture();
