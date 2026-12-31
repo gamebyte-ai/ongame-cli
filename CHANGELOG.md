@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.7.183 — 2026-12-30
+## 1.7.184 — 2026-12-31
 
 - **More genres start with their own ad numbers (`skills/game-services`):** shooter, tower, cooking, idle, destruction and
   conquest games now start with the first forced ad and the gap that fit their genre. The guide also lists what similar
