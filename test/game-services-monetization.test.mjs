@@ -5,6 +5,7 @@ import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { GENRE_RESEARCH } from '../skills/game-services/monetization/genre-research.mjs';
 import { install, RESEARCHED_GENRES, FORCED_AD_NUMBERS } from '../skills/game-services/install.mjs';
 
 /** Early ads and no win counting, for the tests of the policy machinery. The puzzle rules have tests of their own below. */
@@ -875,11 +876,11 @@ test('a policy brings the No Ads offer forward for a player who behaves like No 
   // A game that never holds the offer back keeps it that way.
   assert.deepEqual(offer({ noAdsFirstLevel: 6, noAdsOfferFreeLevels: 0 }).levels, 0);
   // A genre without researched numbers shows no offer until the owner sets its level: no policy, factor or limit opens it.
-  const unset = { genre: 'shooter', starter: {} };
+  const unset = { genre: 'racing', starter: {} };
   for (const lift of [{ noAdsFirstLevel: 6 }, { scale: 0.25, starterLimits: { max: { noAdsOfferFreeLevels: 5 } } }]) {
     assert.equal(offer({ ...unset, ...lift }).hidden, true, JSON.stringify(lift));
   }
-  assert.equal(offer({ genre: 'shooter', noAdsFirstLevel: 6 }).hidden, false);
+  assert.equal(offer({ genre: 'racing', noAdsFirstLevel: 6 }).hidden, false);
   // A number that is no level is refused with the whole policy.
   const bad = schema.validateMonetizationPolicy({ ...base, guardrails: { ...base.guardrails, noAdsFirstLevel: 0 } });
   assert.deepEqual([bad.ok, bad.errors], [false, ['guardrails.noAdsFirstLevel must be integer >= 1']]);
@@ -1460,11 +1461,77 @@ function basePlayer({ genre, random = 0, levelMs = 75_000, level = 0, playedMin 
 }
 
 test('the installer and the game agree on the researched genres and on the numbers forced ads need', () => {
-  assert.deepEqual(RESEARCHED_GENRES, Object.keys(mods.schema.GENRE_NUMBERS));
+  assert.deepEqual([...RESEARCHED_GENRES].sort(), Object.keys(mods.schema.GENRE_NUMBERS).sort());
   assert.deepEqual(FORCED_AD_NUMBERS, mods.schema.FORCED_AD_NUMBERS);
 });
 
-test('a shooter without numbers shows no forced ad, and a puzzle game behaves as before genres', async () => {
+test('the game starts forced ads at a game\'s own upper limit, as the installer\'s upgrade check counts on', () => {
+  // The three configs of the installer's upgrade test: forced ads off, with and without an upper limit of the game's own.
+  const freeLevels = (monetization) => basePlayer({ genre: 'shooter', random: 0.5, monetization: { starter: { interstitialFreeLevels: 100000 }, ...monetization } })
+    .runtime.monetization.getRulesView().starter.player.interstitialFreeLevels;
+  const below = { starterLimits: { max: { interstitialFreeLevels: 40 } } };
+  assert.equal(freeLevels(below), 40);
+  assert.equal(freeLevels({ starterLimits: { max: { interstitialFreeLevels: 100000 } } }), 100000);
+  assert.equal(freeLevels({ ...below, mode: 'standard' }), 100000);
+});
+
+test('a shooter, a puzzle and a tower game each start with their own row, and an unknown genre shows no forced ad', async () => {
+  const start = (genre) => {
+    const { starter, interstitial, forcedAds } = mods.schema.resolveGenreNumbers(genre);
+    return [forcedAds, starter.interstitialFreeLevels, starter.interstitialFreeMinutes, interstitial.gapMs.base / 1000];
+  };
+  assert.deepEqual(start('shooter'), [true, 5, 40, 240]);
+  assert.deepEqual(start('puzzle'), [true, 25, 25, 180]);
+  assert.deepEqual(start('tower'), [true, 0, 40, 115]);
+  assert.equal(start('racing')[0], false);
+  assert.equal(start('merge')[0], false, 'measured, but its first ad is not known');
+
+  // The same play in each genre: levels of 5 minutes, from a second session on.
+  const play = async (genre) => {
+    const p = basePlayer({ genre, levelMs: 300_000 });
+    await p.wins(1);
+    p.session();
+    await p.wins(30);
+    return p;
+  };
+  const first = {};
+  for (const genre of ['shooter', 'puzzle', 'tower', 'racing']) {
+    const p = await play(genre);
+    first[genre] = p.shown[0];
+    if (genre === 'racing') continue;
+    // Neither a loss nor a hidden No Ads offer opens by itself.
+    if (genre !== 'puzzle') assert.equal(p.runtime.monetization.getRulesView().shop.noAdsOffersHidden, true, genre);
+    const count = p.shown.length;
+    await p.play('fail');
+    assert.equal(p.shown.length, count, genre);
+  }
+  assert.deepEqual(first, { shooter: 8, puzzle: 26, tower: 8, racing: undefined });
+});
+
+test('a start number stays inside what its genre\'s games do, and a kind of puzzle keeps the puzzle numbers', async () => {
+  const { GENRE_NUMBERS } = mods.schema;
+  const guide = await readFile(new URL('../skills/game-services/references/ad-rules.md', import.meta.url), 'utf8');
+  for (const [genre, r] of Object.entries(GENRE_RESEARCH)) {
+    for (const [field, value] of Object.entries(r)) {
+      if (value?.games !== undefined) assert.ok(value.games >= 3 && value.from <= value.to, `${genre}.${field}`);
+    }
+    if (r.starts === 'puzzle') assert.equal(GENRE_NUMBERS[genre], GENRE_NUMBERS.puzzle, genre);
+    if (r.starts === 'owner') assert.equal(GENRE_NUMBERS[genre], undefined, genre);
+    if (r.starts !== 'own') continue;
+    const { starter, interstitial: { gapMs } } = GENRE_NUMBERS[genre];
+    // No first ad is earlier and no gap shorter than the usual value, where one was measured.
+    const inside = (value, { from, to, usual = from }) => value >= usual && value <= to;
+    assert.ok(inside(gapMs.min / 1000, r.gapSeconds) && inside(gapMs.max / 1000, r.gapSeconds), genre);
+    if (starter.interstitialFreeLevels) assert.ok(inside(starter.interstitialFreeLevels + 1, r.firstAdLevel), genre);
+    if (starter.interstitialFreeMinutes) assert.ok(inside(starter.interstitialFreeMinutes, r.firstAdMinutes), genre);
+    assert.ok(starter.interstitialFreeLevels || starter.interstitialFreeMinutes, genre);
+    // The guide's table of these rows is typed by hand.
+    const firstAd = [starter.interstitialFreeLevels && `Level ${starter.interstitialFreeLevels + 1}`, starter.interstitialFreeMinutes && `${starter.interstitialFreeMinutes} min of play`];
+    assert.ok(guide.includes(`| \`${genre}\` | ${firstAd.filter(Boolean).join(' and ')} | ${gapMs.base / 1000} s | ${gapMs.min / 1000}-${gapMs.max / 1000} s |`), `${genre}: the guide shows another row`);
+  }
+});
+
+test('a genre without numbers shows no forced ad, and a puzzle game behaves as before genres', async () => {
   const play = async (options) => {
     const p = basePlayer({ level: 210, playedMin: 60, ...options });
     await p.wins(1);
@@ -1479,10 +1546,10 @@ test('a shooter without numbers shows no forced ad, and a puzzle game behaves as
     assert.deepEqual(puzzle.shown, before.shown);
     assert.deepEqual(rules(puzzle), rules(before));
 
-    const shooter = await play({ random, genre: 'shooter' });
-    assert.deepEqual(shooter.shown, []);
-    assert.equal(shooter.blocked(), 'starter_interstitial');
-    assert.deepEqual([rules(shooter).forcedAds, rules(shooter).shop.noAdsOffersHidden], [false, true]);
+    const racing = await play({ random, genre: 'racing' });
+    assert.deepEqual(racing.shown, []);
+    assert.equal(racing.blocked(), 'starter_interstitial');
+    assert.deepEqual([rules(racing).forcedAds, rules(racing).shop.noAdsOffersHidden], [false, true]);
   }
 });
 
@@ -1492,7 +1559,7 @@ test('a genre without researched numbers shows forced ads only on the owner\'s f
     interstitial: { firstSessionFree: false, sessionFreeWins: 0, winsBetween: [{ fromLevel: 1, wins: 2 }], maxPerDay: null, gapMs: { min: 30_000, base: 60_000, max: 90_000 } },
   };
   const play = async (monetization) => {
-    const p = basePlayer({ genre: 'shooter', random: 0, monetization });
+    const p = basePlayer({ genre: 'racing', random: 0, monetization });
     await p.wins(12);
     return p;
   };
