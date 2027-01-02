@@ -1,5 +1,5 @@
 {
-  "pluginVersion": "1.7.188",
+  "pluginVersion": "1.7.189",
   "generatedAt": "2027-01-02",
   "skills": {
     "analytics": {
@@ -16,6 +16,11 @@
       "sha256": "4fdbb382feef0f0fa6fab2fc2bc52d66057abf794dbffdfcf836eae806e54cb6",
       "bytes": 4480,
       "lines": 63
+    },
+    "battle-fx": {
+      "sha256": "87da6da7685e00eddc4b0caf50db4f82a09e772c22fb008a118f95fa679e7a26",
+      "bytes": 6230,
+      "lines": 84
     },
     "caldera": {
       "sha256": "42ba5e831d8a145bb0f30745df8b35ac082e935fcc2846c55301a398bd58fee4",
@@ -71,6 +76,11 @@
       "sha256": "6c3ab9d691d27308d41876216268cae3bc9d6b8442b7bac9aa5e663bc15dbf58",
       "bytes": 6740,
       "lines": 110
+    },
+    "game-parts": {
+      "sha256": "86e964e916de9ed7b5a8079f2b272a620c8a82bf3a248b922fd04bf9970eaf25",
+      "bytes": 5654,
+      "lines": 89
     },
     "game-services": {
       "sha256": "b73dc2e63166aff9d4b12bc53116679f804ff75c86c0344fdfad168cd5909aa5",
@@ -128,9 +138,9 @@
       "lines": 205
     },
     "phases/code": {
-      "sha256": "404a4822fba60294b131f0a08d44ad5ed810a78a250020029cfbb88176a330e5",
-      "bytes": 45397,
-      "lines": 468
+      "sha256": "953e328c7aefb875352437540f15bfd470f04f25c1b9ad1b656a41a517c2fdf6",
+      "bytes": 45704,
+      "lines": 472
     },
     "phases/concept": {
       "sha256": "a1396d87c68249a39916ced7e80d37f9fbee823173a5477e0bb52bc9a63e40ee",
@@ -148,9 +158,9 @@
       "lines": 74
     },
     "phases/polish": {
-      "sha256": "0752c1d9457080a1b5c8ff27b8168d4624f97760380f0d831c6c20c4ffc6d4f3",
-      "bytes": 61097,
-      "lines": 609
+      "sha256": "45259225d7a99dbb653122a1bb51b8e0b7eb1a7d9b37e52bb733648e2a89200f",
+      "bytes": 61322,
+      "lines": 611
     },
     "phases/research": {
       "sha256": "6ee0d19bdc0c2faeeeb73e0658cb7d630bcc41f8ad8dac02a8004fb3c55dbb5c",

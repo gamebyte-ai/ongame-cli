@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>game-parts</title>
+<!-- Each part on its own, to try it or to check a change. Serve this folder and open demo.html?part=fluid, ?part=tiles,
+     ?part=sounds or ?part=trees&name=Oak%20Small&leaf=broad. Tap for a new map, a new tree or a sound; drag in the fluid. -->
+<style>html, body {margin: 0; height: 100%; overflow: hidden; background: #1c2740; color: #fff; font: 16px system-ui} canvas {display: block; width: 100vw; height: 100vh; touch-action: none} button {font: inherit; margin: 8px; padding: 12px}</style>
+<canvas></canvas>
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
+<script type="module">
+const ask = new URLSearchParams(location.search), part = ask.get('part') ?? 'fluid', canvas = document.querySelector('canvas');
+let step = () => {};
+if (part === 'fluid') {
+  const { createFluid } = await import('./fluid/fluid.js');
+  const fluid = createFluid(canvas, { TRANSPARENT: ask.has('clear') });
+  let last;
+  addEventListener('pointerdown', event => { last = event; fluid.burst(event.clientX / innerWidth, event.clientY / innerHeight, [0.2, 0.6, 1]); });
+  addEventListener('pointermove', event => {
+    if (!event.buttons || !last) return;
+    fluid.push(event.clientX / innerWidth, event.clientY / innerHeight, (event.clientX - last.clientX) / innerWidth, (event.clientY - last.clientY) / innerHeight, [1, 0.35, 0.1]);
+    last = event;
+  });
+  fluid.burst(0.5, 0.5, [0.2, 0.6, 1]);
+  step = dt => fluid.update(dt);
+  window.demo = { fluid, step };
+} else if (part === 'tiles') {
+  const { tileMaker } = await import('./tile-maps/wfc.mjs');
+  const tiles = {
+    grass: { edges: ['g', 'g', 'g', 'g'], weight: 6 }, road: { edges: ['r', 'g', 'r', 'g'], weight: 3 },
+    bend: { edges: ['r', 'r', 'g', 'g'], weight: 2 }, tee: { edges: ['r', 'r', 'g', 'r'], weight: 0.5 },
+  };
+  const make = tileMaker({ tiles }), pen = canvas.getContext('2d');
+  let seed = 1;
+  const show = () => {
+    const size = 32, wide = Math.ceil(innerWidth / size), high = Math.ceil(innerHeight / size), map = make(wide, high, { seed: seed++, edge: 'g' });
+    Object.assign(canvas, { width: wide * size, height: high * size });
+    map.forEach((row, y) => row.forEach(({ tile, turn }, x) => {
+      pen.setTransform(1, 0, 0, 1, (x + 0.5) * size, (y + 0.5) * size);
+      pen.fillStyle = '#5f9a4c';
+      pen.fillRect(-size / 2, -size / 2, size, size);
+      pen.rotate(turn * Math.PI / 2);
+      pen.fillStyle = '#e0c48d';
+      tiles[tile].edges.forEach(edge => { if (edge === 'r') pen.fillRect(-5, -size / 2, 10, size / 2 + 5); pen.rotate(Math.PI / 2); });
+    }));
+  };
+  show();
+  addEventListener('pointerdown', show);
+  window.demo = { show };
+} else if (part === 'sounds') {
+  const { zzfx, ZZFX } = await import('./sounds/zzfx.js');
+  canvas.remove();
+  const sounds = { coin: [, , 1675, , .06, .24, 1, 1.82, , , 837, .06], hit: [, , 129, .01, , .15, , , , , , , , 5], jump: [, , 150, .05, , .05, , 1.3, , , , , , 3], win: [, , 20, .04, , .6, , 1.31, , , -990, .06, .17, , , .04, .07] };
+  for (const [name, sound] of Object.entries(sounds)) document.body.append(Object.assign(document.createElement('button'), { textContent: name, onclick: () => zzfx(...sound) }));
+  window.demo = { zzfx, ZZFX, sounds };
+} else {
+  const T = await import('three');
+  const { growTree, plant } = await import('./trees/forest.js');
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true }), scene = new T.Scene(), camera = new T.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 200);
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  renderer.setSize(innerWidth, innerHeight, false);
+  scene.background = new T.Color('#a8cbe0');
+  const sun = new T.DirectionalLight('#fff3d6', 3);
+  sun.position.set(4, 8, 5);
+  const ground = new T.Mesh(new T.CircleGeometry(40, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#7fa35a' }));
+  scene.add(sun, new T.HemisphereLight('#cfe6ff', '#5c6b3a', 1.6), ground);
+  camera.position.set(0, 3.4, 12);
+  camera.lookAt(0, 2, 0);
+  let tree, wood, seed, clock = 0;
+  const show = () => {
+    if (tree) { scene.remove(tree, wood); wood.dispose(); tree.dispose(); }
+    tree = growTree(ask.get('name') ?? 'Oak Small', { height: 4, seed, leaf: ask.get('leaf') ?? undefined, leafColor: ask.get('color') ?? undefined });
+    wood = plant(tree, Array.from({ length: 24 }, (_, i) => ({ x: (i % 8 - 3.5) * 4, z: -7 - 4 * Math.floor(i / 8), turn: i * 2.4, scale: 0.8 + (i * 0.37) % 0.5 })), { far: !ask.has('near') });
+    scene.add(tree, wood);
+    seed = Math.floor(Math.random() * 1e5);
+  };
+  show();
+  addEventListener('pointerdown', show);
+  step = dt => { tree.update(clock += dt); renderer.render(scene, camera); };
+  window.demo = { step, show, renderer, get tree() { return tree; } };
+}
+if (!ask.has('still')) {
+  let last;
+  const loop = now => { step(Math.min(0.05, (now - (last ?? now)) / 1000)); last = now; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+</script>
