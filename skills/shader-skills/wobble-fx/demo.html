@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width">
 <title>wobble-fx</title>
 <!-- Every effect on its own, to try it or to check a change. Serve this folder and open
-     demo.html?fx=water, snow or fireworks. Also: quality=phone, look=<name>, light=<name>, still=<seconds>. -->
+     demo.html?fx=water, snow, fireworks or damage. Also: quality=phone, look=<name>, light=<name>, still=<seconds>. -->
 <style>html, body {margin: 0; height: 100%; overflow: hidden; background: linear-gradient(#0a1030, #28184a)} canvas {display: block; width: 100vw; height: 100vh}</style>
 <canvas></canvas>
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"}}</script>
@@ -13,6 +13,51 @@ const ask = new URLSearchParams(location.search), get = (key, or) => ask.get(key
 const canvas = document.querySelector('canvas'), transparent = ask.has('transparent');
 const renderer = new T.WebGLRenderer({canvas, antialias: false, alpha: transparent, powerPreference: 'high-performance'});
 const camera = new T.PerspectiveCamera(46, innerWidth / innerHeight, .045, 400), aim = new T.Vector3();
+
+// A rigged figure in one skinned mesh, built here so that the demo needs no model.
+function genDummy() {
+  const bones = {}, rest = {}, root = new T.Group(), position = [], normal = [], color = [], skinIndex = [], skinWeight = [], index = [], names = [];
+  const bone = (name, parent, x, y, z = 0) => {
+    const b = bones[name] = new T.Bone(), from = parent ? rest[parent] : new T.Vector3();
+    b.name = name;
+    rest[name] = new T.Vector3(x, y, z);
+    b.position.copy(rest[name]).sub(from);
+    (parent ? bones[parent] : root).add(b);
+    names.push(name);
+  };
+  bone('hips', null, 0, .8); bone('spine', 'hips', 0, .92); bone('head', 'spine', 0, 1.34);
+  for (const [s, x] of [['L', 1], ['R', -1]]) {
+    bone('arm' + s, 'spine', .2 * x, 1.2); bone('fore' + s, 'arm' + s, .46 * x, 1.2);
+    bone('leg' + s, 'hips', .1 * x, .76); bone('shin' + s, 'leg' + s, .1 * x, .4);
+  }
+  // A tube through rings [x, y, radius, bone, and how much the parent still holds it]
+  const tube = (rings, hue) => {
+    const start = position.length / 3, along = new T.Vector3(rings.at(-1)[0] - rings[0][0], rings.at(-1)[1] - rings[0][1], 0).normalize(), side = new T.Vector3(0, 0, 1).cross(along), c = new T.Color(hue);
+    for (const [x, y, r, name, held = 0] of rings) for (let k = 0; k <= 24; k++) {
+      const a = k / 24 * 2 * Math.PI, n = side.clone().multiplyScalar(Math.cos(a)); n.z = Math.sin(a);
+      position.push(x + n.x * r, y + n.y * r, n.z * r); normal.push(n.x, n.y, n.z); color.push(c.r, c.g, c.b);
+      skinIndex.push(names.indexOf(name), names.indexOf(bones[name].parent?.name), 0, 0); skinWeight.push(1 - held, held, 0, 0);
+      if (skinIndex.at(-3) < 0) skinIndex[skinIndex.length - 3] = 0;
+    }
+    for (let i = 0; i + 1 < rings.length; i++) for (let k = 0; k < 24; k++) { const a = start + i * 25 + k; index.push(a, a + 1, a + 25, a + 1, a + 26, a + 25); }
+  };
+  const round = (x, y, r, name) => Array.from({length: 13}, (_, i) => [x, y - r * Math.cos(i / 12 * Math.PI), Math.max(.0001, r * Math.sin(i / 12 * Math.PI)), name]);
+  tube([[0, .7, .001, 'hips'], [0, .71, .12, 'hips'], [0, .8, .17, 'hips'], [0, .92, .17, 'spine', .5], [0, 1.1, .2, 'spine'], [0, 1.22, .17, 'spine'], [0, 1.28, .07, 'spine'], [0, 1.34, .065, 'head', .5], [0, 1.4, .065, 'head']], '#4f8f8a');
+  tube(round(0, 1.5, .15, 'head'), '#7fc4a8');
+  for (const [s, x] of [['L', 1], ['R', -1]]) {
+    tube([[.12 * x, 1.2, .07, 'arm' + s, 1], [.2 * x, 1.2, .07, 'arm' + s, .5], [.28 * x, 1.2, .065, 'arm' + s], [.42 * x, 1.2, .055, 'arm' + s], [.46 * x, 1.2, .055, 'fore' + s, .5], [.5 * x, 1.2, .055, 'fore' + s], [.7 * x, 1.2, .06, 'fore' + s], [.76 * x, 1.2, .045, 'fore' + s], [.78 * x, 1.2, .001, 'fore' + s]], '#7fc4a8');
+    tube([[.1 * x, .84, .08, 'leg' + s, 1], [.1 * x, .76, .08, 'leg' + s, .5], [.1 * x, .68, .08, 'leg' + s], [.1 * x, .44, .065, 'leg' + s], [.1 * x, .4, .065, 'shin' + s, .5], [.1 * x, .36, .065, 'shin' + s], [.1 * x, .04, .07, 'shin' + s], [.1 * x, 0, .001, 'shin' + s]], '#3c5b78');
+  }
+  const geometry = new T.BufferGeometry().setIndex(index);
+  for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['skinWeight', skinWeight, 4]]) geometry.setAttribute(name, new T.Float32BufferAttribute(list, size));
+  geometry.setAttribute('skinIndex', new T.Uint16BufferAttribute(skinIndex, 4));
+  const mesh = new T.SkinnedMesh(geometry, new T.MeshStandardMaterial({vertexColors: true, roughness: .6}));
+  mesh.castShadow = mesh.receiveShadow = true;
+  root.add(mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new T.Skeleton(names.map(name => bones[name])));
+  return root;
+}
 
 const start = {
   async water() {
@@ -51,6 +96,28 @@ const start = {
     if (ask.has('finale')) fx.finale(Math.min(1, innerWidth / innerHeight));
     return {size: () => fx.fit(innerWidth, innerHeight, devicePixelRatio), resize(w, h) { crowd.resize(w / h); fx.resize(w, h); }, step(t, n) { if (!ask.has('finale') && n % 36 === 0) act(); fx.step(1 / 60); }, draw: () => fx.draw(crowd), act};
   },
+  async damage() {
+    const {createDamage} = await import('./damage/damage.mjs'), scene = new T.Scene(), dummy = genDummy();
+    scene.background = new T.Color('#9db8c9');
+    const sun = new T.DirectionalLight('#fff3dd', 3), floor = new T.Mesh(new T.CircleGeometry(6, 48).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({color: '#7f9b62'}));
+    sun.position.set(2, 4, 3);
+    sun.castShadow = floor.receiveShadow = renderer.shadowMap.enabled = true;
+    scene.add(sun, new T.HemisphereLight('#dfefff', '#6a7a52', 1.6), floor, dummy);
+    const damage = createDamage(dummy, {scene, limbs: {head: 'head', armL: 'armL', armR: 'armR', legL: 'legL', legR: 'legR'}, flinch: 'spine'});
+    camera.position.set(.5, 1.2, 2.6);
+    aim.set(0, .85, 0);
+    const caster = new T.Raycaster(), spot = new T.Vector2();
+    const shoot = (x, y) => { camera.updateMatrixWorld(); caster.setFromCamera(spot.set(x, y), camera); return damage.hit(caster.ray); };
+    const at = (...p) => { camera.updateMatrixWorld(); const v = new T.Vector3(...p).project(camera); return shoot(v.x, v.y); };
+    window.demo = {damage, dummy, scene, camera, renderer, at};
+    return {size: () => [innerWidth * devicePixelRatio, innerHeight * devicePixelRatio], resize() {}, step(t, n) {
+      dummy.getObjectByName('armL').rotation.z = .5 + .15 * Math.sin(3 * t);
+      if (n === 20) at(.03, 1.15, .2);
+      if (n === 30) at(-.08, .95, .2);
+      if (n === 60) damage.sever('armR', new T.Vector3(-1, .5, .4));
+      damage.step(1 / 60);
+    }, draw: () => renderer.render(scene, camera), act: e => shoot(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2)};
+  },
 };
 const fx = await start[kind]();
 function resize() {
@@ -63,7 +130,7 @@ function resize() {
 }
 resize();
 addEventListener('resize', resize);
-addEventListener('pointerdown', () => fx.act());
+addEventListener('pointerdown', e => fx.act(e));
 let n = 0, before = performance.now(), lag = 0;
 const step = () => { fx.step(n / 60, n); n++; };
 if (ask.has('still')) {
