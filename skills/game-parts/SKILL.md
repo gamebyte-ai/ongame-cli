@@ -61,6 +61,7 @@ when the goal cannot be reached. Puzzle levels with a difficulty curve come from
 `zzfx(...[, , 1675, , .06, .24, 1, 1.82, , , 837, .06])` plays a coin from numbers, without a file. Design sounds at
 `https://killedbyapixel.github.io/ZzFX/`. Use them in a prototype and for small pitch changes. They do not
 replace the game's sounds: `sound_request` still makes every sound of a finished game. Call it after the first tap.
+For a sound that repeats, make it once with `const coin = new ZZFXSound([...])` and call `coin.play()`.
 Set `ZZFX.output` to the game's gain node so mute works.
 
 ## Libraries to install, not to copy

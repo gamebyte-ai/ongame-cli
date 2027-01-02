@@ -58,8 +58,7 @@ bolt.hit(point, normal);                          // it bursts and ends
 - **Direction.** Spell bolts and beams lie along X until `setDirection` or `setEndpoints(from, to)`. `flame-magic-bolt`
   flies along -Z. Call either one after each `play`.
 - **Swings.** `weapon-smear` and `spatial-smear` need `attachWeapon(sword, { base: [0, 0, 0], tip: [0, 1, 0] })`.
-- **Size.** 1 suits a person about 2 units tall. Start `meteor-strike` at 0.35 and `black-hole` at 1.5; their defaults
-  fill a phone screen.
+- **Size.** The default suits a person about 2 units tall: 1, but 0.35 for `meteor-strike` and 1.5 for `black-hole`.
 - **Damage is the game's.** No effect knows who was hit. Take the moment from the comment in its file or
   `onImpact`, never from `finished`, which means that nothing is left to see.
 - **Own renderer.** `interactive-ground-fog` needs `prepare(renderer)` once and its `render(renderer, scene, camera)` in

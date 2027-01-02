@@ -27,6 +27,9 @@ function random(seed) { // mulberry32
   };
 }
 
+// The four edges of a tile after quarter turns, as it lies on the map.
+const turned = (edges, turn) => edges.map((_, d) => edges[(d - turn + 4) % 4]);
+
 export function tileMaker({ tiles }) {
   const states = [];
   for (const [tile, { edges, weight = 1, turns }] of Object.entries(tiles)) {
@@ -35,9 +38,8 @@ export function tileMaker({ tiles }) {
     // `turns` limits the quarter turns, for art that must stay upright: turns: [0].
     const seen = new Map();
     for (const turn of turns ?? [0, 1, 2, 3]) {
-      const turned = [0, 1, 2, 3].map(d => edges[(d - turn + 4) % 4]);
-      const key = JSON.stringify(turned);
-      if (turns || !seen.has(key)) seen.set(turns ? turn : key, { tile, turn, edges: turned });
+      const now = turned(edges, turn), key = turns ? turn : JSON.stringify(now);
+      if (!seen.has(key)) seen.set(key, { tile, turn, edges: now });
     }
     for (const state of seen.values()) states.push({ ...state, weight: weight / seen.size });
   }
@@ -96,8 +98,8 @@ export function tileMaker({ tiles }) {
       for (const { x, y, tile, turn } of fixed) {
         if (!Object.hasOwn(tiles, tile)) throw new Error(`no tile called ${tile}`);
         // A tile that looks the same after a turn keeps one state, so compare edges and not turns.
-        const edges = turn === undefined ? null : [0, 1, 2, 3].map(d => tiles[tile].edges[(d - turn + 4) % 4]).join('\0');
-        keep(x + y * width, s => s.tile === tile && (edges === null || s.edges.join('\0') === edges));
+        const edges = turn === undefined ? null : JSON.stringify(turned(tiles[tile].edges, turn));
+        keep(x + y * width, s => s.tile === tile && (edges === null || JSON.stringify(s.edges) === edges));
       }
       return spread();
     };

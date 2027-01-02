@@ -12,7 +12,7 @@
 // To change the shape itself, pass `shape: options => { options.branch.levels = 2; }` and see options.js.
 // The growing and the meshes are ez-tree by Daniel Greenheck (MIT, see LICENSE); this file adds the leaves, the size and
 // the copies.
-import { CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from 'three';
+import { Box3, CanvasTexture, Color, InstancedMesh, Object3D, SRGBColorSpace } from 'three';
 import { Tree } from './tree.js';
 import { TreePreset } from './presets.js';
 
@@ -84,11 +84,7 @@ export function growTree(name, { height, seed, leaf, leafColor, barkColor, fewer
   options.leaves.count = Math.max(1, Math.round(options.leaves.count * (1 - fewer)));
   shape?.(options);
   tree.generate();
-  if (height) {
-    tree.leavesMesh.geometry.computeBoundingBox();
-    tree.branchesMesh.geometry.computeBoundingBox();
-    tree.scale.setScalar(height / Math.max(tree.leavesMesh.geometry.boundingBox.max.y, tree.branchesMesh.geometry.boundingBox.max.y));
-  }
+  if (height) tree.scale.setScalar(height / new Box3().setFromObject(tree).max.y);
   tree.dispose = () => {
     for (const mesh of [tree.branchesMesh, tree.leavesMesh]) {
       mesh.geometry.dispose();

@@ -27,6 +27,8 @@ test('every import ships inside the folder a game copies', () => {
 test('the skill offers all 75 effects and no others', () => {
   const single = files.map(name => name.slice(0, -3)).filter(name => !['spells', 'battle-fx'].includes(name));
   assert.equal(spells.length + single.length, 75);
+  const demo = read('skills/battle-fx/demo.html').match(/const single = \[(.+?)\]/)[1];
+  assert.deepEqual([...demo.matchAll(/'([\w-]+)'/g)].map(([, id]) => id).sort(), [...single].sort());
   const table = battle.split('## Pick')[1].split('## Install')[0].replace('`-rectangle` `-sector`', '`spell-indicator-rectangle` `spell-indicator-sector`');
   const offered = [...table.matchAll(/`([a-z]+(?:-[a-z]+)*)`/g)].map(([, id]) => id).filter(id => id !== 'color');
   assert.deepEqual([...offered].sort(), [...spells, ...single].sort());
