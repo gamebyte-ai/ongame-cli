@@ -125,7 +125,7 @@ test('the sound setup in the skill plays through the gain node of the game', asy
   Object.assign(globalThis, { AudioContext: Context, StereoPannerNode: Node });
   try {
     const effectsGain = new Context().createGain();
-    const setup = parts.split('## Sounds')[1].match(/```js\n([\s\S]+?)```/)?.[1] ?? 'ZZFX.output = effectsGain;';
+    const setup = parts.split('## Sounds')[1].match(/```js\n([\s\S]+?)```/)[1];
     new Function('ZZFX', 'effectsGain', setup)(ZZFX, effectsGain);
     assert.deepEqual(zzfx().gainNode.to, [effectsGain]);
   } finally { Object.assign(globalThis, before); }
