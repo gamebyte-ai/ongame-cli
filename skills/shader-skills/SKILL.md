@@ -89,9 +89,10 @@ damage.dispose();                        // before you remove the enemy
   `finale` return the seconds until the (first) burst, so time the sound to that.
 - **Damage:** set `fill` and `rim` to what the enemy is made of; the defaults are orange. `radius` is the size of a hole in
   world units: keep it under half the thickness of what you hit. The game keeps the enemy's total health, plays the
-  sounds and decides what a lost limb changes. Use `SkeletonUtils.clone` for each enemy. Enemies that share a model
-  need the same `limbs`. List single sheets such as hair or a cape in `thin`. At most 8 limbs, and 12 holes on each
-  mesh. A model without bones gets holes only. It needs `WebGLRenderer`, not `WebGPURenderer`.
+  sounds and decides what a lost limb changes. Use `SkeletonUtils.clone` for each enemy. Two kinds of enemy may share
+  a model and lose different limbs. List single sheets such as hair or a cape in `thin`. At most 8 limbs, and 12 holes on each
+  mesh. A model without bones gets holes only. A helmet or a sword hung on a
+  bone goes with its limb, and a hit on it counts for that limb. It needs `WebGLRenderer`, not `WebGPURenderer`.
 
 **Phones.** Start with `quality: 'phone'` on every touch device; damage has no such setting. It uses smaller maps, fewer particles and, for water,
 no second drawing of the scene. The numbers are in each `quality.mjs`. It was not timed on a real phone: measure it in

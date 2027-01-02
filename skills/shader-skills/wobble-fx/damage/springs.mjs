@@ -2,6 +2,8 @@
 // https://allenchou.net/2015/04/game-math-precise-control-over-numeric-springing/
 import {Vector3} from 'three';
 
+const AXES = ['x', 'y', 'z'];
+
 export class Spring3 {
   constructor(beats, damping) {
     this.speed = beats * 2 * Math.PI; // `beats`: swings in a second
@@ -14,7 +16,7 @@ export class Spring3 {
       f = 1 + 2 * dt * damping * speed,
       h = dt * speed * speed,
       d = 1 / (f + dt * h);
-    for (const a of ['x', 'y', 'z']) {
+    for (const a of AXES) {
       const x = value[a],
         v = velocity[a];
       value[a] = (f * x + dt * v + dt * h * goal[a]) * d;

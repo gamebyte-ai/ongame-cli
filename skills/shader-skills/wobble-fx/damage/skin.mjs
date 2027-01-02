@@ -29,7 +29,8 @@ varying float vTurn; // how far the skin faces away: -1 to us, 1 away
 // A wavy edge, or a hole looks like a cookie cutter.
 float within(vec3 p, vec4 hole) {
   vec3 d = (p - hole.xyz) / hole.w, q = d * 5. + hole.xyz * 40. / hole.w;
-  return length(d) * (1. + .07 * (sin(q.x + 2. * q.y) + sin(q.y * 1.3 + 2. * q.z) + sin(q.z * 1.7 + 2. * q.x)));
+  float l = length(d);
+  return l > 3. ? l : l * (1. + .07 * (sin(q.x + 2. * q.y) + sin(q.y * 1.3 + 2. * q.z) + sin(q.z * 1.7 + 2. * q.x)));
 }`;
 // Where the sight line enters a ball through the skin, show the far side of that ball. The mesh stays closed.
 const holeCode = `
@@ -72,7 +73,7 @@ const after = (chunk, code) => [`#include <${chunk}>`, `#include <${chunk}>\n${c
   before = (chunk, code) => [`#include <${chunk}>`, `${code}\n#include <${chunk}>`],
   edit = (source, ...changes) => changes.reduce((text, [from, to]) => text.replace(from, () => to), source);
 
-function inject(material, uniforms, key, change) {
+function inject(material, uniforms, change) {
   const {onBeforeCompile} = material,
     old = material.customProgramCacheKey();
   material.onBeforeCompile = function (shader, renderer) {
@@ -80,11 +81,11 @@ function inject(material, uniforms, key, change) {
     Object.assign(shader.uniforms, uniforms);
     change(shader);
   };
-  material.customProgramCacheKey = () => old + key; // enemies share one program, each with its own numbers
+  material.customProgramCacheKey = () => old + 'damage'; // enemies share one program, each with its own numbers
   return material;
 }
 
-export function patch(original, uniforms, thin) {
+function patch(original, uniforms, thin) {
   const material = original.clone();
   // clone() leaves these two behind
   material.onBeforeCompile = original.onBeforeCompile;
@@ -94,7 +95,7 @@ export function patch(original, uniforms, thin) {
     // Both sides from the start: a change later would build a new program in the middle of a fight.
     if (material.side === T.FrontSide) Object.assign(material, {side: T.DoubleSide, shadowSide: original.shadowSide ?? T.BackSide});
   }
-  return inject(material, uniforms, 'damage', shader => {
+  return inject(material, uniforms, shader => {
     shader.vertexShader = edit(
       shader.vertexShader,
       before('common', `${vertexHead}\nvarying vec3 vRest, vSight;\nvarying mat3 vBend;\nvarying float vTurn;`),
@@ -124,9 +125,15 @@ export function patch(original, uniforms, thin) {
   });
 }
 
-// The shadow loses the limb too.
-export function patchDepth(uniforms) {
-  return inject(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), uniforms, 'damage', shader => {
+export const dress = (material, uniforms, thin) => (Array.isArray(material) ? material.map(m => patch(m, uniforms, thin)) : patch(material, uniforms, thin));
+
+// The shadow loses the limb too: the first is for sun and spot lights, the second for point lights.
+export const shadows = uniforms => ({
+  customDepthMaterial: shadow(new T.MeshDepthMaterial({depthPacking: T.RGBADepthPacking}), uniforms),
+  customDistanceMaterial: shadow(new T.MeshDistanceMaterial(), uniforms),
+});
+function shadow(material, uniforms) {
+  return inject(material, uniforms, shader => {
     shader.vertexShader = edit(shader.vertexShader, before('common', vertexHead), after('project_vertex', 'limbs();'));
     shader.fragmentShader = edit(shader.fragmentShader, after('common', fragmentHead), after('clipping_planes_fragment', 'LIMBS'));
   });

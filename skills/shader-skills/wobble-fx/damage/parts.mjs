@@ -2,23 +2,25 @@
 // so nothing has to bend the mesh on the CPU: a shot tests a box for each bone, then only the triangles in the boxes it meets.
 import * as T from 'three';
 
-const known = new WeakMap(), // one list for all enemies that share a geometry
+const known = new WeakMap(), // one list for all enemies that share a geometry and lose the same limbs
   M = new T.Matrix4(),
   back = new T.Matrix4(),
+  tilt = new T.Matrix3(),
   local = new T.Ray(),
   at = new T.Vector3(),
   a = new T.Vector3(),
   b = new T.Vector3(),
   c = new T.Vector3();
 
-// Also writes how much of every vertex belongs to each limb.
+// `shape` is the same geometry, plus how much of every vertex belongs to each limb.
 export function partsOf(mesh, limbs) {
   const {geometry} = mesh,
     bones = mesh.isSkinnedMesh ? mesh.skeleton.bones : [],
-    key = limbs.map(l => l.name).join();
-  const found = known.get(geometry);
-  if (found?.key === key) return found.parts;
-  if (found) throw new Error('createDamage: enemies that share a model need the same limbs');
+    key = bones.length ? limbs.map(l => l.name).join() : '';
+  if (!known.has(geometry)) known.set(geometry, new Map());
+  const found = known.get(geometry).get(key);
+  if (found) return found;
+  let shape = geometry;
   const {position, skinIndex, skinWeight} = geometry.attributes,
     lead = new Uint16Array(position.count);
   if (bones.length) {
@@ -42,8 +44,9 @@ export function partsOf(mesh, limbs) {
       }
       for (let l = 0; l < 8; l++) (l < 4 ? A : B)[4 * v + (l % 4)] = Math.round((255 * share[l]) / (sum || 1));
     }
-    geometry.setAttribute('limbA', new T.BufferAttribute(A, 4, true));
-    geometry.setAttribute('limbB', new T.BufferAttribute(B, 4, true));
+    shape = shared(geometry);
+    shape.setAttribute('limbA', new T.BufferAttribute(A, 4, true));
+    shape.setAttribute('limbB', new T.BufferAttribute(B, 4, true));
   }
   const lists = new Map(),
     {index} = geometry,
@@ -56,9 +59,18 @@ export function partsOf(mesh, limbs) {
     list.corners.push(...v);
     for (const n of v) list.box.expandByPoint(at.fromBufferAttribute(position, n));
   }
-  const parts = [...lists.values()];
-  known.set(geometry, {key, parts});
-  return parts;
+  const made = {shape, parts: [...lists.values()]};
+  known.get(geometry).set(key, made);
+  return made;
+}
+
+// A second geometry on the same numbers, so the game's own one stays as it is.
+function shared(geometry) {
+  const {index, attributes, morphAttributes, morphTargetsRelative, groups, drawRange, boundingBox, boundingSphere} = geometry,
+    shape = new T.BufferGeometry();
+  Object.assign(shape, {index, attributes: {...attributes}, morphAttributes, morphTargetsRelative, groups, drawRange, boundingBox, boundingSphere});
+  geometry.addEventListener('dispose', () => shape.dispose());
+  return shape;
 }
 
 // The closest skin on a ray, without the limbs that are gone.
@@ -69,7 +81,7 @@ export function strike(ray, meshes, isGone) {
     const {position} = mesh.geometry.attributes;
     for (const {k, corners, box} of parts) {
       const bone = k < 0 ? null : mesh.skeleton.bones[k];
-      if (bone && isGone(bone)) continue;
+      if (isGone(bone ?? mesh)) continue;
       restMatrix(mesh, k, M);
       local.copy(ray).applyMatrix4(back.copy(M).invert());
       if (!local.intersectsBox(box)) continue;
@@ -81,7 +93,7 @@ export function strike(ray, meshes, isGone) {
         const world = at.clone().applyMatrix4(M),
           distance = world.distanceTo(ray.origin);
         if (best && distance >= best.distance) continue;
-        const normal = b.clone().sub(a).cross(c.clone().sub(a)).transformDirection(M);
+        const normal = T.Triangle.getNormal(a, b, c, new T.Vector3()).applyNormalMatrix(tilt.getNormalMatrix(M));
         best = {mesh, bone, point: world, normal, distance};
       }
     }

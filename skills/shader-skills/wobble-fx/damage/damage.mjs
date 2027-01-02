@@ -6,11 +6,11 @@
 //   each frame, after mixer.update(dt): damage.step(dt);
 //   damage.sever('armL', push);              // take a limb off without a shot
 //   damage.heal();                           // whole again: a restart, or an enemy from the pool
-//   damage.dispose();                        // gives the model its own materials back
+//   damage.dispose();                        // gives the model its own geometry and materials back
 //
 // Adapted from the "Zombie orange" lab of wobble-fx by dxu (MIT).
 import * as T from 'three';
-import {patch, patchDepth, MOST} from './skin.mjs';
+import {dress, shadows, MOST} from './skin.mjs';
 import {partsOf, restMatrix, strike} from './parts.mjs';
 import {Loose} from './loose.mjs';
 import {Spring3} from './springs.mjs';
@@ -37,7 +37,8 @@ const V = () => new T.Vector3(),
   none = V(),
   lean = Q(),
   above = Q(),
-  turn = V();
+  turn = V(),
+  mask = () => ({value: new T.Vector4(0, 0, 0, 0)}); // a bare Vector4 ends in 1
 
 export function createDamage(model, options = {}) {
   const set = {...defaults, ...options},
@@ -64,21 +65,23 @@ export function createDamage(model, options = {}) {
     const uniforms = {
       holes: {value: Array.from({length: MOST}, () => new T.Vector4())},
       holeCount: {value: 0},
-      goneA: {value: new T.Vector4(0, 0, 0, 0)}, // a bare Vector4 ends in 1
-      goneB: {value: new T.Vector4(0, 0, 0, 0)},
-      onlyA: {value: new T.Vector4(0, 0, 0, 0)},
-      onlyB: {value: new T.Vector4(0, 0, 0, 0)},
+      goneA: mask(),
+      goneB: mask(),
+      onlyA: mask(),
+      onlyB: mask(),
       loose: {value: 0},
       cut: {value: 0},
       fill: {value: new T.Color(set.fill)},
       rim: {value: new T.Color(set.rim)},
       glow: {value: set.glow},
     };
-    const before = {material: mesh.material, depth: mesh.customDepthMaterial},
-      thin = set.thin.includes(mesh.name);
-    meshes.push({mesh, uniforms, before, thin, parts: partsOf(mesh, bones), next: 0});
+    const before = {geometry: mesh.geometry, material: mesh.material, customDepthMaterial: mesh.customDepthMaterial, customDistanceMaterial: mesh.customDistanceMaterial},
+      thin = set.thin.includes(mesh.name),
+      {shape, parts} = partsOf(mesh, bones);
+    meshes.push({mesh, uniforms, before, thin, parts, next: 0, hidden: false});
+    mesh.geometry = shape;
     mesh.material = dress(before.material, uniforms, thin);
-    if (mesh.isSkinnedMesh && names.length) mesh.customDepthMaterial = patchDepth(uniforms);
+    if (mesh.isSkinnedMesh && names.length) Object.assign(mesh, shadows(uniforms));
   });
 
   // The limb a bone belongs to: the nearest one on the way up to the body.
@@ -99,13 +102,14 @@ export function createDamage(model, options = {}) {
     for (const entry of meshes) {
       const {mesh, uniforms} = entry,
         {value: holes} = uniforms.holes,
-        k = bone ? (mesh.skeleton?.bones.findIndex(b => b.name === bone.name) ?? -1) : -1;
+        k = bone ? (mesh.skeleton?.bones.indexOf(bone) ?? -1) : -1;
       if (bone ? k < 0 : mesh !== at.mesh) continue;
       const rest = restMatrix(mesh, k, new T.Matrix4()),
         r = radius / rest.getMaxScaleOnAxis(),
         p = at.world.clone().applyMatrix4(rest.invert()),
-        count = uniforms.holeCount.value,
-        near = holes.find((h, i) => i < count && point.set(h.x, h.y, h.z).distanceTo(p) < 0.8 * Math.max(r, h.w));
+        count = uniforms.holeCount.value;
+      if (!entry.parts.some(({box}) => box.distanceToPoint(p) < 1.6 * r)) continue; // clothes elsewhere on the same bones
+      const near = holes.find((h, i) => i < count && point.set(h.x, h.y, h.z).distanceTo(p) < 0.8 * Math.max(r, h.w));
       if (near) {
         near.w = Math.min(Math.cbrt(near.w ** 3 + r ** 3), Math.max(near.w, 1.6 * r));
         continue;
@@ -126,7 +130,7 @@ export function createDamage(model, options = {}) {
       const found = strike(ray, meshes, isGone);
       if (!found) return null;
       const {mesh, bone, normal, distance} = found,
-        part = bone && partOf(bone);
+        part = partOf(bone ?? mesh); // a helmet or a sword counts for the limb that carries it
       hole({mesh, world: found.point}, bone, radius);
       if (flinch) {
         // A push off the middle both tips and turns it.
@@ -151,9 +155,14 @@ export function createDamage(model, options = {}) {
       model.updateWorldMatrix(true, true);
       let scene = set.scene ?? model;
       while (!set.scene && scene.parent) scene = scene.parent;
-      loose.push(new Loose(bones[i], i, meshes, {scene, push, floor: set.floor, linger: set.linger, dress}));
+      loose.push(new Loose(bones[i], i, meshes, {scene, push, floor: set.floor, linger: set.linger}));
       gone.add(i);
-      for (const {uniforms} of meshes) {
+      for (const entry of meshes) {
+        const {mesh, uniforms} = entry;
+        if (!mesh.isSkinnedMesh) {
+          if (mesh.visible && isGone(mesh)) [mesh.visible, entry.hidden] = [false, true];
+          continue;
+        }
         uniforms[i < 4 ? 'goneA' : 'goneB'].value.setComponent(i % 4, 1);
         uniforms.cut.value = 1;
       }
@@ -183,9 +192,12 @@ export function createDamage(model, options = {}) {
         entry.next = entry.uniforms.holeCount.value = entry.uniforms.cut.value = 0;
         entry.uniforms.goneA.value.set(0, 0, 0, 0);
         entry.uniforms.goneB.value.set(0, 0, 0, 0);
+        if (entry.hidden) [entry.mesh.visible, entry.hidden] = [true, false];
       }
       gone.clear();
       health = Object.fromEntries(names.map(name => [name, typeof set.health === 'number' ? set.health : (set.health[name] ?? defaults.health)]));
+      if (swaying && flinch.quaternion.equals(wrote)) flinch.quaternion.copy(own);
+      swaying = false;
       sway.value.set(0, 0, 0);
       sway.velocity.set(0, 0, 0);
     },
@@ -193,14 +205,11 @@ export function createDamage(model, options = {}) {
       this.heal();
       for (const {mesh, before} of meshes) {
         for (const m of [mesh.material].flat()) m.dispose();
-        if (mesh.customDepthMaterial !== before.depth) mesh.customDepthMaterial.dispose();
-        mesh.material = before.material;
-        mesh.customDepthMaterial = before.depth;
+        for (const name of ['customDepthMaterial', 'customDistanceMaterial']) if (mesh[name] !== before[name]) mesh[name].dispose();
+        Object.assign(mesh, before);
       }
     },
   };
   damage.heal();
   return damage;
 }
-
-const dress = (material, uniforms, thin) => (Array.isArray(material) ? material.map(m => patch(m, uniforms, thin)) : patch(material, uniforms, thin));

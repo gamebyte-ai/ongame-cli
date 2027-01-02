@@ -48,7 +48,8 @@ test('make-game, code, polish and visual quality lead to the effects unasked', (
 test('a loose limb shows that limb only', () => {
   // A bare Vector4 ends in 1, which made every loose limb carry the fourth limb along.
   const source = read(`${folder}damage/damage.mjs`);
-  for (const mask of ['goneA', 'goneB', 'onlyA', 'onlyB']) assert.ok(source.includes(`${mask}: {value: new T.Vector4(0, 0, 0, 0)}`), mask);
+  assert.match(source, /mask = .*new T\.Vector4\(0, 0, 0, 0\)/);
+  for (const name of ['goneA', 'goneB', 'onlyA', 'onlyB']) assert.ok(source.includes(`${name}: mask()`), name);
 });
 
 test('bursts start at no more than three moments in any second', async () => {

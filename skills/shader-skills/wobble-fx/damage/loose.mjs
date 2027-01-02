@@ -1,7 +1,7 @@
 // A limb that came off: a second drawing of the same mesh that shows only the limb, on a chain of points that fall.
 import * as T from 'three';
 import {restMatrix} from './parts.mjs';
-import {patchDepth} from './skin.mjs';
+import {dress, shadows} from './skin.mjs';
 
 const V = () => new T.Vector3(),
   one = new T.Vector3(1, 1, 1),
@@ -9,13 +9,15 @@ const V = () => new T.Vector3(),
   M = new T.Matrix4(),
   N = new T.Matrix4(),
   bend = new T.Quaternion(),
-  STEP = 1 / 240;
+  STEP = 1 / 240,
+  RUB = Math.exp(-14 * STEP);
 
 export class Loose {
-  constructor(bone, i, meshes, {scene, push, floor, linger, dress}) {
+  constructor(bone, i, meshes, {scene, push, floor, linger}) {
     Object.assign(this, {floor, linger, age: 0, still: 0, left: 0, sunk: 0, copies: []});
-    this.nodes = jointsOf(bone, meshes).map(({bone, at, r}) => ({bone, p: at, was: V(), v: push.clone(), r}));
+    this.nodes = jointsOf(bone, meshes).map(({bone, at, r}) => ({bone, p: at, was: V(), v: push.clone(), r, low: 0}));
     const {nodes} = this;
+    this.depth = 4 * Math.max(...nodes.map(n => n.r));
     // It starts where the animation left it, tips over and hops a little.
     nodes.forEach((n, k) => {
       n.v.y += 1.1;
@@ -30,34 +32,51 @@ export class Loose {
     this.bends = nodes.slice(2).map((b, k) => ({a: nodes[k], b, long: b.p.distanceTo(nodes[k].p)}));
 
     for (const {mesh, uniforms, before, thin} of meshes) {
-      if (!mesh.isSkinnedMesh) continue;
+      if (!mesh.visible) continue;
       const own = {...uniforms, loose: {value: 1}, cut: {value: 1}};
       for (const name of ['goneA', 'goneB', 'onlyA', 'onlyB']) own[name] = {value: uniforms[name].value.clone()};
       own.holes = {value: uniforms.holes.value.map(h => h.clone())};
       own.holeCount = {value: uniforms.holeCount.value};
       own[i < 4 ? 'onlyA' : 'onlyB'].value.setComponent(i % 4, 1);
+      const ride = from => {
+        for (let b = from; b; b = b.parent) {
+          const k = this.links.findLastIndex(link => link.a.bone === b);
+          if (k >= 0) return k;
+        }
+        return -1;
+      };
+      if (!mesh.isSkinnedMesh) {
+        // A helmet or a sword goes along with the bone that carries it.
+        const k = ride(mesh);
+        if (k < 0) continue;
+        own.loose.value = own.cut.value = 0; // nothing of it is cut
+        const copy = new T.Mesh(mesh.geometry, dress(before.material, own, thin));
+        copy.matrixWorld.copy(mesh.matrixWorld);
+        copy.matrixWorldAutoUpdate = false;
+        this.add(scene, mesh, copy, [copy], [k]);
+        continue;
+      }
       // Bones of its own, outside every tree, so that only the chain moves them.
       const bones = mesh.skeleton.bones.map(from => {
         const to = new T.Bone();
         to.matrixWorld.copy(from.matrixWorld);
         return to;
       });
-      const rides = mesh.skeleton.bones.map(from => {
-        for (let b = from; b; b = b.parent) {
-          const k = this.links.findLastIndex(link => link.a.bone === b);
-          if (k >= 0) return k;
-        }
-        return 0; // skin near the cut also leans on bones that stayed behind
-      });
+      const rides = mesh.skeleton.bones.map(from => Math.max(0, ride(from))); // skin near the cut also leans on bones that stayed behind
       const copy = new T.SkinnedMesh(mesh.geometry, dress(before.material, own, thin));
       copy.bind(new T.Skeleton(bones, mesh.skeleton.boneInverses), mesh.bindMatrix);
       if (mesh.morphTargetInfluences) copy.morphTargetInfluences = mesh.morphTargetInfluences.slice();
-      Object.assign(copy, {castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow, frustumCulled: false});
-      copy.layers.mask = mesh.layers.mask;
-      copy.customDepthMaterial = mesh.customDepthMaterial && patchDepth(own);
-      scene.add(copy);
-      this.copies.push({copy, bones, rides, base: bones.map(b => b.matrixWorld.clone())});
+      Object.assign(copy, shadows(own));
+      this.add(scene, mesh, copy, bones, rides);
     }
+  }
+  // `moved` are the things whose place in the world the chain sets, `rides` the link each one follows.
+  add(scene, mesh, copy, moved, rides) {
+    const {castShadow, receiveShadow, renderOrder} = mesh;
+    Object.assign(copy, {castShadow, receiveShadow, renderOrder, frustumCulled: false});
+    copy.layers.mask = mesh.layers.mask;
+    scene.add(copy);
+    this.copies.push({copy, moved, rides, base: moved.map(b => b.matrixWorld.clone())});
   }
 
   // False once it has sunk into the ground.
@@ -65,7 +84,7 @@ export class Loose {
     this.age += dt;
     if (this.age > this.linger) {
       this.sunk += dt * 0.25;
-      if (this.sunk > 4 * Math.max(...this.nodes.map(n => n.r))) return false;
+      if (this.sunk > this.depth) return false;
     }
     if (this.still < 0.4) {
       this.left = Math.min(this.left + dt, 0.1);
@@ -80,7 +99,7 @@ export class Loose {
       d.copy(a.p).y -= this.sunk;
       move.compose(d, turn, one).multiply(N.makeTranslation(-start.x, -start.y, -start.z));
     }
-    for (const {bones, rides, base} of this.copies) bones.forEach((b, k) => b.matrixWorld.multiplyMatrices(this.links[rides[k]].move, base[k]));
+    for (const {moved, rides, base} of this.copies) moved.forEach((b, k) => b.matrixWorld.multiplyMatrices(this.links[rides[k]].move, base[k]));
     return true;
   }
   fall(h) {
@@ -89,21 +108,21 @@ export class Loose {
       n.was.copy(n.p);
       n.v.y -= 9.8 * h;
       n.p.addScaledVector(n.v, h);
+      n.low = floor(n.p.x, n.p.z) + n.r; // once a step: a game may look this up in its terrain
     }
     for (let r = 0; r < 6; r++) {
       for (const {a, b, long} of this.links) hold(a, b, long, long, 1);
       for (const {a, b, long} of this.bends) hold(a, b, 0.7 * long, 1.03 * long, 0.6);
-      for (const n of nodes) n.p.y = Math.max(n.p.y, floor(n.p.x, n.p.z) + n.r);
+      for (const n of nodes) n.p.y = Math.max(n.p.y, n.low);
     }
     let fast = 0;
     for (const n of nodes) {
       const fell = n.v.y;
       n.v.copy(n.p).sub(n.was).divideScalar(h);
-      if (n.p.y <= floor(n.p.x, n.p.z) + n.r + 0.0006) {
+      if (n.p.y <= n.low + 0.0006) {
         if (fell < -0.9) n.v.y = Math.min(1.1, -fell * 0.24);
-        const rub = Math.exp(-h * 14);
-        n.v.x *= rub;
-        n.v.z *= rub;
+        n.v.x *= RUB;
+        n.v.z *= RUB;
       }
       n.v.multiplyScalar(1 - 0.5 * h);
       fast = Math.max(fast, n.v.length());
@@ -113,8 +132,9 @@ export class Loose {
   dispose() {
     for (const {copy} of this.copies) {
       copy.removeFromParent();
-      copy.skeleton.dispose();
+      copy.skeleton?.dispose();
       copy.customDepthMaterial?.dispose();
+      copy.customDistanceMaterial?.dispose();
       for (const m of [copy.material].flat()) m.dispose();
     }
   }
@@ -123,7 +143,7 @@ export class Loose {
 function hold(a, b, low, high, stiff) {
   d.copy(b.p).sub(a.p);
   const now = d.length() || 1e-6,
-    goal = Math.min(high, Math.max(low, now));
+    goal = T.MathUtils.clamp(now, low, high);
   if (goal === now) return;
   d.multiplyScalar(((now - goal) / now / 2) * stiff);
   a.p.add(d);
