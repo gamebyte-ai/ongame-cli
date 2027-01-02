@@ -59,6 +59,7 @@ bolt.hit(point, normal);                          // it bursts and ends
   flies along -Z. Call either one after each `play`.
 - **Swings.** `weapon-smear` and `spatial-smear` need `attachWeapon(sword, { base: [0, 0, 0], tip: [0, 1, 0] })`.
 - **Size.** The default suits a person about 2 units tall: 1, but 0.35 for `meteor-strike` and 1.5 for `black-hole`.
+  The smoke of `meteor-strike` still hides the fighters for about a second: use it as the last blow.
 - **Damage is the game's.** No effect knows who was hit. Take the moment from the comment in its file or
   `onImpact`, never from `finished`, which means that nothing is left to see.
 - **Own renderer.** `interactive-ground-fog` needs `prepare(renderer)` once and its `render(renderer, scene, camera)` in

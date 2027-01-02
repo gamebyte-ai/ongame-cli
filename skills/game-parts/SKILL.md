@@ -49,7 +49,7 @@ const make = tileMaker({ tiles: {
   grass: { edges: ['g', 'g', 'g', 'g'], weight: 6 },            // up, right, down, left
   road: { edges: ['r', 'g', 'r', 'g'], weight: 3 }, bend: { edges: ['r', 'r', 'g', 'g'], weight: 2 },
 } });
-const map = make(12, 20, { seed: level, edge: 'g', fixed: [{ x: 0, y: 5, tile: 'road', turn: 1 }] });   // map[y][x] = { tile, turn }
+const map = make(12, 20, { seed: level, edge: 'g', fixed: [{ x: 4, y: 5, tile: 'road', turn: 1 }] });   // map[y][x] = { tile, turn }
 ```
 
 Edges that touch carry the same name. The same seed gives the same map, so save the seed. It returns `null` when

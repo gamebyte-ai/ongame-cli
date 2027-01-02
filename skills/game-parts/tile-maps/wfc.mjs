@@ -5,7 +5,7 @@
 //     tiles: { grass: { edges: ['g', 'g', 'g', 'g'], weight: 4 }, road: { edges: ['r', 'g', 'r', 'g'] } },   // up, right, down, left
 //   });
 //   const map = make(12, 20, { seed: 7 });                 // map[y][x] = { tile, turn }, turn in quarter turns clockwise
-//   make(12, 20, { seed: 7, fixed: [{ x: 0, y: 0, tile: 'road', turn: 1 }], edge: 'g' });
+//   make(12, 20, { seed: 7, fixed: [{ x: 5, y: 5, tile: 'road', turn: 1 }], edge: 'g' });
 //
 // Two tiles fit when their touching edges carry the same name. Returns null when no map was found in `tries`: loosen
 // the tiles or the fixed cells. The same seed gives the same map. 50 x 50 cells took 55 ms on a server, so build a big map
@@ -97,9 +97,9 @@ export function tileMaker({ tiles }) {
       }
       for (const { x, y, tile, turn } of fixed) {
         if (!Object.hasOwn(tiles, tile)) throw new Error(`no tile called ${tile}`);
-        // A tile that looks the same after a turn keeps one state, so compare edges and not turns.
+        // Without `turns`, a tile that looks the same after a turn keeps one state: compare edges, not turns.
         const edges = turn === undefined ? null : JSON.stringify(turned(tiles[tile].edges, turn));
-        keep(x + y * width, s => s.tile === tile && (edges === null || JSON.stringify(s.edges) === edges));
+        keep(x + y * width, s => s.tile === tile && (edges === null || (tiles[tile].turns ? s.turn === turn : JSON.stringify(s.edges) === edges)));
       }
       return spread();
     };

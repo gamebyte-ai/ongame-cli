@@ -18,9 +18,9 @@
       "lines": 63
     },
     "battle-fx": {
-      "sha256": "85610411bb109dcaaad89fffadd865282a7673edd1905fefb69062e12af6aec2",
-      "bytes": 6205,
-      "lines": 83
+      "sha256": "356b2405a5656db971ba853a55fd965905a0f553e1e68a55037acf852b85642f",
+      "bytes": 6306,
+      "lines": 84
     },
     "caldera": {
       "sha256": "42ba5e831d8a145bb0f30745df8b35ac082e935fcc2846c55301a398bd58fee4",
@@ -78,7 +78,7 @@
       "lines": 110
     },
     "game-parts": {
-      "sha256": "355394ce7570ff046590eaf58e5ef66ea8c771c41e7fd568e8b0817287876fd9",
+      "sha256": "3702aa0e183d94a22d706d33335603a9024bb132612bfd7237f94166d1e32e1d",
       "bytes": 5758,
       "lines": 90
     },

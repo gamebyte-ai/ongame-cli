@@ -61,10 +61,12 @@ test('an effect is reused, starts upright on its spot, and leaves the scene when
     const fx = createBattleFx({ add: one => shown.add(one), remove: one => shown.delete(one) });
     fx.load('boom', () => {
       const position = { y: 0, copy(at) { Object.assign(this, at); } }, rotation = { set(x, y, z) { Object.assign(this, { x, y, z }); } };
-      const one = { group: { position, rotation }, lift: 1, finished: false, reset() { this.finished = false; }, update() {}, dispose() {} };
+      const one = { group: { position, rotation }, lift: 1, finished: false, prepare() { this.ready = true; }, reset() { this.finished = false; }, update() {}, dispose() {} };
       made.push(one);
       return one;
     }, 2);
+    await fx.warm({ compileAsync: async () => {} });
+    assert.ok(made.every(one => one.ready), 'every copy is prepared');
     const at = { x: 1, y: 2, z: 3 }, first = fx.play('boom', at), second = fx.play('boom', at);
     assert.notEqual(first, second);
     assert.deepEqual([first.group.position.y, shown.size], [3, 2]);
@@ -98,5 +100,10 @@ test('a tile map fits at every edge, keeps the fixed cells and repeats with its 
     assert.deepEqual(make(9, 12, settings), map);
   }
   assert.equal(make(3, 3, { edge: 'g', fixed: [{ x: 0, y: 0, tile: 'road', turn: 0 }] }), null);
+  const arrow = tileMaker({ tiles: { arrow: { edges: ['g', 'g', 'g', 'g'], turns: [0, 1] } } });
+  for (let seed = 0; seed < 9; seed++) assert.equal(arrow(1, 1, { seed, fixed: [{ x: 0, y: 0, tile: 'arrow', turn: 1 }] })[0][0].turn, 1);
+  const example = parts.match(/const make = tileMaker[\s\S]+?const map = .+?;/)[0];
+  const map = new Function('tileMaker', 'level', `${example} return map;`)(tileMaker, 1);
+  assert.equal(map[5][4].tile, 'road', 'the example in the skill gives a map');
   assert.throws(() => make(3, 3, { fixed: [{ x: 0, y: 0, tile: 'lake' }] }), /no tile called lake/);
 });

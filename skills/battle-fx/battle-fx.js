@@ -27,7 +27,7 @@ export function createBattleFx(scene) {
 
     // Compiles the shaders and uploads the textures of everything loaded.
     async warm(renderer, camera) {
-      for (const [fx] of pools.values()) {
+      for (const fx of [...pools.values()].flat()) {
         fx.prepare?.(renderer);
         if (!fx.prewarm) {
           await renderer.compileAsync(fx.group, camera, scene); // the effect alone, in the scene's light and fog
