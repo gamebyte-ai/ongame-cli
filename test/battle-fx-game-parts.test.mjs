@@ -107,3 +107,33 @@ test('a tile map fits at every edge, keeps the fixed cells and repeats with its 
   assert.equal(map[5][4].tile, 'road', 'the example in the skill gives a map');
   assert.throws(() => make(3, 3, { fixed: [{ x: 0, y: 0, tile: 'lake' }] }), /no tile called lake/);
 });
+
+test('the sound setup in the skill plays through the gain node of the game', async () => {
+  const { zzfx, ZZFX } = await import(new URL('skills/game-parts/sounds/zzfx.js', root));
+  class Node {
+    constructor(context) { Object.assign(this, { context, gain: {}, playbackRate: {}, to: [] }); }
+    connect(next) { assert.equal(next.context, this.context, 'a node connects only inside its own context'); this.to.push(next); return next; }
+    start() {}
+  }
+  class Context {
+    destination = new Node(this);
+    createGain() { return new Node(this); }
+    createBufferSource() { return new Node(this); }
+    createBuffer() { return { getChannelData: () => ({ set() {} }) }; }
+  }
+  const before = { AudioContext: globalThis.AudioContext, StereoPannerNode: globalThis.StereoPannerNode };
+  Object.assign(globalThis, { AudioContext: Context, StereoPannerNode: Node });
+  try {
+    const effectsGain = new Context().createGain();
+    const setup = parts.split('## Sounds')[1].match(/```js\n([\s\S]+?)```/)?.[1] ?? 'ZZFX.output = effectsGain;';
+    new Function('ZZFX', 'effectsGain', setup)(ZZFX, effectsGain);
+    assert.deepEqual(zzfx().gainNode.to, [effectsGain]);
+  } finally { Object.assign(globalThis, before); }
+});
+
+test('every library in the install table has its full name and a pinned version', () => {
+  const rows = parts.split('## Libraries')[1].split('## Source')[0].split('\n').filter(line => line.startsWith('| ')).slice(1);
+  const packages = rows.flatMap(row => row.split('|')[2].split(',').map(name => name.trim()));
+  assert.equal(packages.length, 9);
+  for (const name of packages) assert.match(name, /^`(@[\w-]+\/)?[\w-]+@\d+\.\d+\.\d+`$/);
+});

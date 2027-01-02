@@ -62,7 +62,13 @@ when the goal cannot be reached. Puzzle levels with a difficulty curve come from
 `https://killedbyapixel.github.io/ZzFX/`. Use them in a prototype and for small pitch changes. They do not
 replace the game's sounds: `sound_request` still makes every sound of a finished game. Call it after the first tap.
 For a sound that repeats, make it once with `const coin = new ZZFXSound([...])` and call `coin.play()`.
-Set `ZZFX.output` to the game's gain node so mute works.
+So that mute works, give ZzFX the game's own audio context and gain node before the first sound. A gain node from
+another context throws an error:
+
+```js
+ZZFX.audioContext = effectsGain.context;
+ZZFX.output = effectsGain;                                      // the gain node that the game's mute turns to 0
+```
 
 ## Libraries to install, not to copy
 
@@ -70,7 +76,7 @@ Checked on 2027-01-02. Pin the version and keep the licence notice. Add one only
 
 | The game needs | `npm i` | Licence | Know this |
 |---|---|---|---|
-| Real 3D or 2D physics: piles, ragdolls, vehicles | `@dimforge/rapier3d-compat@0.21.0`, `rapier2d-compat` | Apache-2.0 | `await RAPIER.init()` first; load it lazily; step at a fixed 1/60 s |
+| Real 3D or 2D physics: piles, ragdolls, vehicles | `@dimforge/rapier3d-compat@0.21.0`, `@dimforge/rapier2d-compat@0.21.0` | Apache-2.0 | `await RAPIER.init()` first; load it lazily; step at a fixed 1/60 s |
 | A photo-real scanned place or object in Three.js | `@sparkjsdev/spark@2.5.0` | MIT | needs three 0.180 or newer; scans are large, so keep them for one showpiece |
 | Bloom, depth of field, outlines in Three.js | `postprocessing@6.39.7` | Zlib | three below 0.189; merge effects into one `EffectPass` |
 | A thumb joystick | `nipplejs@1.0.4` | MIT | keep it inside the safe area |
