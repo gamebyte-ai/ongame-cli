@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.188 — 2027-01-02
+
+- **Enemies show where they are hit (`skills/shader-skills`):** a Three.js game with enemies, a boss or targets now gets a
+  ready-made effect without you asking. A hit leaves a hole and the enemy flinches. After enough hits a limb comes off
+  and falls. It works on rigged models without changing them. A new page tells the agent how to build chunks, slicing,
+  slime and crawling when your concept shows them.
+
 ## 1.7.187 — 2026-12-31
 
 - **A store build can carry its account's must-haves (`skills/store-build`):** when onGame lists must-haves for your

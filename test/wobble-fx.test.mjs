@@ -10,7 +10,7 @@ const folder = 'skills/shader-skills/wobble-fx/';
 const skill = read('skills/shader-skills/SKILL.md');
 
 test('every module an effect imports ships with it', () => {
-  for (const effect of ['water', 'snow', 'fireworks']) {
+  for (const effect of ['water', 'snow', 'fireworks', 'damage']) {
     const files = readdirSync(new URL(folder + effect, root), { recursive: true }).filter(name => /\.m?js$/.test(name));
     assert.ok(files.includes(`${effect}.mjs`), `${effect} has no entry file`);
     for (const name of files) {
@@ -30,9 +30,10 @@ test('the skill names every look and light, and the licences ship', () => {
   for (const [, name] of read(`${folder}water/looks.mjs`).matchAll(/\bname:\s*'([^']+)'/g)) {
     assert.ok(skill.includes(`'${name}'`), `look ${name} is not in the skill`);
   }
-  for (const file of ['LICENSE', 'water/HASH-LICENSE.txt', 'snow/PCG3D-LICENSE.txt']) assert.match(read(folder + file), /Permission is hereby granted/);
-  const commit = 'e0d4f9c363c3f3f4b617d8ed5cc71d0ea4950ecf';
-  assert.ok(skill.includes(commit) && read('NOTICE').includes(commit));
+  for (const file of ['LICENSE', 'water/HASH-LICENSE.txt', 'snow/PCG3D-LICENSE.txt', 'damage/SPRING-LICENSE.txt']) assert.match(read(folder + file), /Permission is hereby granted/);
+  for (const commit of ['e0d4f9c363c3f3f4b617d8ed5cc71d0ea4950ecf', '95181f0c740e040d5098ba4bd544576ea6c3b387']) {
+    assert.ok(skill.includes(commit) && read('NOTICE').includes(commit), commit);
+  }
 });
 
 test('make-game, code, polish and visual quality lead to the effects unasked', () => {
@@ -40,6 +41,14 @@ test('make-game, code, polish and visual quality lead to the effects unasked', (
     assert.match(read(file), /wobble-fx\/`[\s\S]{0,250}without\s+being\s+asked/, file);
   }
   assert.ok(read('skills/game-design/visual-quality.md').includes('wobble-fx/'));
+  assert.match(read('commands/make-game.md'), /takes `damage\/`[\s\S]{0,60}without\s+being\s+asked/);
+  assert.match(read('skills/phases/code/SKILL.md'), /wobble-fx\/damage\/`[\s\S]{0,60}without\s+being\s+asked/);
+});
+
+test('a loose limb shows that limb only', () => {
+  // A bare Vector4 ends in 1, which made every loose limb carry the fourth limb along.
+  const source = read(`${folder}damage/damage.mjs`);
+  for (const mask of ['goneA', 'goneB', 'onlyA', 'onlyB']) assert.ok(source.includes(`${mask}: {value: new T.Vector4(0, 0, 0, 0)}`), mask);
 });
 
 test('bursts start at no more than three moments in any second', async () => {

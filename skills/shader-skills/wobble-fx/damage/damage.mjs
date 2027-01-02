@@ -64,10 +64,10 @@ export function createDamage(model, options = {}) {
     const uniforms = {
       holes: {value: Array.from({length: MOST}, () => new T.Vector4())},
       holeCount: {value: 0},
-      goneA: {value: new T.Vector4()},
-      goneB: {value: new T.Vector4()},
-      onlyA: {value: new T.Vector4()},
-      onlyB: {value: new T.Vector4()},
+      goneA: {value: new T.Vector4(0, 0, 0, 0)}, // a bare Vector4 ends in 1
+      goneB: {value: new T.Vector4(0, 0, 0, 0)},
+      onlyA: {value: new T.Vector4(0, 0, 0, 0)},
+      onlyB: {value: new T.Vector4(0, 0, 0, 0)},
       loose: {value: 0},
       cut: {value: 0},
       fill: {value: new T.Color(set.fill)},

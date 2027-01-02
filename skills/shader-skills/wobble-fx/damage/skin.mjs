@@ -25,6 +25,7 @@ uniform float cut, glow;
 uniform vec3 fill, rim;
 varying vec3 vRest, vSight;
 varying mat3 vBend; // from the resting pose to the view
+varying float vTurn; // how far the skin faces away: -1 to us, 1 away
 // A wavy edge, or a hole looks like a cookie cutter.
 float within(vec3 p, vec4 hole) {
   vec3 d = (p - hole.xyz) / hole.w, q = d * 5. + hole.xyz * 40. / hole.w;
@@ -37,7 +38,8 @@ bool inner = false;
 vec3 holeNormal = vec3(0., 0., 1.);
 vec3 sight = isOrthographic ? vec3(0., 0., -1.) : normalize(vSight);
 #ifdef DAMAGE_SOLID
-  inner = !gl_FrontFacing && cut > .5;
+  // Edge-on, a back keeps the skin's colour, or the whole enemy gets a bright outline.
+  inner = !gl_FrontFacing && cut > .5 && vTurn > .5;
 #endif
 if (inner) {
   // One flat normal for the whole hollow makes it look like a closed, flat cut.
@@ -95,7 +97,7 @@ export function patch(original, uniforms, thin) {
   return inject(material, uniforms, 'damage', shader => {
     shader.vertexShader = edit(
       shader.vertexShader,
-      before('common', `${vertexHead}\nvarying vec3 vRest, vSight;\nvarying mat3 vBend;`),
+      before('common', `${vertexHead}\nvarying vec3 vRest, vSight;\nvarying mat3 vBend;\nvarying float vTurn;`),
       after(
         'project_vertex',
         `limbs();
@@ -104,7 +106,8 @@ export function patch(original, uniforms, thin) {
         vBend = mat3(modelViewMatrix);
         #ifdef USE_SKINNING
           vBend = vBend * mat3(skinMatrix);
-        #endif`,
+        #endif
+        vTurn = dot(normal, normal) > 0. ? dot(normalize(vBend * normal), normalize(vSight)) : 1.;`,
       ),
     );
     shader.fragmentShader = edit(
