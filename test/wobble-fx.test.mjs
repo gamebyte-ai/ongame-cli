@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { registerHooks } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
@@ -50,6 +51,50 @@ test('a loose limb shows that limb only', () => {
   const source = read(`${folder}damage/damage.mjs`);
   assert.match(source, /mask = .*new T\.Vector4\(0, 0, 0, 0\)/);
   for (const name of ['goneA', 'goneB', 'onlyA', 'onlyB']) assert.ok(source.includes(`${name}: mask()`), name);
+});
+
+test('an enemy that moved is hit, and loses its limb, where it stands now', async () => {
+  const three = process.env.THREE_MODULE ? pathToFileURL(process.env.THREE_MODULE).href : new URL('fixtures/three-shift.mjs', import.meta.url).href;
+  const hooks = registerHooks({ resolve: (from, context, next) => (from === 'three' ? { url: three, shortCircuit: true } : next(from, context)) });
+  try {
+    const T = await import(three);
+    const { createDamage } = await import(new URL(`${folder}damage/damage.mjs`, root));
+    // A triangle on the body around y = 1 and one on the head around y = 1.5, in a wagon that can carry the enemy.
+    const enemy = () => {
+      const scene = new T.Group(), wagon = new T.Group(), model = new T.Group(), body = new T.Bone(), head = new T.Bone();
+      head.name = 'head';
+      head.position.set(0, 1.4, 0);
+      body.add(head);
+      const geometry = new T.BufferGeometry()
+        .setAttribute('position', new T.BufferAttribute(new Float32Array([-0.2, 0.8, 0, 0.2, 0.8, 0, 0, 1.2, 0, -0.1, 1.45, 0, 0.1, 1.45, 0, 0, 1.6, 0]), 3))
+        .setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array([0, 0, 0, 1, 1, 1].flatMap(bone => [bone, 0, 0, 0])), 4))
+        .setAttribute('skinWeight', new T.BufferAttribute(new Float32Array(Array(6).fill([1, 0, 0, 0]).flat()), 4));
+      const mesh = new T.SkinnedMesh(geometry, new T.MeshBasicMaterial());
+      model.add(body, mesh);
+      wagon.add(model);
+      scene.add(wagon);
+      scene.updateMatrixWorld(true);
+      mesh.bind(new T.Skeleton([body, head]));
+      const floor = [];
+      const damage = createDamage(model, { scene, limbs: { head: 'head' }, floor: x => (floor.push(x), 0) });
+      return { wagon, model, damage, floor, shoot: x => damage.hit(new T.Ray(new T.Vector3(x, 1.5, 3), new T.Vector3(0, 0, -1)))?.part };
+    };
+    assert.equal(enemy().shoot(0), 'head', 'control: an enemy that did not move');
+    for (const mover of ['model', 'wagon']) {
+      const shot = enemy();
+      for (const x of [2, 5]) {
+        shot[mover].position.set(x, 0, 0);
+        assert.equal(shot.shoot(x), 'head', `${mover} at ${x}: a shot at the head`);
+        assert.equal(shot.shoot(2 * x), undefined, `${mover} at ${x}: a shot at empty space`);
+      }
+      const cut = enemy();
+      cut[mover].position.set(2, 0, 0);
+      cut.damage.sever('head');
+      cut.damage.step(1 / 60);
+      assert.ok(cut.floor.length > 0);
+      for (const x of cut.floor) assert.ok(Math.abs(x - 2) < 0.2, `${mover} at 2: part of the lost head falls at ${x}`);
+    }
+  } finally { hooks.deregister(); }
 });
 
 test('bursts start at no more than three moments in any second', async () => {

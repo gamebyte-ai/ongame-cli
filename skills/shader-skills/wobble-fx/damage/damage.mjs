@@ -97,6 +97,12 @@ export function createDamage(model, options = {}) {
     return false;
   };
 
+  // The model may have moved since the last frame. Only updateMatrixWorld also refreshes what skinned meshes need.
+  function place() {
+    model.updateWorldMatrix(true, false);
+    model.updateMatrixWorld(true);
+  }
+
   // A hole is kept in the pose the mesh was made in, so it moves along with the skin.
   function hole(at, bone, radius) {
     for (const entry of meshes) {
@@ -126,7 +132,7 @@ export function createDamage(model, options = {}) {
     },
     // `ray` in world space. `power` counts as that many hits.
     hit(ray, {radius = set.radius, power = 1} = {}) {
-      model.updateWorldMatrix(true, true);
+      place();
       const found = strike(ray, meshes, isGone);
       if (!found) return null;
       const {mesh, bone, normal, distance} = found,
@@ -152,7 +158,7 @@ export function createDamage(model, options = {}) {
       const i = names.indexOf(name);
       if (i < 0) throw new Error(`createDamage: no limb "${name}"`);
       if (isGone(bones[i])) return false;
-      model.updateWorldMatrix(true, true);
+      place();
       let scene = set.scene ?? model;
       while (!set.scene && scene.parent) scene = scene.parent;
       loose.push(new Loose(bones[i], i, meshes, {scene, push, floor: set.floor, linger: set.linger}));
