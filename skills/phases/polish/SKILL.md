@@ -259,6 +259,8 @@ improvise a half-version), and continue.
 - **Beyond default backdrops & flat 3D surfaces:** for a bespoke WebGL2 shader not in `template:shader-effects` (never
   to bypass a gated template), follow `skills/shader-skills/SKILL.md` under the same budget bar; for flat 3D surfaces
   needing PBR under dynamic lighting, follow `skills/caldera/SKILL.md`.
+- **Battle effects (Three.js games):** each hit, cast, block, heal and boss attack shows an effect from
+  `skills/battle-fx/SKILL.md` without being asked, with its sound. Replace hand-made particle puffs in fights with them.
 
 ## Sub-phase 8 — Game-over screen + frame + confetti
 - **Fireworks for a big win (Three.js games):** the last level, a jackpot or a new record gets the bundled `wobble-fx/`

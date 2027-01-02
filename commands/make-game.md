@@ -521,6 +521,11 @@ that fits without being asked. Water or snow that is the play scene counts as th
 come on top of it. An enemy, boss or target that is shot, hit or cut takes `damage/` from there, without being asked.
 It is no living shader effect. The effects are bundled with the plugin, so a gated `template_get` does not block them.
 
+**Battle effects in a Three.js game are ready-made.** A fight, spell, explosion, shield, beam, heal or attack warning takes
+its effect from `skills/battle-fx/SKILL.md` without being asked. Trees, liquid under the finger, maps from tiles,
+and checked libraries for physics, a joystick or online play are in `skills/game-parts/SKILL.md`. Look there before you
+write one of these from zero.
+
 **Seamless 3D PBR surfaces come from Caldera.** When a Three.js or Unity 3D game needs tileable PBR surfaces under
 dynamic lighting, follow `skills/caldera/SKILL.md` (prebuilt 24-material library, single-image 6-map bake,
 or realistic bark, cobble, stone wall and forest ground grown with Node, downscaled for phones). Skip it for 2D games,

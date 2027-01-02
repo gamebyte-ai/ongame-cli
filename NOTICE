@@ -32,3 +32,17 @@ listed in this file.
   smooth minimum and colour palettes by Inigo Quilez, MIT License. It also uses published methods: lowbias32 by Chris
   Wellons, mulberry32, interleaved gradient noise by Jorge Jimenez, geometry clipmaps by Losasso and Hoppe, and the
   sky model by Hillaire.
+- `skills/battle-fx/` is adapted from 00GameDevs VFX Library (https://github.com/00vchannel/00GameDevs-VFX-Library, commit
+  `b8df661d2d4adb07199e5d3e043acf66080cb7e5`). MIT License, Copyright (c) 2026 00GameDevs (@00vchannel). Its runtimes
+  contain code from Three.js, MIT License, Copyright 2010-2026 three.js authors. Both texts are `skills/battle-fx/LICENSE`.
+- `skills/game-parts/trees/` is adapted from ez-tree (https://github.com/dgreenheck/ez-tree, commit
+  `dcf309bd86bd521083d9c70f01f2de45fdc7c457`), MIT License. Its leaf shader contains simplex noise from webgl-noise
+  (https://github.com/ashima/webgl-noise), MIT License. The full texts are `skills/game-parts/trees/LICENSE`.
+- `skills/game-parts/fluid/` is adapted from WebGL-Fluid-Simulation
+  (https://github.com/PavelDoGreat/WebGL-Fluid-Simulation, commit `a2d292931f19d9b3b9f564e23e6c32729d2121c3`). MIT License,
+  Copyright (c) 2017 Pavel Dobryakov. The full text is `skills/game-parts/fluid/LICENSE`.
+- `skills/game-parts/tile-maps/` is adapted from WaveFunctionCollapse (https://github.com/mxgmn/WaveFunctionCollapse, commit
+  `de7d22e705e816b62b4d613199d0463820fcaef3`). MIT License, Copyright (c) 2016 Maxim Gumin. The full text is
+  `skills/game-parts/tile-maps/LICENSE`.
+- `skills/game-parts/sounds/zzfx.js` is adapted from ZzFX (https://github.com/KilledByAPixel/ZzFX, commit
+  `7e0cd48da2c1cb6b16b4a7ad7e87bf3f0cf321b8`). MIT License, Copyright (c) 2019 Frank Force. The full text is in the file.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.189 — 2027-01-02
+
+- **75 ready-made battle effects (`skills/battle-fx`):** a Three.js game with fights or spells now gets finished explosions,
+  bolts, beams, shields, slashes, heals, smoke, portals and attack warnings without you asking. They are bundled, so they
+  need no download. Each one is made on the loading screen and reused, so a hit does not stutter.
+- **Trees, liquid, random maps and quick sounds (`skills/game-parts`):** the agent can grow trees and bushes, add liquid
+  that follows the finger, build road and dungeon maps that always fit together, and play prototype sounds without files.
+  The same page names eight checked libraries for physics, joysticks, cameras, online play and more, each with its licence.
+
 ## 1.7.188 — 2027-01-02
 
 - **Enemies show where they are hit (`skills/shader-skills`):** a Three.js game with enemies, a boss or targets now gets a

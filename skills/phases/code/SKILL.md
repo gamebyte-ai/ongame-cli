@@ -157,6 +157,10 @@ A Three.js game whose play scene is water the player touches or snow on the grou
 effect instead, without being asked. It draws the whole picture, so wire it in now: follow "Ready-made water, snow,
 fireworks and breakable enemies" in `skills/shader-skills/SKILL.md`.
 
+A Three.js game with fights or spells wires `skills/battle-fx/SKILL.md` without being asked: load and warm its effects on
+the loading screen, then play one on each hit, cast, block and heal. Before you write trees, liquid, a tile map, physics or a
+joystick from zero, look in `skills/game-parts/SKILL.md`.
+
 A Three.js game with enemies, a boss or targets that take hits wires `wobble-fx/damage/` from the same section, without
 being asked. It works inside the game's own scene, next to the living shader effect.
 
