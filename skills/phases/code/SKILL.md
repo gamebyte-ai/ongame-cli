@@ -154,8 +154,11 @@ ships a living shader effect": `template:shader-effects` plus the one effect fro
 fits the game. If the response is gated, keep the gradient and report that no effect was installed.
 
 A Three.js game whose play scene is water the player touches or snow on the ground takes the bundled `wobble-fx/`
-effect instead, without being asked. It draws the whole picture, so wire it in now: follow "Ready-made water, snow and
-fireworks" in `skills/shader-skills/SKILL.md`.
+effect instead, without being asked. It draws the whole picture, so wire it in now: follow "Ready-made water, snow,
+fireworks and breakable enemies" in `skills/shader-skills/SKILL.md`.
+
+A Three.js game with enemies, a boss or targets that take hits wires `wobble-fx/damage/` from the same section, without
+being asked. It works inside the game's own scene, next to the living shader effect.
 
 When a web game needs a bespoke GLSL ES 3.00 / WebGL2 shader beyond `template:shader-effects`, follow
 `skills/shader-skills/SKILL.md` (never to bypass a gated template response, and not for Unity/HLSL). When a 3D scaffold
