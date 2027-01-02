@@ -53,39 +53,47 @@ test('a loose limb shows that limb only', () => {
   for (const name of ['goneA', 'goneB', 'onlyA', 'onlyB']) assert.ok(source.includes(`${name}: mask()`), name);
 });
 
-test('an enemy that moved is hit, and loses its limb, where it stands now', async () => {
+// Three.js is not a dependency here, so an effect that imports it gets `url` instead.
+async function withThree(url, run) {
+  const hooks = registerHooks({ resolve: (from, context, next) => (from === 'three' ? { url, shortCircuit: true } : next(from, context)) });
+  try { await run(); } finally { hooks.deregister(); }
+}
+
+test('a shot hits the enemy as it is drawn now: moved, bent, without hidden parts', () => {
   const three = process.env.THREE_MODULE ? pathToFileURL(process.env.THREE_MODULE).href : new URL('fixtures/three-shift.mjs', import.meta.url).href;
-  const hooks = registerHooks({ resolve: (from, context, next) => (from === 'three' ? { url: three, shortCircuit: true } : next(from, context)) });
-  try {
+  return withThree(three, async () => {
     const T = await import(three);
     const { createDamage } = await import(new URL(`${folder}damage/damage.mjs`, root));
-    // A triangle on the body around y = 1 and one on the head around y = 1.5, in a wagon that can carry the enemy.
+    // Triangles on the body around y = 1, on the neck around y = 1.3 and on the head around y = 1.5. Both bones hold
+    // the neck. A wagon can carry the enemy.
     const enemy = () => {
-      const scene = new T.Group(), wagon = new T.Group(), model = new T.Group(), body = new T.Bone(), head = new T.Bone();
+      const scene = new T.Group(), wagon = new T.Group(), model = new T.Group(), gear = new T.Group(), body = new T.Bone(), head = new T.Bone();
       head.name = 'head';
       head.position.set(0, 1.4, 0);
       body.add(head);
       const geometry = new T.BufferGeometry()
-        .setAttribute('position', new T.BufferAttribute(new Float32Array([-0.2, 0.8, 0, 0.2, 0.8, 0, 0, 1.2, 0, -0.1, 1.45, 0, 0.1, 1.45, 0, 0, 1.6, 0]), 3))
-        .setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array([0, 0, 0, 1, 1, 1].flatMap(bone => [bone, 0, 0, 0])), 4))
-        .setAttribute('skinWeight', new T.BufferAttribute(new Float32Array(Array(6).fill([1, 0, 0, 0]).flat()), 4));
+        .setAttribute('position', new T.BufferAttribute(new Float32Array([-0.2, 0.8, 0, 0.2, 0.8, 0, 0, 1.2, 0, -0.1, 1.25, 0, 0.1, 1.25, 0, 0, 1.4, 0, -0.1, 1.45, 0, 0.1, 1.45, 0, 0, 1.6, 0]), 3))
+        .setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array(Array(9).fill([0, 1, 0, 0]).flat()), 4))
+        .setAttribute('skinWeight', new T.BufferAttribute(new Float32Array([0, 0, 0, 0.5, 0.5, 0.5, 1, 1, 1].flatMap(w => [1 - w, w, 0, 0])), 4));
       const mesh = new T.SkinnedMesh(geometry, new T.MeshBasicMaterial());
-      model.add(body, mesh);
+      gear.add(mesh);
+      model.add(body, gear);
       wagon.add(model);
       scene.add(wagon);
       scene.updateMatrixWorld(true);
       mesh.bind(new T.Skeleton([body, head]));
       const floor = [];
       const damage = createDamage(model, { scene, limbs: { head: 'head' }, floor: x => (floor.push(x), 0) });
-      return { wagon, model, damage, floor, shoot: x => damage.hit(new T.Ray(new T.Vector3(x, 1.5, 3), new T.Vector3(0, 0, -1)))?.part };
+      const shoot = (x, y = 1.5) => damage.hit(new T.Ray(new T.Vector3(x, y, 3), new T.Vector3(0, 0, -1)));
+      return { scene, wagon, model, gear, head, damage, floor, shoot };
     };
-    assert.equal(enemy().shoot(0), 'head', 'control: an enemy that did not move');
+    assert.equal(enemy().shoot(0)?.part, 'head', 'control: an enemy that did not move');
     for (const mover of ['model', 'wagon']) {
       const shot = enemy();
       for (const x of [2, 5]) {
         shot[mover].position.set(x, 0, 0);
-        assert.equal(shot.shoot(x), 'head', `${mover} at ${x}: a shot at the head`);
-        assert.equal(shot.shoot(2 * x), undefined, `${mover} at ${x}: a shot at empty space`);
+        assert.equal(shot.shoot(x)?.part, 'head', `${mover} at ${x}: a shot at the head`);
+        assert.equal(shot.shoot(2 * x), null, `${mover} at ${x}: a shot at empty space`);
       }
       const cut = enemy();
       cut[mover].position.set(2, 0, 0);
@@ -94,14 +102,26 @@ test('an enemy that moved is hit, and loses its limb, where it stands now', asyn
       assert.ok(cut.floor.length > 0);
       for (const x of cut.floor) assert.ok(Math.abs(x - 2) < 0.2, `${mover} at 2: part of the lost head falls at ${x}`);
     }
-  } finally { hooks.deregister(); }
+
+    // The head leans 1 to the side, so the neck between both bones is drawn at half of that.
+    const bent = enemy();
+    bent.head.position.x = 1;
+    assert.ok(bent.shoot(0.5, 1.3), 'a shot at the bent neck');
+    for (const x of [0, 1]) assert.equal(bent.shoot(x, 1.3), null, `a shot at ${x}, where one bone alone would put the neck`);
+
+    const hidden = enemy();
+    hidden.gear.visible = false;
+    assert.equal(hidden.shoot(0), null, 'a shot at a mesh in a hidden group');
+    const before = hidden.scene.children.length;
+    hidden.damage.sever('head');
+    assert.equal(hidden.scene.children.length, before, 'a hidden mesh does not fall with the limb');
+  });
 });
 
 test('bursts start at no more than three moments in any second', async () => {
-  // Three.js is not a dependency here, and the launch schedule only needs its names to exist.
+  // The launch schedule only needs these names to exist.
   const three = 'data:text/javascript,' + encodeURIComponent('export class Color {} export class Vector3 {}');
-  const hooks = registerHooks({ resolve: (from, context, next) => (from === 'three' ? { url: three, shortCircuit: true } : next(from, context)) });
-  try {
+  await withThree(three, async () => {
     const { Launches } = await import(new URL(`${folder}fireworks/fire/launches.mjs`, root));
     const tap = (sky, clock) => sky.add(clock, [{ burst: sky.soonest(clock, clock + 2.4), climb: 2.4 }]);
     const calm = (sky, clock, what) => {
@@ -126,5 +146,5 @@ test('bursts start at no more than three moments in any second', async () => {
       sky.resume(from + 0.3);
       calm(sky, from + 2.6, 'show after launches');
     }
-  } finally { hooks.deregister(); }
+  });
 });

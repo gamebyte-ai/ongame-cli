@@ -43,6 +43,10 @@ export class Color {}
 export class Box3 {
   low = new Vector3(Infinity, Infinity, Infinity);
   high = new Vector3(-Infinity, -Infinity, -Infinity);
+  makeEmpty() { return this.copy(new Box3()); }
+  copy(b) { this.low.copy(b.low); this.high.copy(b.high); return this; }
+  applyMatrix4(m) { this.low.applyMatrix4(m); this.high.applyMatrix4(m); return this; }
+  union(b) { this.expandByPoint(b.low); this.expandByPoint(b.high); return this; }
   expandByPoint(p) { for (const a of 'xyz') { this.low[a] = Math.min(this.low[a], p[a]); this.high[a] = Math.max(this.high[a], p[a]); } }
   distanceToPoint(p) { return Math.hypot(...[...'xyz'].map(a => Math.max(this.low[a] - p[a], 0, p[a] - this.high[a]))); }
 }
@@ -58,7 +62,10 @@ export class Ray {
     return this.intersectsBox(box) ? out.set(this.origin.x, this.origin.y, a.z) : null;
   }
 }
-export const Triangle = { getNormal: (a, b, c, out) => out.set(0, 0, 1) };
+export const Triangle = {
+  getNormal: (a, b, c, out) => out.set(0, 0, 1),
+  getInterpolation: (at, a, b, c, u, v, w, out) => out.copy(at).sub(a).add(u),
+};
 export const MathUtils = { clamp: (v, low, high) => Math.max(low, Math.min(high, v)) };
 export class BufferAttribute {
   constructor(array, size) { Object.assign(this, { array, size, count: array.length / size }); }
@@ -74,7 +81,6 @@ class Material {
   clone() { return new this.constructor(); }
   customProgramCacheKey() { return ''; }
   onBeforeCompile() {}
-  dispose() {}
 }
 export class MeshBasicMaterial extends Material {}
 export class MeshDepthMaterial extends Material {}
@@ -89,7 +95,6 @@ export class Group {
   position = new Vector3();
   matrixWorld = new Matrix4();
   add(...list) { for (const child of list) { child.parent = this; this.children.push(child); } }
-  removeFromParent() { this.parent.children.splice(this.parent.children.indexOf(this), 1); }
   traverse(see) { see(this); for (const child of this.children) child.traverse(see); }
   getObjectByName(name) {
     let found;
@@ -113,7 +118,6 @@ export class Group {
 export class Bone extends Group { isBone = true; }
 export class Skeleton {
   constructor(bones, inverses) { Object.assign(this, { bones, boneInverses: inverses ?? bones.map(b => b.matrixWorld.clone().invert()) }); }
-  dispose() {}
 }
 export class SkinnedMesh extends Group {
   isMesh = true;
@@ -125,6 +129,15 @@ export class SkinnedMesh extends Group {
     this.skeleton = skeleton;
     this.bindMatrix.copy(matrix);
     this.bindMatrixInverse.copy(matrix).invert();
+  }
+  getVertexPosition(i, out) {
+    const { position, skinIndex, skinWeight } = this.geometry.attributes, from = new Vector3().fromBufferAttribute(position, i).applyMatrix4(this.bindMatrix);
+    out.set(0, 0, 0);
+    for (let j = 0; j < 4; j++) {
+      const k = skinIndex.getComponent(i, j);
+      out.addScaledVector(from.clone().applyMatrix4(this.skeleton.boneInverses[k]).applyMatrix4(this.skeleton.bones[k].matrixWorld), skinWeight.getComponent(i, j));
+    }
+    return out.applyMatrix4(this.bindMatrixInverse);
   }
   updateMatrixWorld() {
     super.updateMatrixWorld();

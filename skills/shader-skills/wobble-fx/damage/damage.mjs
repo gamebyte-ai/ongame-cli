@@ -112,7 +112,7 @@ export function createDamage(model, options = {}) {
       if (bone ? k < 0 : mesh !== at.mesh) continue;
       const rest = restMatrix(mesh, k, new T.Matrix4()),
         r = radius / rest.getMaxScaleOnAxis(),
-        p = at.world.clone().applyMatrix4(rest.invert()),
+        p = mesh === at.mesh ? at.rest : at.point.clone().applyMatrix4(rest.invert()),
         count = uniforms.holeCount.value;
       if (!entry.parts.some(({box}) => box.distanceToPoint(p) < 1.6 * r)) continue; // clothes elsewhere on the same bones
       const near = holes.find((h, i) => i < count && point.set(h.x, h.y, h.z).distanceTo(p) < 0.8 * Math.max(r, h.w));
@@ -137,7 +137,7 @@ export function createDamage(model, options = {}) {
       if (!found) return null;
       const {mesh, bone, normal, distance} = found,
         part = partOf(bone ?? mesh); // a helmet or a sword counts for the limb that carries it
-      hole({mesh, world: found.point}, bone, radius);
+      hole(found, bone, radius);
       if (flinch) {
         // A push off the middle both tips and turns it.
         arm.copy(found.point).sub(point.setFromMatrixPosition(flinch.matrixWorld));

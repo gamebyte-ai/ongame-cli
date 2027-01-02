@@ -1,6 +1,6 @@
 // A limb that came off: a second drawing of the same mesh that shows only the limb, on a chain of points that fall.
 import * as T from 'three';
-import {restMatrix} from './parts.mjs';
+import {isShown, restMatrix} from './parts.mjs';
 import {dress, shadows} from './skin.mjs';
 
 const V = () => new T.Vector3(),
@@ -32,7 +32,7 @@ export class Loose {
     this.bends = nodes.slice(2).map((b, k) => ({a: nodes[k], b, long: b.p.distanceTo(nodes[k].p)}));
 
     for (const {mesh, uniforms, before, thin} of meshes) {
-      if (!mesh.visible) continue;
+      if (!isShown(mesh)) continue;
       const own = {...uniforms, loose: {value: 1}, cut: {value: 1}};
       for (const name of ['goneA', 'goneB', 'onlyA', 'onlyB']) own[name] = {value: uniforms[name].value.clone()};
       own.holes = {value: uniforms.holes.value.map(h => h.clone())};
